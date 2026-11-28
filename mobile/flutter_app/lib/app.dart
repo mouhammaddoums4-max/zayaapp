@@ -1,11 +1,12 @@
 import 'dart:async';
 
+import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/l10n/l10n.dart';
 import 'core/motion.dart';
 import 'core/theme.dart';
-import 'features/discovery/profile_widgets.dart' show zayaPhoto;
+import 'features/discovery/profile_widgets.dart' show cacheZayaPhoto, zayaPhoto;
 import 'core/widgets.dart';
 import 'data/models.dart';
 import 'data/repository.dart';
@@ -93,6 +94,8 @@ class Session extends ChangeNotifier {
   bool loading = true;
   int likesBadge = 0;
   int unreadBadge = 0;
+  int unreadNotificationsBadge = 0;
+  List<MatchSummary>? matchesCache;
 
   /// Réglages publics lus au lancement (app_config) : mise à jour proposée ou obligatoire, demande d'avis.
   UpdateStatus update = const UpdateStatus.none();
@@ -127,27 +130,16 @@ class Session extends ChangeNotifier {
     }
   }
 
-  /// Chargement initial, pendant l'écran de démarrage : profil et réglages publics, puis, pour un membre actif, le
-  /// fil, les pastilles et les premières photos, afin que l'application s'ouvre déjà remplie. Plafonné à
-  /// [maxWait] : sur un réseau lent, l'application s'ouvre quand même et les écrans finissent de charger.
-  Future<void> start({Duration maxWait = const Duration(seconds: 3)}) async {
-    // Tout part en même temps : profil, réglages, fil et pastilles ne s'attendent plus les uns les autres.
-    // Le fil est lancé sans attendre le profil ; il est jeté si le compte n'est pas actif (voir plus bas).
-    final signedIn = repo.isSignedIn;
-    final prefetch =
-        signedIn ? Future.wait([feed.load(), refreshBadges()]).then((_) => _warmPhotos()).timeout(maxWait) : null;
-    // Le délai ne doit pas laisser une erreur non gérée si le chargement échoue après l'ouverture.
-    unawaited(prefetch?.then((_) {}, onError: (Object _) {}));
+  /// L'écran d'accueil ne s'affiche qu'après le chargement de son fil, de ses conversations et de leurs photos.
+  /// La recherche reste bloquée tant que le service de localisation n'est pas actif (sans lire les coordonnées).
+  Future<void> start() async {
     await Future.wait([_loadMe(), loadAppConfig()]);
     final m = me;
     if (m != null && m.status == 'active') {
-      try {
-        await prefetch;
-      } catch (_) {
-        // Délai dépassé ou réseau indisponible : rien de bloquant.
-      }
+      await _loadInitialHomeData();
     } else {
       feed.reset();
+      matchesCache = null;
     }
     loading = false;
     notifyListeners();
@@ -157,6 +149,12 @@ class Session extends ChangeNotifier {
 
   Future<void> refresh() async {
     await _loadMe();
+    if (me != null && me!.status == 'active') {
+      await _loadInitialHomeData();
+    } else {
+      feed.reset();
+      matchesCache = null;
+    }
     loading = false;
     notifyListeners();
     _listenSignals();
@@ -171,28 +169,82 @@ class Session extends ChangeNotifier {
     }
   }
 
-  /// Photo du membre et des deux premiers profils du fil, déjà téléchargées et décodées à l'ouverture.
+  Future<void> _loadInitialHomeData() async {
+    var locationEnabled = false;
+    try {
+      locationEnabled = await Geolocator.isLocationServiceEnabled();
+    } catch (_) {
+      // Une plateforme sans plugin de localisation ne lance pas de recherche ni de lecture de position.
+    }
+    final tasks = <Future<void>>[refreshBadges()];
+    if (locationEnabled) tasks.add(feed.load());
+    await Future.wait(tasks);
+    await _warmPhotos();
+  }
+
+  Future<void> refreshDiscovery() async {
+    try {
+      if (await Geolocator.isLocationServiceEnabled()) await feed.load();
+    } catch (_) {
+      // Sans service de localisation disponible, aucune recherche n'est lancée.
+    }
+  }
+
+  /// Photos du profil, du fil et des matchs : le cache disque est rempli avant d'afficher l'accueil.
   Future<void> _warmPhotos() async {
-    final paths = <String?>[me?.mainPhotoPath, for (final p in feed.profiles.take(2)) p.photoPath];
-    await Future.wait([
-      for (final path in paths.whereType<String>()) _warmPhoto(path),
-    ]);
+    final paths = <String>[];
+    final known = <String>{};
+    void add(String? path) {
+      if (path != null && path.isNotEmpty && known.add(path)) paths.add(path);
+    }
+
+    add(me?.mainPhotoPath);
+    for (final profile in feed.profiles) {
+      add(profile.photoPath);
+    }
+    for (final match in matchesCache ?? const <MatchSummary>[]) {
+      add(match.photoPath);
+    }
+
+    // Garde en mémoire les images immédiatement visibles, puis précharge le reste sur disque par petits lots.
+    final visible = paths.take(3).toList(growable: false);
+    await Future.wait(visible.map(_warmPhoto));
+    final others = paths.skip(visible.length).toList(growable: false);
+    for (var i = 0; i < others.length; i += 4) {
+      final batch = others.skip(i).take(4);
+      await Future.wait(batch.map(_cachePhoto));
+    }
+    // Les téléchargements suivants peuvent évincer les premières décodées du cache mémoire : on les remet en tête.
+    await Future.wait(visible.map(_warmPhoto));
   }
 
   Future<void> _warmPhoto(String path) async {
-    final url = await repo.photoUrl(path);
-    if (url == null) return;
-    final done = Completer<void>();
-    final stream = zayaPhoto(url, path).resolve(ImageConfiguration.empty);
-    late final ImageStreamListener listener;
-    void finish() {
-      if (!done.isCompleted) done.complete();
-      stream.removeListener(listener);
-    }
+    try {
+      final url = repo.cachedPhotoUrl(path) ?? await repo.photoUrl(path);
+      if (url == null) return;
+      final done = Completer<void>();
+      final stream = zayaPhoto(url, path).resolve(ImageConfiguration.empty);
+      late final ImageStreamListener listener;
+      void finish() {
+        if (!done.isCompleted) done.complete();
+        stream.removeListener(listener);
+      }
 
-    listener = ImageStreamListener((_, __) => finish(), onError: (_, __) => finish());
-    stream.addListener(listener);
-    return done.future;
+      listener = ImageStreamListener((_, __) => finish(), onError: (_, __) => finish());
+      stream.addListener(listener);
+      await done.future;
+    } catch (_) {
+      // L'application reste utilisable en cas de photo absente ou de connexion interrompue.
+    }
+  }
+
+  Future<void> _cachePhoto(String path) async {
+    try {
+      final url = repo.cachedPhotoUrl(path) ?? await repo.photoUrl(path);
+      if (url != null) await cacheZayaPhoto(url, path);
+    } catch (_) {
+      // L'écran garde son placeholder et la photo sera retentée lors d'une prochaine ouverture.
+    }
   }
 
   // ── Mises à jour instantanées (migration 0055)
@@ -232,9 +284,9 @@ class Session extends ChangeNotifier {
       await _loadMe();
       notifyListeners();
     }
-    if (kinds.any(const {'like', 'match', 'message'}.contains)) await refreshBadges();
+    if (kinds.any(const {'like', 'match', 'message', 'visit', 'premium'}.contains)) await refreshBadges();
     // Premium active ou retire les filtres avancés : le fil est recalculé.
-    if (kinds.contains('premium') && feed.loaded) unawaited(feed.load());
+    if (kinds.contains('premium') && feed.loaded) unawaited(refreshDiscovery());
   }
 
   /// Retour dans l'application : tout ce qui a pu changer pendant l'absence est relu, sans écran de chargement.
@@ -252,6 +304,7 @@ class Session extends ChangeNotifier {
 
   void _startPresence() {
     if (_presence != null || me == null || !repo.isSignedIn) return;
+    unawaited(repo.touchActive());
     _presence = Timer.periodic(const Duration(minutes: 1), (_) => unawaited(repo.touchActive()));
   }
 
@@ -273,10 +326,22 @@ class Session extends ChangeNotifier {
   Future<void> refreshBadges() async {
     if (!repo.isSignedIn) return;
     try {
-      final likes = await repo.receivedInterestsCount();
-      final matches = await repo.matches();
+      final values = await Future.wait<Object>([
+        repo.receivedInterestsCount().then<Object>((value) => value),
+        repo.matches().then<Object>((value) => value),
+      ]);
+      final likes = values[0] as int;
+      final matches = values[1] as List<MatchSummary>;
+      var notifications = unreadNotificationsBadge;
+      try {
+        notifications = await repo.unreadNotificationsCount();
+      } catch (_) {
+        // L'historique des notifications peut ne pas encore être installé sur cet environnement.
+      }
       likesBadge = likes;
+      matchesCache = matches;
       unreadBadge = matches.fold<int>(0, (sum, m) => sum + m.unread);
+      unreadNotificationsBadge = notifications;
       notifyListeners();
     } catch (_) {
       // Les compteurs seront rafraîchis au prochain changement d'onglet.
@@ -290,6 +355,8 @@ class Session extends ChangeNotifier {
     me = null;
     likesBadge = 0;
     unreadBadge = 0;
+    unreadNotificationsBadge = 0;
+    matchesCache = null;
     feed.reset();
     notifyListeners();
   }
@@ -392,7 +459,10 @@ class _RootGate extends StatelessWidget {
     final session = Session.of(context);
     final Widget page;
     if (session.loading) {
-      page = const _Splash(key: ValueKey<String>('splash'));
+      page = const Scaffold(
+        backgroundColor: Colors.white,
+        body: Center(child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))),
+      );
     } else if (session.update.level == UpdateLevel.required) {
       page = RequiredUpdateScreen(status: session.update);
     } else {
@@ -413,17 +483,6 @@ class _RootGate extends StatelessWidget {
   }
 }
 
-class _Splash extends StatelessWidget {
-  const _Splash({super.key});
-
-  @override
-  // Fond blanc, comme l'écran de lancement Android : pas d'éclair rose entre les deux, et aucun texte.
-  Widget build(BuildContext context) => const Scaffold(
-        backgroundColor: Colors.white,
-        body: Center(child: ZayaLogo(size: 104)),
-      );
-}
-
 /// Compte suspendu ou banni : explication claire, recours possible, déconnexion.
 class _RestrictedAccount extends StatelessWidget {
   const _RestrictedAccount({required this.status});
@@ -432,6 +491,7 @@ class _RestrictedAccount extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final suspended = status == 'suspended';
+    final banned = status == 'banned';
     return Scaffold(
       body: SafeArea(
         child: FillOrScroll(
@@ -439,15 +499,24 @@ class _RestrictedAccount extends StatelessWidget {
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
             const Icon(Icons.lock_outline, size: 56, color: ZColors.danger),
             const SizedBox(height: 20),
-            Text(suspended ? 'Compte suspendu' : 'Compte fermé',
-                style: Theme.of(context).textTheme.headlineMedium, textAlign: TextAlign.center),
+            Text(
+                suspended
+                    ? 'Compte suspendu'
+                    : banned
+                        ? 'Compte banni'
+                        : 'Compte fermé',
+                style: Theme.of(context).textTheme.headlineMedium,
+                textAlign: TextAlign.center),
             const SizedBox(height: 12),
             Text(
               suspended
                   ? 'Votre compte est temporairement suspendu à la suite d’un examen de modération. '
                       'Vous pouvez demander un réexamen auprès de l’assistance ZAYA.'
-                  : 'Ce compte n’est plus accessible. Si vous pensez qu’il s’agit d’une erreur, '
-                      'vous pouvez demander un réexamen auprès de l’assistance ZAYA.',
+                  : banned
+                      ? 'Votre compte a été banni après plusieurs violations consécutives des règles de messagerie. '
+                          'Vous pouvez demander un réexamen auprès de l’assistance ZAYA.'
+                      : 'Ce compte n’est plus accessible. Si vous pensez qu’il s’agit d’une erreur, '
+                          'vous pouvez demander un réexamen auprès de l’assistance ZAYA.',
               style: Theme.of(context).textTheme.bodyLarge,
               textAlign: TextAlign.center,
             ),

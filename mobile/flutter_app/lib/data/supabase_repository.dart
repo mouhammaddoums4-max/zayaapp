@@ -14,6 +14,7 @@ import 'repository.dart';
 class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   SupabaseRepository(this._db);
   final SupabaseClient _db;
+  final Map<String, RealtimeChannel> _typingChannels = <String, RealtimeChannel>{};
 
   @override
   bool get isDemo => false;
@@ -55,6 +56,17 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   @override
   Future<void> verifyOtp(String phone, String code) async {
     await _db.auth.verifyOTP(phone: phone, token: code, type: OtpType.sms);
+  }
+
+  @override
+  Future<void> beginPhoneChange(String newPhone) async {
+    if (_db.auth.currentUser == null) throw Exception('NOT_AUTHENTICATED');
+    await _db.auth.updateUser(UserAttributes(phone: newPhone));
+  }
+
+  @override
+  Future<void> verifyPhoneChange(String newPhone, String code) async {
+    await _db.auth.verifyOTP(phone: newPhone, token: code, type: OtpType.phoneChange);
   }
 
   @override
@@ -168,6 +180,8 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
       deletionScheduledFor: deletion == null ? null : DateTime.parse(deletion['scheduled_for'] as String),
       birthDate: birth,
       gender: row['gender'] as String?,
+      educationKey: row['education_key'] as String?,
+      childrenCount: (row['children_count'] as num?)?.toInt(),
     );
   }
 
@@ -235,6 +249,8 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
     String? maritalStatus,
     List<String>? languages,
     List<String>? interests,
+    String? educationKey,
+    int? childrenCount,
   }) async {
     final patch = <String, dynamic>{
       if (bio != null) 'bio': bio.trim().isEmpty ? null : bio.trim(),
@@ -242,6 +258,9 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
       if (maritalStatus != null) 'marital_status': maritalStatus,
       if (languages != null) 'languages': languages,
       if (interests != null) 'interests': interests,
+      // 0052 : le serveur recopie le libellé du niveau d'études pour l'affichage.
+      if (educationKey != null) 'education_key': educationKey,
+      if (childrenCount != null) 'children_count': childrenCount,
     };
     if (patch.isNotEmpty) await _db.from('profiles').update(patch).eq('id', _uid);
   }
@@ -434,6 +453,12 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   Future<void> recordProfileView(String userId) async => _fireAndForget('record_profile_view', {'p_target': userId});
 
   @override
+  Future<List<ProfileVisitor>> profileVisitors() async {
+    final rows = await _db.rpc('my_profile_visitors', params: {'p_limit': 50}) as List;
+    return [for (final row in rows) ProfileVisitor.fromRow(Map<String, dynamic>.from(row as Map))];
+  }
+
+  @override
   Future<DiscoveryProfile?> rewindLastPass() async {
     final r = Map<String, dynamic>.from(await _db.rpc('rewind_last_pass') as Map);
     return r['status'] == 'rewound' ? DiscoveryProfile.fromRow(r) : null;
@@ -475,6 +500,10 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
 
   @override
   Future<int> receivedInterestsCount() async => ((await _db.rpc('received_interests_count')) as num).toInt();
+
+  @override
+  Future<int> unreadNotificationsCount() async =>
+      ((await _db.rpc('unread_notifications_count')) as num?)?.toInt() ?? 0;
 
   @override
   Future<List<DiscoveryProfile>> receivedInterests() async {
@@ -598,6 +627,10 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
                 kind: (r['message_kind'] as String?) ?? 'text',
                 mediaPath: r['media_path'] as String?,
                 mediaDurationSeconds: (r['media_duration_seconds'] as num?)?.toInt(),
+                mediaMimeType: r['media_mime_type'] as String?,
+                mediaFileName: r['media_file_name'] as String?,
+                locationLatitude: (r['location_latitude'] as num?)?.toDouble(),
+                locationLongitude: (r['location_longitude'] as num?)?.toDouble(),
                 stickerId: r['sticker_id'] as String?,
                 readAt: r['read_at'] == null ? null : DateTime.parse(r['read_at'] as String),
                 deliveredAt: r['delivered_at'] == null ? null : DateTime.parse(r['delivered_at'] as String),
@@ -606,6 +639,42 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
               ),
           ],
         );
+  }
+
+  @override
+  Stream<bool> watchTyping(String matchId) {
+    final uid = userId;
+    if (uid == null) return const Stream<bool>.empty();
+    late final StreamController<bool> controller;
+    RealtimeChannel? channel;
+    controller = StreamController<bool>.broadcast(
+      onListen: () {
+        channel = _db
+            .channel('chat-typing:$matchId', opts: const RealtimeChannelConfig(private: true))
+            .onBroadcast(
+                event: 'typing',
+                callback: (payload) {
+                  if (controller.isClosed || payload['user_id'] == uid) return;
+                  controller.add(payload['is_typing'] == true);
+                })
+            .subscribe();
+        _typingChannels[matchId] = channel!;
+      },
+      onCancel: () {
+        final activeChannel = channel;
+        channel = null;
+        _typingChannels.remove(matchId);
+        if (activeChannel != null) _db.removeChannel(activeChannel);
+      },
+    );
+    return controller.stream;
+  }
+
+  @override
+  Future<void> setTyping(String matchId, bool isTyping) async {
+    final channel = _typingChannels[matchId];
+    if (channel == null || userId == null) return;
+    await channel.sendBroadcastMessage(event: 'typing', payload: {'user_id': _uid, 'is_typing': isTyping});
   }
 
   @override
@@ -664,8 +733,9 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   }
 
   @override
-  Future<LikeResult> sendFlower(String userId) async {
-    final r = Map<String, dynamic>.from(await _db.rpc('send_flower', params: {'p_target': userId}) as Map);
+  Future<LikeResult> sendFlower(String userId, String note) async {
+    final r =
+        Map<String, dynamic>.from(await _db.rpc('send_flower', params: {'p_target': userId, 'p_note': note}) as Map);
     switch (r['status']) {
       case 'matched':
         return LikeResult(LikeStatus.matched, matchId: r['match_id'] as String);
@@ -674,6 +744,8 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
       case 'already_liked':
       case 'already_sent':
         return const LikeResult(LikeStatus.alreadyLiked);
+      case 'blocked':
+        return LikeResult(LikeStatus.blocked, blockedCategory: r['category'] as String?);
       default:
         return LikeResult(LikeStatus.liked, remaining: (r['remaining'] as num?)?.toInt());
     }
@@ -736,6 +808,47 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   }
 
   @override
+  Future<SendResult> sendChatMedia(String matchId, String localFilePath, String fileName, String mimeType) async {
+    final file = File(localFilePath);
+    final extension = fileName.contains('.') ? fileName.split('.').last.toLowerCase() : 'bin';
+    final safeExtension = RegExp(r'^[a-z0-9]{1,8}$').hasMatch(extension) ? extension : 'bin';
+    final path = '$matchId/$_uid/${DateTime.now().microsecondsSinceEpoch}.$safeExtension';
+    await _db.storage.from('chat-media').uploadBinary(
+          path,
+          await file.readAsBytes(),
+          fileOptions: FileOptions(contentType: mimeType, upsert: false),
+        );
+    try {
+      final result = Map<String, dynamic>.from(await _db.rpc('submit_chat_media', params: {
+        'p_match': matchId,
+        'p_storage_path': path,
+        'p_file_name': fileName,
+        'p_mime_type': mimeType,
+      }) as Map);
+      if (result['status'] == 'active_limit') {
+        await _db.storage.from('chat-media').remove([path]);
+        return SendResult.activeLimit((result['limit'] as num).toInt());
+      }
+      return const SendResult.sent();
+    } catch (_) {
+      await _db.storage.from('chat-media').remove([path]);
+      rethrow;
+    }
+  }
+
+  @override
+  Future<SendResult> sendChatLocation(String matchId, double latitude, double longitude) async {
+    final result = Map<String, dynamic>.from(await _db.rpc('send_chat_location', params: {
+      'p_match': matchId,
+      'p_latitude': latitude,
+      'p_longitude': longitude,
+    }) as Map);
+    return result['status'] == 'active_limit'
+        ? SendResult.activeLimit((result['limit'] as num).toInt())
+        : const SendResult.sent();
+  }
+
+  @override
   Future<SendResult> sendAnimatedSticker(String matchId, String stickerId) async {
     final result = Map<String, dynamic>.from(await _db.rpc('send_animated_sticker', params: {
       'p_match': matchId,
@@ -750,6 +863,15 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   Future<String?> voiceMessageUrl(String storagePath) async {
     try {
       return await _db.storage.from('chat-voice').createSignedUrl(storagePath, 600);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<String?> chatMediaUrl(String storagePath) async {
+    try {
+      return await _db.storage.from('chat-media').createSignedUrl(storagePath, 600);
     } catch (_) {
       return null;
     }

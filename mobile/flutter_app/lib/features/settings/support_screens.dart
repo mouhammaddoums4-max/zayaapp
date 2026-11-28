@@ -131,47 +131,61 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
     });
   }
 
+  Future<void> _writeSupport() async {
+    await Navigator.of(context).push(zRoute<void>(const SupportRequestScreen()));
+    if (mounted) _reload();
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = context.s;
     return Scaffold(
       appBar: AppBar(title: Text(s.myRequestsTitle)),
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'support-new',
-        icon: const Icon(Icons.edit_outlined),
-        label: Text(s.helpWriteSupport),
-        onPressed: () async {
-          await Navigator.of(context).push(zRoute<void>(const SupportRequestScreen()));
-          if (mounted) _reload();
-        },
-      ),
-      body: FutureBuilder<List<SupportTicket>>(
-        future: _tickets,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            return EmptyState(
-              icon: Icons.wifi_off,
-              title: s.loadError,
-              message: '',
-              action: OutlinedButton(onPressed: _reload, child: Text(s.retry)),
-            );
-          }
-          final tickets = snapshot.data ?? const <SupportTicket>[];
-          if (tickets.isEmpty) {
-            return EmptyState(
-                icon: Icons.inbox_outlined, title: s.myRequestsEmptyTitle, message: s.myRequestsEmptyBody);
-          }
-          return ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-            itemCount: tickets.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 10),
-            itemBuilder: (context, i) => FadeSlideIn(index: i, child: _TicketCard(ticket: tickets[i])),
-          );
-        },
-      ),
+      body: Column(children: [
+        Expanded(
+          child: FutureBuilder<List<SupportTicket>>(
+            future: _tickets,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (snapshot.hasError) {
+                return EmptyState(
+                  icon: Icons.wifi_off,
+                  title: s.loadError,
+                  message: '',
+                  action: OutlinedButton(onPressed: _reload, child: Text(s.retry)),
+                );
+              }
+              final tickets = snapshot.data ?? const <SupportTicket>[];
+              if (tickets.isEmpty) {
+                return EmptyState(
+                    icon: Icons.inbox_outlined, title: s.myRequestsEmptyTitle, message: s.myRequestsEmptyBody);
+              }
+              return ListView.separated(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                itemCount: tickets.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 10),
+                itemBuilder: (context, i) => FadeSlideIn(index: i, child: _TicketCard(ticket: tickets[i])),
+              );
+            },
+          ),
+        ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _writeSupport,
+                icon: const Icon(Icons.support_agent_rounded),
+                label: Text(s.helpWriteSupport),
+              ),
+            ),
+          ),
+        ),
+      ]),
     );
   }
 }

@@ -4,70 +4,95 @@ import 'theme.dart';
 
 /// Durées et courbes d'animation ZAYA.
 /// Toutes les animations respectent le réglage système « réduire les animations ».
+///
+/// Refonte du 26/11/2026 : aucune animation ne fait trembler ni décaler l'écran (demande du propriétaire). Pas de
+/// rebond exagéré, pas de boucle permanente, pas de glissement des éléments de liste.
 class ZMotion {
   static const fast = Duration(milliseconds: 150);
-  static const medium = Duration(milliseconds: 260);
-  static const slow = Duration(milliseconds: 420);
+  static const medium = Duration(milliseconds: 240);
+  static const slow = Duration(milliseconds: 380);
   static const Curve emphasized = Curves.easeOutCubic;
-  static const Curve spring = Curves.easeOutBack;
+
+  /// Arrivée douce, sans dépassement (l'ancien rebond `easeOutBack` donnait une impression de tremblement).
+  static const Curve spring = Curves.easeOutQuart;
 
   static bool reduced(BuildContext context) => MediaQuery.maybeOf(context)?.disableAnimations ?? false;
 
   static Duration of(BuildContext context, Duration duration) => reduced(context) ? Duration.zero : duration;
+
+  static DateTime _screenChange = DateTime.now();
+  static final Expando<DateTime> _routeSeen = Expando<DateTime>('zaya-route-seen');
+
+  /// À appeler quand un nouvel écran devient visible sans changement de route (onglet de la barre du bas).
+  static void markScreenChange() => _screenChange = DateTime.now();
+
+  /// Vrai pendant la première seconde d'un écran : seule fenêtre où les listes peuvent faire une apparition animée.
+  static bool entranceWindow(BuildContext context) {
+    final now = DateTime.now();
+    final route = ModalRoute.of(context);
+    var start = _screenChange;
+    if (route != null) {
+      final seen = _routeSeen[route] ??= now;
+      if (seen.isAfter(start)) start = seen;
+    }
+    return now.difference(start) < const Duration(milliseconds: 1100);
+  }
 }
 
-/// Transition de page ZAYA : fondu + léger glissement vertical.
+/// Transition de page ZAYA : la même que celle de toute l'application (voir [ZPageTransitionsBuilder]).
 Route<T> zRoute<T>(Widget page) {
+  const builder = ZPageTransitionsBuilder();
   return PageRouteBuilder<T>(
-    transitionDuration: ZMotion.medium,
-    reverseTransitionDuration: ZMotion.fast,
+    transitionDuration: builder.transitionDuration,
+    reverseTransitionDuration: builder.reverseTransitionDuration,
     pageBuilder: (_, __, ___) => page,
-    transitionsBuilder: (context, animation, _, child) {
-      if (ZMotion.reduced(context)) return child;
-      final curve = CurveTween(curve: ZMotion.emphasized);
-      return FadeTransition(
-        opacity: animation.drive(curve),
-        child: SlideTransition(
-          position: animation.drive(Tween<Offset>(begin: const Offset(0, 0.04), end: Offset.zero).chain(curve)),
-          child: child,
-        ),
-      );
-    },
+    transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+        ZSlideTransition(animation: animation, secondaryAnimation: secondaryAnimation, child: child),
   );
 }
 
-/// Apparition en fondu + glissement, décalée selon [index] pour un effet de cascade dans les listes.
-class FadeSlideIn extends StatelessWidget {
-  const FadeSlideIn({super.key, required this.child, this.index = 0, this.distance = 18});
+/// Apparition en fondu, en cascade selon [index], uniquement pour les premiers éléments et juste après l'ouverture
+/// de l'écran. Un élément qui revient à l'écran pendant un défilement s'affiche tout de suite : avant, chaque
+/// élément d'une liste paresseuse repartait de l'opacité 0 (« les informations disparaissent quand on défile vite »).
+/// [distance] est conservé pour compatibilité mais n'est plus utilisé : plus aucun décalage.
+class FadeSlideIn extends StatefulWidget {
+  const FadeSlideIn({super.key, required this.child, this.index = 0, this.distance = 0});
   final Widget child;
   final int index;
   final double distance;
 
   @override
+  State<FadeSlideIn> createState() => _FadeSlideInState();
+}
+
+class _FadeSlideInState extends State<FadeSlideIn> {
+  bool? _animate;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _animate ??= widget.index <= 5 && !ZMotion.reduced(context) && ZMotion.entranceWindow(context);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    if (ZMotion.reduced(context)) return child;
-    final step = index < 0 ? 0 : (index > 8 ? 8 : index);
-    final total = 280 + 55 * step;
-    final start = (55 * step) / total;
+    if (_animate != true) return widget.child;
+    final step = widget.index < 0 ? 0 : widget.index;
+    final total = 220 + 45 * step;
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: 1),
       duration: Duration(milliseconds: total),
-      curve: Interval(start, 1, curve: ZMotion.emphasized),
-      builder: (context, t, child) {
-        if (t >= 1) return child!;
-        return Opacity(
-          opacity: t.clamp(0.0, 1.0).toDouble(),
-          child: Transform.translate(offset: Offset(0, (1 - t) * distance), child: child),
-        );
-      },
-      child: child,
+      curve: Interval((45 * step) / total, 1, curve: Curves.easeOut),
+      onEnd: () => _animate = false,
+      builder: (context, t, child) => t >= 1 ? child! : Opacity(opacity: t.clamp(0.0, 1.0).toDouble(), child: child),
+      child: widget.child,
     );
   }
 }
 
 /// Réduit légèrement l'élément pendant l'appui, pour un retour tactile immédiat.
 class PressScale extends StatefulWidget {
-  const PressScale({super.key, required this.child, required this.onTap, this.pressedScale = 0.95});
+  const PressScale({super.key, required this.child, required this.onTap, this.pressedScale = 0.96});
   final Widget child;
   final VoidCallback? onTap;
   final double pressedScale;
@@ -93,7 +118,7 @@ class _PressScaleState extends State<PressScale> {
       onTap: widget.onTap,
       child: AnimatedScale(
         scale: _down ? widget.pressedScale : 1,
-        duration: ZMotion.of(context, const Duration(milliseconds: 110)),
+        duration: ZMotion.of(context, const Duration(milliseconds: 120)),
         curve: Curves.easeOut,
         child: widget.child,
       ),
@@ -114,7 +139,7 @@ class Skeleton extends StatefulWidget {
 
 class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin {
   late final AnimationController _controller =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
 
   @override
   void didChangeDependencies() {
@@ -146,7 +171,7 @@ class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin
             gradient: LinearGradient(
               begin: Alignment(shift - 1, 0),
               end: Alignment(shift + 1, 0),
-              colors: const [ZColors.line, Color(0xFFF7F7F9), ZColors.line],
+              colors: const [ZColors.fill, Color(0xFFFAFAFC), ZColors.fill],
             ),
           ),
         );

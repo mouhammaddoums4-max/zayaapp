@@ -1,0 +1,127 @@
+package com.zaya.app.zaya
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.Person
+import android.app.PendingIntent
+import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.drawable.Icon
+import android.os.Build
+import com.google.firebase.messaging.RemoteMessage
+import io.flutter.plugins.firebase.messaging.FlutterFirebaseMessagingService
+
+class ZayaFirebaseMessagingService : FlutterFirebaseMessagingService() {
+    override fun onNewToken(token: String) {
+        super.onNewToken(token)
+    }
+
+    override fun onMessageReceived(message: RemoteMessage) {
+        val data = message.data
+        val kind = data["kind"] ?: return
+        val manager = getSystemService(NotificationManager::class.java)
+        val sourceName = data["source_name"]
+        val title = when (kind) {
+            "message" -> sourceName?.let { "Nouveau message de $it" } ?: "Nouveau message"
+            "match" -> sourceName?.let { "Nouveau match avec $it" } ?: "Nouveau match"
+            "like" -> "Nouvel intérêt"
+            else -> "Notification ZAYA"
+        }
+        val body = when (kind) {
+            "message" -> "Touchez pour ouvrir la conversation et répondre."
+            "match" -> "Une nouvelle rencontre vous attend."
+            "like" -> "Quelqu’un s’intéresse à votre profil."
+            else -> "Vous avez une nouvelle notification."
+        }
+        val matchId = data["match_id"]
+        val notificationId = matchId?.hashCode() ?: kind.hashCode()
+        val contentIntent = openIntent(matchId, false)
+        val builder = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, MainActivity.CHANNEL_ID)
+        } else {
+            Notification.Builder(this)
+        })
+            .setSmallIcon(R.drawable.ic_stat_notification)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setCategory(if (kind == "message") Notification.CATEGORY_MESSAGE else Notification.CATEGORY_SOCIAL)
+            .setPriority(Notification.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setNumber(data["unread_count"]?.toIntOrNull() ?: 1)
+            .setContentIntent(contentIntent)
+            .setDeleteIntent(dismissIntent(notificationId, "zaya-$kind-${matchId ?: ""}"))
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && kind == "message") {
+            val person = Person.Builder().setName(sourceName ?: "Nouveau message").build()
+            builder.setStyle(Notification.MessagingStyle(Person.Builder().setName("Vous").build())
+                .addMessage("Nouveau message", System.currentTimeMillis(), person))
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && kind == "message" && !matchId.isNullOrBlank()) {
+            val shortcutId = "zaya-chat-$matchId"
+            val icon = Icon.createWithResource(this, R.mipmap.ic_launcher)
+            val shortcutBuilder = ShortcutInfo.Builder(this, shortcutId)
+                .setShortLabel(data["source_name"] ?: "Conversation ZAYA")
+                .setLongLabel("Conversation avec ${data["source_name"] ?: "un match"}")
+                .setIcon(icon)
+                .setIntent(openActivityIntent(matchId, true))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) shortcutBuilder.setLongLived(true)
+            val shortcut = shortcutBuilder.build()
+            try {
+                getSystemService(ShortcutManager::class.java)?.addDynamicShortcuts(listOf(shortcut))
+            } catch (_: Exception) {
+                // Si Android a atteint sa limite de raccourcis, l'alerte classique reste disponible.
+            }
+            builder.setShortcutId(shortcutId)
+            val tag = "zaya-$kind-$matchId"
+            builder.setDeleteIntent(dismissIntent(notificationId, tag))
+            builder.setBubbleMetadata(
+                Notification.BubbleMetadata.Builder(openIntent(matchId, true), icon)
+                    .setDesiredHeight(720)
+                    .build(),
+            )
+            builder.addAction(Notification.Action.Builder(icon, "Fermer la bulle", dismissIntent(notificationId, tag)).build())
+        }
+
+        manager.notify("zaya-$kind-${matchId ?: ""}", notificationId, builder.build())
+    }
+
+    private fun openActivityIntent(matchId: String?, inBubble: Boolean): Intent =
+        Intent(this, MainActivity::class.java).apply {
+            action = "com.zaya.app.zaya.OPEN_CHAT_${matchId ?: ""}"
+            matchId?.let { putExtra(MainActivity.EXTRA_MATCH_ID, it) }
+            putExtra("zaya_from_bubble", inBubble)
+            if (inBubble) {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+            } else {
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+        }
+
+    private fun openIntent(matchId: String?, inBubble: Boolean): PendingIntent =
+        PendingIntent.getActivity(
+            this,
+            (matchId?.hashCode() ?: 0) + if (inBubble) 17 else 3,
+            openActivityIntent(matchId, inBubble),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+    private fun dismissIntent(id: Int, tag: String): PendingIntent =
+        PendingIntent.getBroadcast(
+            this,
+            id,
+            Intent(this, BubbleDismissReceiver::class.java).putExtra("notification_id", id)
+                .putExtra("notification_tag", tag),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+}
+
+class BubbleDismissReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: android.content.Context, intent: Intent) {
+        val id = intent.getIntExtra("notification_id", 0)
+        val tag = intent.getStringExtra("notification_tag")
+        context.getSystemService(NotificationManager::class.java).cancel(tag, id)
+    }
+}

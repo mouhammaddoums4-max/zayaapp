@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app.dart';
+import '../../core/l10n/l10n.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/models.dart';
 
-/// Modification du profil : présentation, projet de mariage, situation, langues et centres d'intérêt.
+/// Modification du profil : présentation, projet de mariage, situation, niveau d'études, enfants, langues et
+/// centres d'intérêt.
 /// Tous ces champs sont facultatifs et modifiables à tout moment.
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
@@ -22,19 +24,29 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   String? _maritalStatus;
   Set<String> _languages = <String>{};
   Set<String> _interests = <String>{};
+  String? _educationKey;
+  int? _childrenCount;
+  List<EducationLevel> _educationLevels = const <EducationLevel>[];
   bool _saving = false;
 
   @override
   void initState() {
     super.initState();
-    final me = Session.read(context).me;
+    final session = Session.read(context);
+    final me = session.me;
     if (me != null) {
       _bio.text = me.bio ?? '';
       _horizon = me.horizon;
       _maritalStatus = me.maritalStatus;
       _languages = me.languages.toSet();
       _interests = me.interests.toSet();
+      _educationKey = me.educationKey;
+      _childrenCount = me.childrenCount;
     }
+    // Liste tenue par l'administration (0052) ; hors connexion, le champ n'est simplement pas affiché.
+    session.repo.educationLevels().then((levels) {
+      if (mounted) setState(() => _educationLevels = levels);
+    }, onError: (Object _) {});
   }
 
   @override
@@ -54,6 +66,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         maritalStatus: _maritalStatus,
         languages: _languages.toList(),
         interests: _interests.toList(),
+        educationKey: _educationKey,
+        childrenCount: _childrenCount,
       );
       await session.refresh();
       if (!mounted) return;
@@ -100,6 +114,25 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 options: maritalLabels,
                 value: _maritalStatus,
                 onChanged: (v) => setState(() => _maritalStatus = v),
+              ),
+              if (_educationLevels.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                ZPickerField<String>(
+                  label: '${context.s.prefsEducation} (facultatif)',
+                  options: {
+                    for (final l in _educationLevels)
+                      l.key: l.label(LanguageScope.maybeOf(context)?.language.code ?? 'fr'),
+                  },
+                  value: _educationKey,
+                  onChanged: (v) => setState(() => _educationKey = v),
+                ),
+              ],
+              const SizedBox(height: 14),
+              ZPickerField<int>(
+                label: '${context.s.prefsChildren} (facultatif)',
+                options: {for (var n = 0; n <= 20; n++) n: n == 0 ? context.s.childrenNone : context.s.childrenCount(n)},
+                value: _childrenCount,
+                onChanged: (v) => setState(() => _childrenCount = v),
               ),
               const SizedBox(height: 14),
               const SectionTitle('Langues parlées'),

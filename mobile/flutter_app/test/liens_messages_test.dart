@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zaya/core/content_rules.dart';
+import 'package:zaya/data/demo_repository.dart';
+import 'package:zaya/data/models.dart';
 
 /// Mêmes exemples que les tests serveur de `contains_link` (supabase/tests/securite_tests.mjs, migration 0051).
 void main() {
@@ -12,6 +14,22 @@ void main() {
     ]) {
       expect(containsLink(t), isTrue, reason: t);
     }
+  });
+
+  test('mode démo : un message ou une modification contenant un lien est bloqué, avec un libellé clair', () async {
+    final repo = DemoRepository();
+    await repo.verifyOtp('+224622556677', DemoRepository.demoOtp);
+    await repo.saveOnboarding(OnboardingDraft()
+      ..displayName = 'Aminata'
+      ..birthDate = DateTime(1997, 3, 3)
+      ..gender = 'femme'
+      ..cityId = 4
+      ..horizon = 'soon');
+    final match = (await repo.matches()).first;
+    final r = await repo.sendMessage(match.matchId, 'Regarde www.exemple.com');
+    expect(r.blockedCategory, 'link');
+    expect(blockedCategoryLabels['link'], contains('liens'));
+    expect((await repo.sendMessage(match.matchId, 'Bonjour, comment vas-tu ?')).blockedCategory, isNull);
   });
 
   test('phrases ordinaires acceptées : fins de phrase, e-mails, abréviations, nombres', () {

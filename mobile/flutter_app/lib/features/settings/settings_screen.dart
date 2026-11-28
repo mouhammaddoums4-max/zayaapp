@@ -14,13 +14,13 @@ import '../profile/edit_profile_screen.dart';
 import '../profile/privacy_center_screen.dart';
 import '../safety/safety_sheets.dart';
 import '../security/app_lock_settings_screen.dart';
-import '../shop/shop_screen.dart';
 import 'help_screen.dart';
 import 'language_screen.dart';
 import '../wallet/wallet_screen.dart';
 import 'legal_screen.dart';
 import 'settings_widgets.dart';
 import 'support_screens.dart';
+import 'phone_change_screen.dart';
 
 /// Numéro affiché au membre lui-même : « +224 620 00 00 01 ». Jamais montré aux autres membres.
 String formatOwnPhone(String raw) {
@@ -138,8 +138,8 @@ class SettingsScreen extends StatelessWidget {
               icon: Icons.phone_outlined,
               title: s.settingsPhone,
               subtitle: formatOwnPhone(phone),
-              trailing: const Icon(Icons.info_outline, size: 18, color: ZColors.muted),
-              onTap: () => _explain(context, title: s.settingsPhoneInfoTitle, body: s.settingsPhoneInfoBody),
+              trailing: const Icon(Icons.chevron_right_rounded, size: 20, color: ZColors.muted),
+              onTap: () => _push(context, PhoneChangeScreen(currentPhone: phone)),
             ),
         ]),
         SettingsSectionTitle(s.settingsApp),
@@ -206,12 +206,6 @@ class SettingsScreen extends StatelessWidget {
             title: s.walletTitle,
             subtitle: s.walletSubtitle,
             onTap: () => _push(context, const WalletScreen()),
-          ),
-          SettingsTile(
-            icon: Icons.storefront_outlined,
-            title: s.shopTitle,
-            subtitle: s.shopSubtitle,
-            onTap: () => _push(context, const ShopScreen()),
           ),
           SettingsTile(
             icon: Icons.receipt_long_outlined,

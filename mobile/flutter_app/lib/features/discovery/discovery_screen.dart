@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../app.dart';
@@ -54,7 +55,7 @@ class DiscoveryScreen extends StatefulWidget {
   State<DiscoveryScreen> createState() => _DiscoveryScreenState();
 }
 
-class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProviderStateMixin {
+class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _fly = AnimationController(vsync: this, duration: ZMotion.medium);
 
   /// Position de la carte du dessus. Un `ValueNotifier` plutôt que `setState` : pendant le geste, seules les
@@ -67,6 +68,9 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
   Offset _from = Offset.zero;
   Offset _to = Offset.zero;
   bool _acting = false;
+  bool _locationEnabled = false;
+  bool _locationChecking = true;
+  StreamSubscription<ServiceStatus>? _locationSubscription;
   late final FeedStore _feed;
 
   /// Profils dont la photo a déjà été préparée à l'avance.
@@ -100,25 +104,65 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _fly.addListener(_onFly);
     _feed = Session.read(context).feed;
     _feed.addListener(_prefetchAhead);
-    // Après la première image, pour ne pas notifier les écouteurs pendant la construction.
+    _locationSubscription = Geolocator.getServiceStatusStream().listen((status) {
+      _setLocationEnabled(status == ServiceStatus.enabled);
+    }, onError: (_) {});
+    // La recherche ne charge aucun profil tant que la localisation du téléphone est désactivée.
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_checkLocationAndLoad());
+    });
+    _refreshFiltersState();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_checkLocationAndLoad());
+  }
+
+  void _setLocationEnabled(bool enabled) {
+    if (!mounted) return;
+    if (_locationEnabled != enabled || _locationChecking) {
+      setState(() {
+        _locationEnabled = enabled;
+        _locationChecking = false;
+      });
+    }
+    if (enabled) {
       if (!_feed.loaded && !_feed.loading) {
         _feed.load();
       } else {
         _prefetchAhead();
       }
-    });
-    _refreshFiltersState();
+    }
+  }
+
+  Future<void> _checkLocationAndLoad() async {
+    bool enabled;
+    try {
+      enabled = await Geolocator.isLocationServiceEnabled();
+    } catch (_) {
+      enabled = false;
+    }
+    _setLocationEnabled(enabled);
+  }
+
+  Future<void> _openLocationSettings() async {
+    try {
+      await Geolocator.openLocationSettings();
+    } catch (_) {
+      if (mounted) showZayaSnack(context, context.s.locationRequiredBody, error: true);
+    }
   }
 
   /// Prépare la photo des deux profils qui suivent la carte de derrière (URL signée + image décodée),
   /// pour qu'une carte qui avance s'affiche déjà prête au lieu d'apparaître sur un fond provisoire.
   /// Les deux premières cartes sont affichées, donc déjà chargées par leur propre widget.
   void _prefetchAhead() {
-    if (!mounted) return;
+    if (!mounted || !_locationEnabled) return;
     final repo = Session.read(context).repo;
     for (final profile in _feed.profiles.skip(2).take(2)) {
       final path = profile.photoPath;
@@ -140,6 +184,8 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _locationSubscription?.cancel();
     _radarTimer?.cancel();
     _feed.removeListener(_prefetchAhead);
     _fly.removeListener(_onFly);
@@ -236,19 +282,25 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
       showZayaSnack(context, 'La fleur arrive très bientôt : elle n’est pas encore activée sur le serveur.');
       return;
     }
+    if (session.publicConfigCache['flower_compliments_enabled'] != true) {
+      showZayaSnack(context, context.s.flowerComplimentUnavailable);
+      return;
+    }
     if (_acting) return;
+    final note = await _composeFlowerCompliment();
+    if (note == null || !mounted) return;
     setState(() => _acting = true);
     HapticFeedback.mediumImpact();
     final flight = _animateTo(_exit(1));
     LikeResult? result;
     try {
-      result = await session.repo.sendFlower(profile.id);
+      result = await session.repo.sendFlower(profile.id, note);
     } catch (e) {
       if (mounted) showZayaSnack(context, friendlyError(e), error: true);
     }
     await flight;
     if (!mounted) return;
-    final refused = result == null || result.status == LikeStatus.quotaReached;
+    final refused = result == null || result.status == LikeStatus.quotaReached || result.status == LikeStatus.blocked;
     if (refused) {
       await _animateTo(Offset.zero);
       if (!mounted) return;
@@ -258,10 +310,58 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
     }
     setState(() => _acting = false);
     if (result == null) return;
+    if (result.status == LikeStatus.blocked) {
+      showZayaSnack(context, context.s.flowerComplimentFiltered, error: true);
+      return;
+    }
     if (result.status == LikeStatus.liked || result.status == LikeStatus.alreadyLiked) {
-      showZayaSnack(context, 'Fleur envoyée à ${profile.displayName}');
+      showZayaSnack(context, context.s.flowerComplimentSentTo(profile.displayName));
     }
     await applyLikeResult(context, profile, result);
+  }
+
+  Future<String?> _composeFlowerCompliment() async {
+    final controller = TextEditingController();
+    try {
+      return await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (dialogContext, setDialogState) => AlertDialog(
+            icon: const Icon(Icons.local_florist_rounded, color: ZColors.premium),
+            title: Text(dialogContext.s.flowerComplimentTitle),
+            content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(dialogContext.s.flowerComplimentHint),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                autofocus: true,
+                minLines: 2,
+                maxLines: 4,
+                maxLength: 160,
+                textCapitalization: TextCapitalization.sentences,
+                onChanged: (_) => setDialogState(() {}),
+                decoration: const InputDecoration(border: OutlineInputBorder()),
+              ),
+            ]),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: Text(dialogContext.s.cancel),
+              ),
+              FilledButton.icon(
+                onPressed: controller.text.trim().isEmpty
+                    ? null
+                    : () => Navigator.of(dialogContext).pop(controller.text.trim()),
+                icon: const Icon(Icons.local_florist_rounded),
+                label: Text(dialogContext.s.flowerComplimentAction),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      controller.dispose();
+    }
   }
 
   void _onDragEnd(DiscoveryProfile profile, DragEndDetails details) {
@@ -314,7 +414,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
 
   Future<void> _openFilters() async {
     final changed = await Navigator.of(context).push<bool>(zRoute<bool>(const PreferencesScreen()));
-    if (changed == true && mounted) Session.read(context).feed.load();
+    if (changed == true && mounted && _locationEnabled) Session.read(context).feed.load();
     if (mounted) _refreshFiltersState();
   }
 
@@ -354,6 +454,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
 
   /// La carte est affichée (et non un état vide, de chargement ou d'erreur).
   bool _showsCards(Session session) {
+    if (!_locationEnabled) return false;
     final me = session.me;
     if (me != null && (me.status == 'paused' || me.status == 'hidden')) return false;
     return _radarElapsed && session.feed.profiles.isNotEmpty;
@@ -475,6 +576,25 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
   Widget _stateBody(BuildContext context, Session session) {
     final feed = session.feed;
     final me = session.me;
+    if (_locationChecking) {
+      return EmptyState(
+        icon: Icons.location_searching_rounded,
+        title: context.s.locationChecking,
+        message: '',
+      );
+    }
+    if (!_locationEnabled) {
+      return EmptyState(
+        icon: Icons.location_off_outlined,
+        title: context.s.locationRequiredTitle,
+        message: context.s.locationRequiredBody,
+        action: FilledButton.icon(
+          onPressed: _openLocationSettings,
+          icon: const Icon(Icons.my_location_rounded),
+          label: Text(context.s.locationActivateAction),
+        ),
+      );
+    }
     if (me != null && (me.status == 'paused' || me.status == 'hidden')) {
       return EmptyState(
         icon: Icons.pause_circle_outline,
@@ -749,7 +869,30 @@ class _TopBar extends StatelessWidget {
                   child: const BoostButton(),
                 ),
                 IconButton(
-                  icon: Icon(Icons.notifications_none_rounded, color: fg, shadows: onPhoto ? _iconShadow : null),
+                  icon: Stack(clipBehavior: Clip.none, children: [
+                    Icon(Icons.notifications_none_rounded, color: fg, shadows: onPhoto ? _iconShadow : null),
+                    if (Session.of(context).unreadNotificationsBadge > 0)
+                      Positioned(
+                        right: -8,
+                        top: -6,
+                        child: Container(
+                          constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: ZColors.danger,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: Colors.white, width: 1.2),
+                          ),
+                          child: Text(
+                            Session.of(context).unreadNotificationsBadge > 99
+                                ? '99+'
+                                : '${Session.of(context).unreadNotificationsBadge}',
+                            style: GoogleFonts.inter(fontSize: 9, fontWeight: FontWeight.w700, color: Colors.white),
+                          ),
+                        ),
+                      ),
+                  ]),
                   tooltip: 'Notifications',
                   onPressed: () => Navigator.of(context).push(zRoute<void>(const NotificationsScreen())),
                 ),

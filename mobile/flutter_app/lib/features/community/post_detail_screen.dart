@@ -98,6 +98,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       if (!mounted) return;
       if (result.isBlocked) {
         setState(() => _blockedCategory = result.blockedCategory);
+        final session = Session.read(context);
+        await session.refresh();
+        if (!mounted) return;
+        if (session.me?.status == 'banned') {
+          Navigator.of(context).popUntil((route) => route.isFirst);
+          return;
+        }
         return;
       }
       _input.clear();

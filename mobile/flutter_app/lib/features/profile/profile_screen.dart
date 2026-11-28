@@ -19,6 +19,7 @@ import 'edit_profile_screen.dart';
 import 'my_profile_screen.dart';
 import 'preferences_screen.dart';
 import 'privacy_center_screen.dart';
+import 'profile_visitors_screen.dart';
 import 'profile_menu_widgets.dart';
 import 'verification_screen.dart';
 
@@ -140,6 +141,11 @@ class ProfileScreen extends StatelessWidget {
               title: 'Préférences de découverte',
               subtitle: 'Âge recherché, préférence confessionnelle',
               onTap: () => _openPreferences(context)),
+          _MenuTile(
+              icon: Icons.visibility_outlined,
+              title: s.profileVisitorsTitle,
+              subtitle: me.isPremium ? s.profileVisitorsSubtitle : s.profileVisitorsPremiumBody,
+              onTap: () => _push(context, const ProfileVisitorsScreen())),
           _MenuTile(
               icon: Icons.verified_outlined,
               title: 'Vérification du profil',

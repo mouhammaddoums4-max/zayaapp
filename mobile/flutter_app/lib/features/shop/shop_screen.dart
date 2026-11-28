@@ -8,12 +8,12 @@ import '../../core/widgets.dart';
 import '../../data/models.dart';
 import 'shop_service.dart';
 
-/// Ouvre la boutique pour offrir un cadeau ou un compliment à ce membre (depuis son profil ou une conversation).
+/// Ouvre la boutique pour offrir un cadeau à ce membre (depuis son profil ou une conversation).
 Future<void> openGiftShop(BuildContext context, {required String userId, required String name}) => Navigator.of(context)
     .push(MaterialPageRoute<void>(builder: (_) => ShopScreen(recipientId: userId, recipientName: name)));
 
-/// Boutique (régie v1 §6–7) : cadeaux virtuels et compliments, payés en pièces achetées. Prix, solde, limite et
-/// blocages sont décidés par le serveur. Sans destinataire, la boutique se consulte seulement.
+/// Boutique : cadeaux virtuels, payés en pièces achetées. Les compliments de la boutique sont désactivés ;
+/// le compliment avec une Fleur Premium reste un parcours séparé. Prix, solde, limite et blocages sont décidés par le serveur.
 class ShopScreen extends StatefulWidget {
   const ShopScreen({super.key, this.recipientId, this.recipientName, this.service});
   final String? recipientId;
@@ -94,64 +94,61 @@ class _ShopScreenState extends State<ShopScreen> {
     final s = context.s;
     final lang = LanguageScope.maybeOf(context)?.language.code ?? 'fr';
     final title = widget.recipientName == null ? s.shopTitle : s.shopSendTo(widget.recipientName!);
-    return DefaultTabController(
-      length: 2,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(title),
-          actions: [
-            IconButton(
-              tooltip: s.shopHistoryTitle,
-              icon: const Icon(Icons.redeem_outlined),
-              onPressed: () => Navigator.of(context)
-                  .push(MaterialPageRoute<void>(builder: (_) => ShopHistoryScreen(service: _shop))),
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(title),
+        actions: [
+          IconButton(
+            tooltip: s.shopHistoryTitle,
+            icon: const Icon(Icons.redeem_outlined),
+            onPressed: () =>
+                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ShopHistoryScreen(service: _shop))),
+          ),
+        ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(40),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: Text(s.shopGifts, style: Theme.of(context).textTheme.titleSmall),
             ),
-          ],
-          bottom: TabBar(tabs: [Tab(text: s.shopGifts), Tab(text: s.shopCompliments)]),
+          ),
         ),
-        body: FutureBuilder<ShopCatalog>(
-          future: _catalog,
-          builder: (context, snap) {
-            if (snap.connectionState != ConnectionState.done) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (snap.hasError) {
-              return EmptyState(
-                icon: Icons.wifi_off,
-                title: s.loadError,
-                message: '',
-                action: OutlinedButton(onPressed: _reload, child: Text(s.retry)),
-              );
-            }
-            final c = snap.data ?? const ShopCatalog();
-            if (!c.enabled || c.items.isEmpty) {
-              return EmptyState(icon: Icons.storefront_outlined, title: s.shopDisabled, message: '');
-            }
-            final coins = _coins ?? c.coins;
-            return Column(children: [
-              _CoinsBar(coins: coins, paymentsOpen: c.paymentsOpen),
-              Expanded(
-                child: TabBarView(children: [
-                  GridView.builder(
-                    padding: const EdgeInsets.all(16),
-                    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                        maxCrossAxisExtent: 160, mainAxisSpacing: 12, crossAxisSpacing: 12, childAspectRatio: 0.82),
-                    itemCount: c.gifts.length,
-                    itemBuilder: (context, i) =>
-                        _GiftTile(item: c.gifts[i], lang: lang, onTap: () => _tap(c.gifts[i], lang)),
-                  ),
-                  ListView.separated(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: c.compliments.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 10),
-                    itemBuilder: (context, i) =>
-                        _ComplimentTile(item: c.compliments[i], lang: lang, onTap: () => _tap(c.compliments[i], lang)),
-                  ),
-                ]),
+      ),
+      body: FutureBuilder<ShopCatalog>(
+        future: _catalog,
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snap.hasError) {
+            return EmptyState(
+              icon: Icons.wifi_off,
+              title: s.loadError,
+              message: '',
+              action: OutlinedButton(onPressed: _reload, child: Text(s.retry)),
+            );
+          }
+          final c = snap.data ?? const ShopCatalog();
+          if (!c.enabled || c.gifts.isEmpty) {
+            return EmptyState(icon: Icons.storefront_outlined, title: s.shopDisabled, message: '');
+          }
+          final coins = _coins ?? c.coins;
+          return Column(children: [
+            _CoinsBar(coins: coins, paymentsOpen: c.paymentsOpen),
+            Expanded(
+              child: GridView.builder(
+                padding: const EdgeInsets.all(16),
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 160, mainAxisSpacing: 12, crossAxisSpacing: 12, childAspectRatio: 0.82),
+                itemCount: c.gifts.length,
+                itemBuilder: (context, i) =>
+                    _GiftTile(item: c.gifts[i], lang: lang, onTap: () => _tap(c.gifts[i], lang)),
               ),
-            ]);
-          },
-        ),
+            ),
+          ]);
+        },
       ),
     );
   }
@@ -252,40 +249,6 @@ class _GiftTile extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: ZColors.ink)),
               const SizedBox(height: 6),
-              _Price(item: item),
-            ]),
-          ),
-        ),
-      );
-}
-
-class _ComplimentTile extends StatelessWidget {
-  const _ComplimentTile({required this.item, required this.lang, required this.onTap});
-  final ShopItem item;
-  final String lang;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Material(
-        color: Colors.white,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18), side: const BorderSide(color: ZColors.line)),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(18),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(children: [
-              _Visual(item: item, size: 36),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(item.name(lang), style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: 3),
-                  Text('« ${item.message(lang) ?? ''} »', style: Theme.of(context).textTheme.bodyMedium),
-                ]),
-              ),
-              const SizedBox(width: 8),
               _Price(item: item),
             ]),
           ),

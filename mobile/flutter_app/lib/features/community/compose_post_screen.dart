@@ -68,6 +68,13 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
           _busy = false;
           _blockedCategory = result.blockedCategory;
         });
+        final session = Session.read(context);
+        await session.refresh();
+        if (!mounted) return;
+        if (session.me?.status == 'banned') {
+          navigator.popUntil((route) => route.isFirst);
+          return;
+        }
         return;
       }
       navigator.pop(true);

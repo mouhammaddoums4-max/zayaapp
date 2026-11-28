@@ -6,9 +6,13 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../app.dart';
 import '../../core/l10n/l10n.dart';
@@ -17,6 +21,10 @@ import '../../core/phone_mask.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/models.dart';
+import 'chat_bubble.dart' show SwipeToReply;
+import 'chat_panel.dart';
+import 'chat_stickers.dart';
+import 'chat_voice.dart' show VoiceNotePlayer, formatVoiceDuration;
 import '../discovery/profile_detail_screen.dart';
 import '../discovery/profile_widgets.dart';
 import '../premium/premium_screens.dart';
@@ -108,6 +116,7 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final _input = TextEditingController();
   final _focus = FocusNode();
+  final _messagesScrollController = ScrollController();
   late final Stream<List<ChatMessage>> _messages = Session.read(context).repo.watchMessages(widget.match.matchId);
   late final Stream<List<MessageReaction>> _reactions = Session.read(context).repo.watchReactions(widget.match.matchId);
 
@@ -128,9 +137,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   String? _draftKey;
   String? _draftBeforeEdit;
   Timer? _draftSaveTimer;
+  Timer? _typingHeartbeat;
+  Timer? _typingStopTimer;
+  Timer? _otherTypingTimeout;
+  StreamSubscription<bool>? _typingSubscription;
   bool _draftRestoreStarted = false;
-  bool _draftSaved = false;
+  bool _typingSubscriptionStarted = false;
+  bool _typingActive = false;
+  bool _otherTyping = false;
   bool _composerHasText = false;
+  bool _composerActionsExpanded = false;
+  bool _emojiPanelOpen = false;
   bool _voiceConfigLoaded = false;
   int _voiceMaxSeconds = 60;
   int _voiceMaxBytes = 1048576;
@@ -139,9 +156,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Stopwatch? _recordStopwatch;
   String? _recordingPath;
   bool _recording = false;
+  bool _recordPaused = false;
   bool _voiceSending = false;
   bool _voiceFinalizing = false;
   int _recordSeconds = 0;
+  _PendingChatMedia? _pendingAttachment;
+  int _mediaMaxBytes = 10485760;
   bool _searchOpen = false;
   String _searchQuery = '';
 
@@ -170,7 +190,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       // Présence (0070) : seulement si le serveur la propose.
-      if (!Session.read(context).publicConfigCache.containsKey('flowers_enabled')) return;
       unawaited(_refreshOnline());
       _onlineTimer = Timer.periodic(const Duration(seconds: 45), (_) => unawaited(_refreshOnline()));
     });
@@ -179,6 +198,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!_typingSubscriptionStarted && !widget.ended) {
+      _typingSubscriptionStarted = true;
+      _typingSubscription = Session.read(context).repo.watchTyping(widget.match.matchId).listen((isTyping) {
+        if (!mounted) return;
+        _otherTypingTimeout?.cancel();
+        if (isTyping) {
+          if (!_otherTyping) setState(() => _otherTyping = true);
+          _otherTypingTimeout = Timer(const Duration(seconds: 3), () {
+            if (mounted && _otherTyping) setState(() => _otherTyping = false);
+          });
+        } else if (_otherTyping) {
+          setState(() => _otherTyping = false);
+        }
+      }, onError: (_) {});
+    }
     if (_draftRestoreStarted) return;
     _draftRestoreStarted = true;
     final userId = Session.read(context).repo.userId ?? 'local';
@@ -195,15 +229,46 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       final config = await Session.read(context).repo.publicConfig();
       final seconds = config['voice_message_max_duration_seconds'];
       final bytes = config['voice_message_max_size_bytes'];
-      if (mounted && (seconds is num || bytes is num)) {
+      final mediaBytes = config['chat_media_max_size_bytes'];
+      if (mounted && (seconds is num || bytes is num || mediaBytes is num)) {
         setState(() {
           if (seconds is num) _voiceMaxSeconds = seconds.toInt().clamp(1, 60).toInt();
           if (bytes is num) _voiceMaxBytes = bytes.toInt().clamp(1, 1048576).toInt();
+          if (mediaBytes is num) _mediaMaxBytes = mediaBytes.toInt().clamp(1, 10485760).toInt();
         });
       }
     } catch (_) {
       // Les contrôles serveur restent la référence si le réglage public n'est pas disponible.
     }
+  }
+
+  void _broadcastTyping(bool isTyping) {
+    if (!mounted || widget.ended) return;
+    unawaited(Session.read(context).repo.setTyping(widget.match.matchId, isTyping).catchError((_) {}));
+  }
+
+  void _updateTyping(bool hasText) {
+    _typingStopTimer?.cancel();
+    if (!hasText || _editing != null || widget.ended) {
+      _stopTyping();
+      return;
+    }
+    if (!_typingActive) {
+      _typingActive = true;
+      _broadcastTyping(true);
+      _typingHeartbeat = Timer.periodic(const Duration(seconds: 1), (_) => _broadcastTyping(true));
+    }
+    _typingStopTimer = Timer(const Duration(seconds: 2), _stopTyping);
+  }
+
+  void _stopTyping() {
+    _typingStopTimer?.cancel();
+    _typingStopTimer = null;
+    _typingHeartbeat?.cancel();
+    _typingHeartbeat = null;
+    if (!_typingActive) return;
+    _typingActive = false;
+    _broadcastTyping(false);
   }
 
   Future<void> _startVoiceRecording() async {
@@ -227,14 +292,32 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _recordStopwatch = Stopwatch()..start();
       setState(() {
         _recording = true;
+        _recordPaused = false;
         _recordSeconds = 0;
       });
       _recordTimer?.cancel();
       _recordTimer = Timer.periodic(const Duration(seconds: 1), (_) {
         final elapsed = _recordStopwatch?.elapsed.inSeconds ?? 0;
+        if (_recordPaused) return;
         if (mounted) setState(() => _recordSeconds = elapsed);
         if (elapsed >= _voiceMaxSeconds) unawaited(_stopAndSendVoice());
       });
+    } catch (error) {
+      if (mounted) showZayaSnack(context, friendlyError(error), error: true);
+    }
+  }
+
+  Future<void> _toggleRecordingPause() async {
+    if (!_recording || _voiceFinalizing) return;
+    try {
+      if (_recordPaused) {
+        await _recorder.resume();
+        _recordStopwatch?.start();
+      } else {
+        await _recorder.pause();
+        _recordStopwatch?.stop();
+      }
+      if (mounted) setState(() => _recordPaused = !_recordPaused);
     } catch (error) {
       if (mounted) showZayaSnack(context, friendlyError(error), error: true);
     }
@@ -250,7 +333,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (path != null) await _deleteRecordingFile(path);
     } finally {
       _recordStopwatch?.stop();
-      if (mounted) setState(() => _recording = false);
+      if (mounted)
+        setState(() {
+          _recording = false;
+          _recordPaused = false;
+        });
       _recordingPath = null;
       _voiceFinalizing = false;
     }
@@ -276,7 +363,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (await File(path).length() > _voiceMaxBytes) throw Exception('La note vocale dépasse la taille autorisée.');
       final result = await repo.sendVoiceMessage(widget.match.matchId, path, duration);
       if (!mounted) return;
-      if (result.isActiveLimit) await _showActiveLimit(result.activeLimit!);
+      if (result.isActiveLimit)
+        await _showActiveLimit(result.activeLimit!);
+      else
+        _scrollToLatest();
     } catch (error) {
       if (mounted) showZayaSnack(context, friendlyError(error), error: true);
     } finally {
@@ -287,6 +377,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (mounted) {
         setState(() {
           _recording = false;
+          _recordPaused = false;
           _voiceSending = false;
         });
       }
@@ -311,10 +402,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         text: draft,
         selection: TextSelection.collapsed(offset: draft.length),
       );
-      setState(() {
-        _draftSaved = true;
-        _composerHasText = true;
-      });
+      setState(() => _composerHasText = true);
     } catch (_) {
       // Brouillon local facultatif : un souci de stockage n'empêche pas la conversation.
     }
@@ -323,7 +411,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void _queueDraftSave(String draft) {
     if (_editing != null || widget.ended || _draftKey == null) return;
     _draftSaveTimer?.cancel();
-    if (_draftSaved) setState(() => _draftSaved = false);
     _draftSaveTimer = Timer(const Duration(milliseconds: 350), () {
       unawaited(_persistDraft(draft));
     });
@@ -339,9 +426,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       } else {
         await prefs.setString(key, draft);
       }
-      if (mounted && _editing == null && _input.text == draft && _draftSaved != draft.trim().isNotEmpty) {
-        setState(() => _draftSaved = draft.trim().isNotEmpty);
-      }
+      // Sauvegarde silencieuse : aucun message « Brouillon enregistré » (demande du propriétaire, 25/11/2026).
     } catch (_) {
       // Le brouillon reste dans le champ si le stockage local est temporairement indisponible.
     }
@@ -356,17 +441,286 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       builder: (sheetContext) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(
+            leading: const Icon(Icons.photo_library_outlined, color: ZColors.primary),
+            title: Text(sheetContext.s.chatPhotoAction),
+            onTap: () => Navigator.of(sheetContext).pop('gallery'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.video_library_outlined, color: ZColors.primary),
+            title: Text(sheetContext.s.chatVideoAction),
+            onTap: () => Navigator.of(sheetContext).pop('video'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.attach_file_rounded, color: ZColors.primary),
+            title: Text(sheetContext.s.chatFileAction),
+            subtitle: Text(sheetContext.s.chatMediaFileHint),
+            onTap: () => Navigator.of(sheetContext).pop('file'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.location_on_outlined, color: ZColors.primary),
+            title: Text(sheetContext.s.chatLocationAction),
+            onTap: () => Navigator.of(sheetContext).pop('location'),
+          ),
+          ListTile(
             leading: const Icon(Icons.gif_box_outlined, color: ZColors.primary),
             title: Text(sheetContext.s.chatAnimatedStickerAction),
             subtitle: Text(sheetContext.s.chatAnimatedStickerHint),
             onTap: () => Navigator.of(sheetContext).pop('animated'),
           ),
-          // Jeux retirés à la demande du propriétaire (fonctionnalité annulée).
         ]),
       ),
     );
     if (!mounted) return;
-    if (action == 'animated') await _showAnimatedStickerPicker();
+    switch (action) {
+      case 'gallery':
+        await _pickGalleryMedia();
+        break;
+      case 'video':
+        await _pickVideo();
+        break;
+      case 'file':
+        await _pickDocument();
+        break;
+      case 'animated':
+        await _showAnimatedStickerPicker();
+        break;
+      case 'location':
+        await _shareLocation();
+        break;
+    }
+  }
+
+  Future<void> _pickCameraPhoto() async {
+    try {
+      final file = await ImagePicker().pickImage(source: ImageSource.camera);
+      if (file != null && mounted) await _stageAttachment(file.path, file.name);
+    } catch (error) {
+      if (mounted) showZayaSnack(context, friendlyError(error), error: true);
+    }
+  }
+
+  Future<void> _pickGalleryMedia() async {
+    try {
+      // Android's system picker grants access only to the selected media.
+      final file = await ImagePicker().pickMedia();
+      if (file != null && mounted) await _stageAttachment(file.path, file.name);
+    } catch (error) {
+      if (mounted) showZayaSnack(context, friendlyError(error), error: true);
+    }
+  }
+
+  Future<void> _pickVideo() async {
+    try {
+      final file = await ImagePicker().pickVideo(source: ImageSource.gallery);
+      if (file != null && mounted) await _stageAttachment(file.path, file.name);
+    } catch (error) {
+      if (mounted) showZayaSnack(context, friendlyError(error), error: true);
+    }
+  }
+
+  Future<void> _shareLocation() async {
+    if (widget.ended || _sending || _voiceSending) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        icon: const Icon(Icons.location_on_outlined, color: ZColors.primary, size: 34),
+        title: Text(dialogContext.s.chatLocationConsentTitle),
+        content: Text(dialogContext.s.chatLocationConsentBody(widget.match.displayName)),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: Text(dialogContext.s.cancel)),
+          FilledButton.icon(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            icon: const Icon(Icons.send_rounded),
+            label: Text(dialogContext.s.chatLocationAction),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _sending = true);
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        await Geolocator.openLocationSettings();
+        if (mounted) showZayaSnack(context, context.s.chatLocationPermissionRequired, error: true);
+        return;
+      }
+
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
+      if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
+        if (permission == LocationPermission.deniedForever) await Geolocator.openAppSettings();
+        if (mounted) showZayaSnack(context, context.s.chatLocationPermissionRequired, error: true);
+        return;
+      }
+
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 20)),
+      );
+      if (!mounted) return;
+      final result = await Session.read(context).repo.sendChatLocation(
+            widget.match.matchId,
+            position.latitude,
+            position.longitude,
+          );
+      if (!mounted) return;
+      if (result.isActiveLimit) {
+        await _showActiveLimit(result.activeLimit!);
+      } else {
+        showZayaSnack(context, context.s.chatLocationShared);
+        _scrollToLatest();
+      }
+    } catch (_) {
+      if (mounted) showZayaSnack(context, context.s.chatLocationUnavailable, error: true);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _pickDocument() async {
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'mp4', 'mov'],
+      );
+      final picked = files.isNotEmpty ? files.first : null;
+      final path = picked?.path;
+      if (picked != null && path != null && mounted) await _stageAttachment(path, picked.name);
+    } catch (error) {
+      if (mounted) showZayaSnack(context, friendlyError(error), error: true);
+    }
+  }
+
+  String? _mediaMimeType(String name) {
+    final extension = name.split('.').last.toLowerCase();
+    return const <String, String>{
+      'jpg': 'image/jpeg',
+      'jpeg': 'image/jpeg',
+      'png': 'image/png',
+      'webp': 'image/webp',
+      'heic': 'image/heic',
+      'heif': 'image/heif',
+      'mp4': 'video/mp4',
+      'mov': 'video/quicktime',
+    }[extension];
+  }
+
+  Future<void> _stageAttachment(String path, String name) async {
+    final mime = _mediaMimeType(name);
+    if (mime == null) {
+      if (mounted) showZayaSnack(context, 'Type de fichier non pris en charge.', error: true);
+      return;
+    }
+    try {
+      final bytes = await File(path).length();
+      if (bytes < 1 || bytes > _mediaMaxBytes) {
+        if (mounted) showZayaSnack(context, context.s.chatMediaTooLarge, error: true);
+        return;
+      }
+      if (mounted) setState(() => _pendingAttachment = _PendingChatMedia(path, name, mime, bytes));
+    } catch (error) {
+      if (mounted) showZayaSnack(context, friendlyError(error), error: true);
+    }
+  }
+
+  Future<void> _sendAttachment() async {
+    final media = _pendingAttachment;
+    if (media == null || _sending || _voiceSending) return;
+    setState(() => _sending = true);
+    try {
+      final result = await Session.read(context).repo.sendChatMedia(
+            widget.match.matchId,
+            media.path,
+            media.name,
+            media.mimeType,
+          );
+      if (!mounted) return;
+      if (result.isActiveLimit) {
+        await _showActiveLimit(result.activeLimit!);
+      } else {
+        setState(() => _pendingAttachment = null);
+        if (!Session.read(context).repo.isDemo) showZayaSnack(context, context.s.chatMediaPending);
+        _scrollToLatest();
+      }
+    } catch (error) {
+      if (mounted) showZayaSnack(context, friendlyError(error), error: true);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _sendQuickLike() async {
+    if (_sending || _voiceSending || _pendingAttachment != null || _editing != null) return;
+    _input.text = '👍';
+    setState(() => _composerHasText = true);
+    await _send();
+  }
+
+  void _toggleEmojiPanel() {
+    if (_emojiPanelOpen) {
+      setState(() => _emojiPanelOpen = false);
+      _focus.requestFocus();
+    } else {
+      _focus.unfocus();
+      setState(() => _emojiPanelOpen = true);
+    }
+  }
+
+  void _insertEmoji(String emoji) {
+    final text = _input.text;
+    final selection = _input.selection;
+    final start = selection.isValid ? selection.start.clamp(0, text.length).toInt() : text.length;
+    final end = selection.isValid ? selection.end.clamp(start, text.length).toInt() : text.length;
+    final next = text.replaceRange(start, end, emoji);
+    final caret = start + emoji.length;
+    _input.value = TextEditingValue(text: next, selection: TextSelection.collapsed(offset: caret));
+    setState(() {
+      _blockedCategory = null;
+      _composerHasText = next.trim().isNotEmpty;
+      if (!_composerHasText) _composerActionsExpanded = false;
+    });
+    if (_editing == null) _queueDraftSave(next);
+  }
+
+  void _deleteEmoji() {
+    final text = _input.text;
+    if (text.isEmpty) return;
+    final selection = _input.selection;
+    late final int start;
+    late final int end;
+    if (selection.isValid && !selection.isCollapsed) {
+      start = selection.start;
+      end = selection.end;
+    } else {
+      final caret = selection.isValid ? selection.extentOffset.clamp(0, text.length).toInt() : text.length;
+      if (caret == 0) return;
+      final before = text.substring(0, caret).characters.toList(growable: false);
+      start = before.take(before.length - 1).join().length;
+      end = caret;
+    }
+    final next = text.replaceRange(start, end, '');
+    _input.value = TextEditingValue(text: next, selection: TextSelection.collapsed(offset: start));
+    setState(() {
+      _blockedCategory = null;
+      _composerHasText = next.trim().isNotEmpty;
+      if (!_composerHasText) _composerActionsExpanded = false;
+    });
+    if (_editing == null) _queueDraftSave(next);
+  }
+
+  Future<void> _sendSticker(ZSticker sticker) async {
+    if (_sending || _voiceSending || widget.ended) return;
+    setState(() => _sending = true);
+    try {
+      final result = await Session.read(context).repo.sendAnimatedSticker(widget.match.matchId, sticker.id);
+      if (mounted && result.isActiveLimit)
+        await _showActiveLimit(result.activeLimit!);
+      else if (mounted) _scrollToLatest();
+    } catch (error) {
+      if (mounted) showZayaSnack(context, friendlyError(error), error: true);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
   }
 
   Future<void> _showAnimatedStickerPicker() async {
@@ -416,7 +770,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     setState(() => _sending = true);
     try {
       final result = await Session.read(context).repo.sendAnimatedSticker(widget.match.matchId, stickerId);
-      if (mounted && result.isActiveLimit) await _showActiveLimit(result.activeLimit!);
+      if (mounted && result.isActiveLimit)
+        await _showActiveLimit(result.activeLimit!);
+      else if (mounted) _scrollToLatest();
     } catch (error) {
       if (mounted) showZayaSnack(context, friendlyError(error), error: true);
     } finally {
@@ -443,17 +799,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _focus.requestFocus();
   }
 
-  Future<void> _showAttachmentsUnavailable() => showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          icon: const Icon(Icons.shield_outlined, color: ZColors.primary, size: 34),
-          title: Text(dialogContext.s.chatMediaUnavailableTitle),
-          content: Text(dialogContext.s.chatMediaUnavailableBody),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(dialogContext.s.close)),
-          ],
-        ),
-      );
+  void _scrollToLatest() {
+    void scroll() {
+      if (!mounted || !_messagesScrollController.hasClients) return;
+      unawaited(_messagesScrollController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+      ));
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) => scroll());
+    // Let the realtime stream insert the sent message before the final adjustment.
+    unawaited(Future<void>.delayed(const Duration(milliseconds: 280), scroll));
+  }
 
   Future<void> _showCallsInactive() => showDialog<void>(
         context: context,
@@ -477,14 +836,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         tooltip: tooltip,
         visualDensity: VisualDensity.compact,
         padding: EdgeInsets.zero,
-        constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+        constraints: const BoxConstraints.tightFor(width: 36, height: 36),
         onPressed: onPressed,
-        icon: Icon(icon, color: color ?? ZColors.muted),
+        icon: Icon(icon, color: color ?? ZColors.muted, size: 20),
       );
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused) {
+      _stopTyping();
       _draftSaveTimer?.cancel();
       if (_editing == null && !widget.ended) unawaited(_persistDraft(_input.text));
     }
@@ -494,6 +854,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _onlineTimer?.cancel();
+    _stopTyping();
+    _typingSubscription?.cancel();
+    _otherTypingTimeout?.cancel();
     _draftSaveTimer?.cancel();
     _recordTimer?.cancel();
     if (_recording) unawaited(_recorder.cancel());
@@ -501,6 +864,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (_editing == null && !widget.ended) unawaited(_persistDraft(_input.text));
     _input.dispose();
     _focus.dispose();
+    _messagesScrollController.dispose();
     super.dispose();
   }
 
@@ -515,6 +879,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _send() async {
+    if (_pendingAttachment != null) return _sendAttachment();
     final text = _input.text.trim();
     if (text.isEmpty || _sending) return;
     final repo = Session.read(context).repo;
@@ -528,6 +893,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (result.isBlocked) {
         // Le message n'est pas transmis : il reste dans le champ de saisie pour être corrigé.
         setState(() => _blockedCategory = result.blockedCategory);
+        final session = Session.read(context);
+        await session.refresh();
+        if (!mounted) return;
+        if (session.me?.status == 'banned') {
+          Navigator.of(context).popUntil((route) => route.isFirst);
+          return;
+        }
       } else if (result.isActiveLimit) {
         // Premier message refusé (0040) : le texte reste dans le champ, rien n'est perdu.
         await _showActiveLimit(result.activeLimit!);
@@ -543,9 +915,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _editing = null;
           if (editing == null) _replyingTo = null;
           _composerHasText = draftAfterEdit.trim().isNotEmpty;
+          _composerActionsExpanded = false;
+          _emojiPanelOpen = false;
         });
         _draftSaveTimer?.cancel();
+        _stopTyping();
         unawaited(_persistDraft(draftAfterEdit));
+        if (editing == null) _scrollToLatest();
       }
     } catch (e) {
       if (mounted) showZayaSnack(context, friendlyError(e), error: true);
@@ -561,6 +937,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _editing = message;
       _blockedCategory = null;
       _composerHasText = true;
+      _composerActionsExpanded = false;
+      _emojiPanelOpen = false;
     });
     _input.text = message.body;
     _input.selection = TextSelection.collapsed(offset: _input.text.length);
@@ -643,6 +1021,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _focus.requestFocus();
   }
 
+  Widget _withReplySwipe(ChatMessage message, Widget bubble) {
+    if (widget.ended || message.unsent) return bubble;
+    return SwipeToReply(onReply: () => _startReply(message), child: bubble);
+  }
+
   Future<void> _react(ChatMessage message, String emoji) async {
     try {
       await Session.read(context).repo.reactToMessage(message.id, emoji);
@@ -655,6 +1038,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   String _previewOf(ChatMessage m) {
     if (m.unsent) return 'Message retiré';
     if (m.isVoice) return 'Note vocale';
+    if (m.isMedia) return m.mediaMimeType!.startsWith('image/') ? 'Photo' : 'Fichier';
     if (m.isAnimatedSticker) return 'Animation';
     return m.body;
   }
@@ -870,7 +1254,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     ),
                     if (match.isVerified) ...[const SizedBox(width: 4), const VerifiedBadge(size: 18)],
                   ]),
-                  if (_online)
+                  if (_otherTyping)
+                    Text(context.s.chatTyping,
+                        style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: ZColors.primary))
+                  else if (_online)
                     Text('En ligne',
                         style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: ZColors.success)),
                 ]),
@@ -1008,6 +1395,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       return Column(children: [
                         Expanded(
                           child: ListView.builder(
+                            controller: _messagesScrollController,
                             reverse: true,
                             padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                             itemCount: lignes.length,
@@ -1031,6 +1419,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                         !Session.read(context).zaya2Ready ||
                                         message.unsent ||
                                         message.isVoice ||
+                                        message.isMedia ||
                                         splitPhones(message.body).any((s) => s.isPhone)
                                     ? null
                                     : () => _react(message, '❤️'),
@@ -1048,10 +1437,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                               );
                               // Seuls les messages arrivés pendant la conversation s'animent : l'historique, lui, ne rejoue rien en défilant.
                               if (_initialIds.contains(message.id)) {
-                                return KeyedSubtree(key: ValueKey<String>(message.id), child: bubble);
+                                return KeyedSubtree(
+                                  key: ValueKey<String>(message.id),
+                                  child: _withReplySwipe(message, bubble),
+                                );
                               }
                               return FadeSlideIn(
-                                  key: ValueKey<String>(message.id), index: 0, distance: 10, child: bubble);
+                                key: ValueKey<String>(message.id),
+                                index: 0,
+                                distance: 10,
+                                child: _withReplySwipe(message, bubble),
+                              );
                             },
                           ),
                         ),
@@ -1073,18 +1469,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             )
           else ...[
             // Les bandeaux au-dessus du champ ont chacun une clé, et le composeur aussi : sans cela, l'apparition
-            // du bandeau « Brouillon enregistré » pendant la frappe faisait reconstruire le champ de saisie,
-            // qui perdait le focus et fermait le clavier.
-            if (_draftSaved && _editing == null && _input.text.isNotEmpty)
-              const Padding(
-                key: ValueKey<String>('draft-saved'),
-                padding: EdgeInsets.fromLTRB(18, 0, 18, 4),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text('Brouillon enregistré sur cet appareil',
-                      style: TextStyle(fontSize: 12, color: ZColors.muted)),
-                ),
-              ),
+            // d'un bandeau pendant la frappe ferait reconstruire le champ de saisie, qui perdrait le focus et
+            // fermerait le clavier. Le brouillon est sauvegardé sans aucun message (demande du propriétaire).
             if (blocked != null)
               Padding(
                 key: const ValueKey<String>('blocked-banner'),
@@ -1141,6 +1527,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       onPressed: _cancelEditing),
                 ]),
               ),
+            if (_pendingAttachment != null)
+              Padding(
+                key: const ValueKey<String>('attachment-preview'),
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                child: _AttachmentDraft(
+                  media: _pendingAttachment!,
+                  onRemove: () => setState(() => _pendingAttachment = null),
+                ),
+              ),
             if (_recording)
               Padding(
                 key: const ValueKey<String>('voice-recorder'),
@@ -1157,32 +1552,83 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       Row(children: [
                         const Icon(Icons.circle, size: 9, color: ZColors.danger),
                         const SizedBox(width: 8),
-                        Text('Enregistrement  00:${_recordSeconds.toString().padLeft(2, '0')}'),
+                        Text(_recordPaused
+                            ? 'En pause  ${formatVoiceDuration(Duration(seconds: _recordSeconds))}'
+                            : 'Enregistrement  ${formatVoiceDuration(Duration(seconds: _recordSeconds))}'),
                       ]),
                       const SizedBox(height: 5),
                       LinearProgressIndicator(value: _recordSeconds / _voiceMaxSeconds, minHeight: 3),
                     ]),
                   ),
                   const SizedBox(width: 8),
-                  IconButton.filled(
+                  IconButton.filledTonal(
+                    tooltip: _recordPaused ? 'Reprendre l’enregistrement' : 'Mettre en pause',
+                    onPressed: _voiceFinalizing ? null : _toggleRecordingPause,
+                    icon: Icon(_recordPaused ? Icons.play_arrow_rounded : Icons.pause_rounded),
+                  ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(width: 40, height: 40),
                     tooltip: 'Envoyer la note vocale',
                     onPressed: _voiceFinalizing ? null : _stopAndSendVoice,
-                    icon: const Icon(Icons.send_rounded),
+                    icon: const Icon(Icons.send_rounded, color: ZColors.ink, size: 23),
                   ),
                 ]),
               )
             else
               Padding(
                 key: const ValueKey<String>('composer'),
-                padding: const EdgeInsets.fromLTRB(8, 0, 10, 10),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  // « + » visible seulement quand le champ est vide : il s'efface pendant la saisie.
+                padding: const EdgeInsets.fromLTRB(6, 0, 8, 6),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                  if (_composerHasText && _editing == null)
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(width: 30, height: 36),
+                      tooltip:
+                          _composerActionsExpanded ? context.s.chatHideMediaActions : context.s.chatShowMediaActions,
+                      onPressed: () => setState(() => _composerActionsExpanded = !_composerActionsExpanded),
+                      icon: Icon(
+                        _composerActionsExpanded ? Icons.keyboard_arrow_down_rounded : Icons.keyboard_arrow_up_rounded,
+                        color: ZColors.muted,
+                        size: 24,
+                      ),
+                    ),
+                  // Les actions restent repliées pendant la saisie, puis réapparaissent au bouton-chevron.
                   _ComposerExtra(
-                    visible: !_composerHasText && _editing == null,
+                    visible: _editing == null && (!_composerHasText || _composerActionsExpanded),
                     child: _composerAction(
                       icon: Icons.add_circle_outline_rounded,
                       tooltip: context.s.chatPlusAction,
                       onPressed: _openPlusMenu,
+                      color: ZColors.primary,
+                    ),
+                  ),
+                  _ComposerExtra(
+                    visible: _editing == null && (!_composerHasText || _composerActionsExpanded),
+                    child: _composerAction(
+                      icon: Icons.photo_camera_outlined,
+                      tooltip: context.s.chatPhotoAction,
+                      onPressed: _sending ? null : _pickCameraPhoto,
+                      color: ZColors.primary,
+                    ),
+                  ),
+                  _ComposerExtra(
+                    visible: _editing == null && (!_composerHasText || _composerActionsExpanded),
+                    child: _composerAction(
+                      icon: Icons.photo_library_outlined,
+                      tooltip: context.s.chatPhotoAction,
+                      onPressed: _sending ? null : _pickGalleryMedia,
+                      color: ZColors.primary,
+                    ),
+                  ),
+                  _ComposerExtra(
+                    visible: _editing == null && (!_composerHasText || _composerActionsExpanded),
+                    child: _composerAction(
+                      icon: Icons.mic_none_rounded,
+                      tooltip: context.s.chatVoiceAction,
+                      onPressed: _sending || _voiceSending ? null : _startVoiceRecording,
                       color: ZColors.primary,
                     ),
                   ),
@@ -1191,74 +1637,107 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       controller: _input,
                       focusNode: _focus,
                       minLines: 1,
-                      maxLines: 4,
+                      maxLines: 1,
                       maxLength: 2000,
                       textCapitalization: TextCapitalization.sentences,
-                      style: TextStyle(color: blocked != null ? ZColors.danger : ZColors.ink),
+                      style:
+                          TextStyle(fontSize: 15, height: 1.15, color: blocked != null ? ZColors.danger : ZColors.ink),
+                      onTap: () {
+                        if (_emojiPanelOpen) setState(() => _emojiPanelOpen = false);
+                      },
                       decoration: InputDecoration(
+                        constraints: const BoxConstraints.tightFor(height: 36),
                         hintText: 'Votre message…',
                         counterText: '',
-                        // Icône photo : comme le « + », visible seulement tant que rien n'est saisi.
-                        prefixIcon: _ComposerExtra(
-                          visible: !_composerHasText && _editing == null,
-                          hiddenWidth: 14,
-                          child: IconButton(
-                            tooltip: context.s.chatPhotoAction,
-                            onPressed: _showAttachmentsUnavailable,
-                            icon: const Icon(Icons.photo_camera_outlined, color: ZColors.primary),
+                        isDense: true,
+                        filled: true,
+                        fillColor: ZColors.fill,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                        suffixIconConstraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                        suffixIcon: IconButton(
+                          tooltip: context.s.chatEmojiPicker,
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          onPressed: _toggleEmojiPanel,
+                          icon: Icon(
+                            _emojiPanelOpen ? Icons.emoji_emotions_rounded : Icons.emoji_emotions_outlined,
+                            color: ZColors.primary,
+                            size: 20,
                           ),
                         ),
-                        prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
-                        suffixIcon: _editing == null
-                            ? IconButton(
-                                tooltip: context.s.chatVoiceAction,
-                                onPressed: _sending || _voiceSending ? null : _startVoiceRecording,
-                                icon: const Icon(Icons.mic_none_rounded, color: ZColors.primary),
-                              )
-                            : null,
+                        border:
+                            OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
                         enabledBorder: blocked == null
-                            ? null
-                            : OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                borderSide: const BorderSide(color: ZColors.danger, width: 1.5),
-                              ),
+                            ? OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none)
+                            : null,
                         focusedBorder: blocked == null
-                            ? null
+                            ? OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none)
                             : OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(14),
+                                borderRadius: BorderRadius.circular(20),
                                 borderSide: const BorderSide(color: ZColors.danger, width: 1.5),
                               ),
                       ),
                       onChanged: (text) {
                         final hasText = text.trim().isNotEmpty;
-                        if (_blockedCategory != null || _composerHasText != hasText) {
+                        if (_blockedCategory != null ||
+                            _composerHasText != hasText ||
+                            (!hasText && _composerActionsExpanded)) {
                           setState(() {
                             _blockedCategory = null;
                             _composerHasText = hasText;
+                            if (!hasText) _composerActionsExpanded = false;
                           });
                         }
                         _queueDraftSave(text);
+                        _updateTyping(hasText);
                       },
                     ),
                   ),
                   const SizedBox(width: 8),
                   IconButton(
                     style: IconButton.styleFrom(
-                      backgroundColor: ZColors.primary,
-                      disabledBackgroundColor: ZColors.primary,
-                      minimumSize: const Size(52, 52),
+                      minimumSize: const Size(36, 36),
+                      padding: EdgeInsets.zero,
+                      foregroundColor: ZColors.primary,
                     ),
                     icon: _sending
                         ? const SizedBox(
                             width: 20,
                             height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            child: CircularProgressIndicator(strokeWidth: 2, color: ZColors.primary),
                           )
-                        : Icon(_editing == null ? Icons.send : Icons.check, color: Colors.white),
-                    tooltip: _editing == null ? 'Envoyer' : 'Enregistrer la modification',
-                    onPressed: _sending || _voiceSending ? null : _send,
+                        : Icon(
+                            _editing != null
+                                ? Icons.check
+                                : _pendingAttachment != null || _input.text.trim().isNotEmpty
+                                    ? Icons.send_rounded
+                                    : Icons.thumb_up_alt_rounded,
+                            color: ZColors.primary,
+                            size: 20,
+                          ),
+                    tooltip: _editing != null
+                        ? 'Enregistrer la modification'
+                        : _pendingAttachment != null || _input.text.trim().isNotEmpty
+                            ? 'Envoyer'
+                            : context.s.chatQuickLike,
+                    onPressed: _sending || _voiceSending
+                        ? null
+                        : _pendingAttachment != null || _input.text.trim().isNotEmpty || _editing != null
+                            ? _send
+                            : _sendQuickLike,
                   ),
                 ]),
+              ),
+            if (_emojiPanelOpen && !_searchOpen && !_recording && !widget.ended)
+              EmojiStickerPanel(
+                key: const ValueKey<String>('emoji-library'),
+                height: math.min(320.0, math.max(220.0, MediaQuery.sizeOf(context).height * 0.36)).toDouble(),
+                stickersEnabled: Session.read(context).publicConfigCache['animated_stickers_enabled'] != false,
+                zayaPackEnabled: Session.read(context).publicConfigCache['sticker_pack_zaya_enabled'] == true,
+                onEmoji: _insertEmoji,
+                onBackspace: _deleteEmoji,
+                onSticker: _sendSticker,
+                onBigEmoji: _insertEmoji,
               ),
           ],
         ]),
@@ -1400,19 +1879,57 @@ class _Bubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final foreground = mine ? Colors.white : ZColors.ink;
-    final style = GoogleFonts.inter(fontSize: 15, color: foreground, height: 1.4);
+    final style = GoogleFonts.inter(fontSize: 15, color: foreground, height: 1.25);
     final time = formatTime(message.createdAt);
     final emojiOnly = !message.unsent && (message.isAnimatedSticker || queDesEmojis(message.body));
+    final voiceStatus = message.readAt != null ? 'Lu' : (message.deliveredAt != null ? 'Reçu' : 'Envoyé');
 
     Widget content;
     if (message.unsent) {
       content = Text('Message retiré',
           style: style.copyWith(fontStyle: FontStyle.italic, color: foreground.withValues(alpha: 0.7)));
+    } else if (message.isLocation) {
+      final latitude = message.locationLatitude!;
+      final longitude = message.locationLongitude!;
+      final uri = Uri.https('www.google.com', '/maps/search/', {'api': '1', 'query': '$latitude,$longitude'});
+      content = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Text(context.s.chatLocationMessage, style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 2),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: mine ? Colors.white : ZColors.ink,
+            side: BorderSide(color: (mine ? Colors.white : ZColors.ink).withValues(alpha: 0.5)),
+            minimumSize: const Size(0, 36),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+          ),
+          onPressed: () {
+            launchUrl(uri, mode: LaunchMode.externalApplication).then((opened) {
+              if (!opened && context.mounted) showZayaSnack(context, context.s.chatLocationUnavailable, error: true);
+            }, onError: (_) {
+              if (context.mounted) showZayaSnack(context, context.s.chatLocationUnavailable, error: true);
+            });
+          },
+          icon: const Icon(Icons.location_on_outlined, size: 18),
+          label: Text(context.s.chatLocationOpen, style: const TextStyle(fontSize: 13)),
+        ),
+      ]);
     } else if (message.isVoice) {
-      content = _VoiceMessagePlayer(
+      content = VoiceNotePlayer(
         message: message,
         mine: mine,
         resolveUrl: () => Session.read(context).repo.voiceMessageUrl(message.mediaPath!),
+        meta: Row(mainAxisSize: MainAxisSize.min, children: [
+          Text(time, style: GoogleFonts.inter(fontSize: 9.5, color: mine ? Colors.white70 : ZColors.muted)),
+          if (mine) ...[
+            const SizedBox(width: 3),
+            Text(voiceStatus, style: GoogleFonts.inter(fontSize: 9, color: mine ? Colors.white70 : ZColors.muted)),
+            Icon(
+              message.readAt != null ? Icons.done_all_rounded : Icons.done_rounded,
+              size: 12,
+              color: message.readAt != null ? ZColors.tickRead : ZColors.muted,
+            ),
+          ],
+        ]),
       );
     } else if (message.isAnimatedSticker) {
       content = _AnimatedSticker(stickerId: message.stickerId!, size: 76);
@@ -1442,13 +1959,16 @@ class _Bubble extends StatelessWidget {
       child: Container(
         constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
         margin: const EdgeInsets.symmetric(vertical: 3),
-        padding: emojiOnly ? EdgeInsets.zero : const EdgeInsets.fromLTRB(14, 10, 14, 8),
+        padding: emojiOnly
+            ? EdgeInsets.zero
+            : (message.isVoice
+                ? const EdgeInsets.symmetric(horizontal: 8, vertical: 4)
+                : const EdgeInsets.fromLTRB(12, 7, 12, 6)),
         decoration: emojiOnly
             ? null
             : BoxDecoration(
-                gradient: mine ? ZColors.brandGradient : null,
-                // Bulle de l'autre personne : gris clair sans bordure sur le fond blanc (style messagerie courant).
-                color: mine ? null : const Color(0xFFF0F0F3),
+                // Bulle envoyée noire, reçue gris clair.
+                color: mine ? ZColors.bubbleMine : const Color(0xFFF0F0F3),
                 borderRadius: BorderRadius.only(
                   topLeft: const Radius.circular(18),
                   topRight: const Radius.circular(18),
@@ -1460,34 +1980,37 @@ class _Bubble extends StatelessWidget {
           if (quote != null && !message.unsent) _QuoteBlock(quote: quote!, mine: mine, foreground: foreground),
           content,
           if (message.scamCategory != null && !message.unsent) _ScamNotice(category: message.scamCategory!, mine: mine),
-          const SizedBox(height: 3),
-          Row(mainAxisSize: MainAxisSize.min, children: [
-            Text(message.edited && !message.unsent ? 'Modifié · $time' : time,
-                style: GoogleFonts.inter(
-                    fontSize: 11, color: emojiOnly ? ZColors.muted : foreground.withValues(alpha: 0.75))),
-            if (mine && !message.unsent) ...[
-              const SizedBox(width: 4),
-              Text(
-                message.readAt != null
-                    ? 'Lu'
-                    : message.deliveredAt != null
-                        ? 'Reçu'
-                        : 'Envoyé',
-                style: GoogleFonts.inter(
-                    fontSize: 10, color: emojiOnly ? ZColors.muted : foreground.withValues(alpha: 0.82)),
-              ),
-              const SizedBox(width: 2),
-              Icon(
-                message.readAt != null
-                    ? Icons.done_all_rounded
-                    : message.deliveredAt != null
-                        ? Icons.done_all_rounded
-                        : Icons.check_rounded,
-                size: 14,
-                color: emojiOnly ? ZColors.muted : foreground.withValues(alpha: 0.82),
-              ),
-            ],
-          ]),
+          if (!message.isVoice) const SizedBox(height: 2),
+          if (!message.isVoice)
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              Text(message.edited && !message.unsent ? 'Modifié · $time' : time,
+                  style: GoogleFonts.inter(
+                      fontSize: 10, color: emojiOnly ? ZColors.muted : foreground.withValues(alpha: 0.75))),
+              if (mine && !message.unsent) ...[
+                const SizedBox(width: 4),
+                Text(
+                  message.readAt != null
+                      ? 'Lu'
+                      : message.deliveredAt != null
+                          ? 'Reçu'
+                          : 'Envoyé',
+                  style: GoogleFonts.inter(
+                      fontSize: 10, color: emojiOnly ? ZColors.muted : foreground.withValues(alpha: 0.82)),
+                ),
+                const SizedBox(width: 2),
+                Icon(
+                  message.readAt != null
+                      ? Icons.done_all_rounded
+                      : message.deliveredAt != null
+                          ? Icons.done_all_rounded
+                          : Icons.check_rounded,
+                  size: 14,
+                  color: message.readAt != null
+                      ? ZColors.tickRead
+                      : (emojiOnly ? ZColors.muted : foreground.withValues(alpha: 0.82)),
+                ),
+              ],
+            ]),
         ]),
       ),
     );
@@ -1536,13 +2059,59 @@ class _Bubble extends StatelessWidget {
 /// Élément facultatif du composeur (« + », photo) : s'efface en douceur pendant la saisie et revient quand le
 /// champ est vide. Il garde sa place dans l'arbre des widgets : le champ n'est jamais reconstruit, le clavier
 /// reste ouvert.
+class _PendingChatMedia {
+  const _PendingChatMedia(this.path, this.name, this.mimeType, this.bytes);
+  final String path;
+  final String name;
+  final String mimeType;
+  final int bytes;
+}
+
+class _AttachmentDraft extends StatelessWidget {
+  const _AttachmentDraft({required this.media, required this.onRemove});
+  final _PendingChatMedia media;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final isImage = media.mimeType.startsWith('image/');
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(color: ZColors.surface, borderRadius: BorderRadius.circular(16)),
+      child: Row(children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: isImage
+              ? Image.file(File(media.path), width: 48, height: 48, fit: BoxFit.cover)
+              : Container(
+                  width: 48,
+                  height: 48,
+                  color: ZColors.primarySoft,
+                  alignment: Alignment.center,
+                  child: Icon(
+                    media.mimeType.startsWith('video/') ? Icons.play_circle_fill_rounded : Icons.insert_drive_file,
+                    color: ZColors.primary,
+                  ),
+                ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(context.s.chatMediaPreview, style: Theme.of(context).textTheme.labelMedium),
+            Text(media.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text('${(media.bytes / 1024).ceil()} KB', style: Theme.of(context).textTheme.bodySmall),
+          ]),
+        ),
+        IconButton(onPressed: onRemove, tooltip: 'Retirer le fichier', icon: const Icon(Icons.close_rounded)),
+      ]),
+    );
+  }
+}
+
 class _ComposerExtra extends StatelessWidget {
-  const _ComposerExtra({required this.visible, required this.child, this.hiddenWidth = 0});
+  const _ComposerExtra({required this.visible, required this.child});
   final bool visible;
   final Widget child;
-
-  /// Largeur gardée quand l'élément est masqué (marge du texte dans le champ).
-  final double hiddenWidth;
 
   @override
   Widget build(BuildContext context) => AnimatedSize(
@@ -1554,7 +2123,7 @@ class _ComposerExtra extends StatelessWidget {
           transitionBuilder: (c, a) => FadeTransition(opacity: a, child: ScaleTransition(scale: a, child: c)),
           child: visible
               ? KeyedSubtree(key: const ValueKey<bool>(true), child: child)
-              : SizedBox(key: const ValueKey<bool>(false), width: hiddenWidth, height: 44),
+              : const SizedBox(key: ValueKey<bool>(false), width: 0, height: 36),
         ),
       );
 }
@@ -1650,8 +2219,19 @@ class _AnimatedSticker extends StatefulWidget {
 class _AnimatedStickerState extends State<_AnimatedSticker> with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 760),
-  )..repeat(reverse: true);
+    duration: const Duration(milliseconds: 1500),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (ZMotion.reduced(context)) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      // Une boucle continue évite l'inversion de vitesse qui faisait trembler les stickers.
+      _controller.repeat();
+    }
+  }
 
   @override
   void dispose() {
@@ -1664,23 +2244,21 @@ class _AnimatedStickerState extends State<_AnimatedSticker> with SingleTickerPro
         animation: _controller,
         builder: (context, _) {
           final phase = _controller.value * math.pi * 2;
-          final value = _controller.value;
+          final pulse = math.sin(phase);
           final scale = switch (widget.stickerId) {
-            'laugh_shake' => 1.0,
-            'party_spin' => 0.94 + value * 0.12,
-            'rose_sway' => 1,
-            'fire_flicker' => 0.92 + value * 0.12,
-            _ => 0.9 + value * 0.2,
+            'laugh_shake' || 'rose_sway' || 'party_spin' => 1.0,
+            'fire_flicker' => 1 + pulse * 0.025,
+            _ => 1 + pulse * 0.04,
           };
           final angle = switch (widget.stickerId) {
-            'laugh_shake' => math.sin(phase * 2) * 0.07,
-            'party_spin' => math.sin(phase) * 0.28,
-            'rose_sway' => math.sin(phase) * 0.18,
-            'fire_flicker' => math.sin(phase) * 0.04,
-            _ => math.sin(phase) * 0.025,
+            'laugh_shake' => math.sin(phase * 2) * 0.045,
+            'party_spin' => phase,
+            'rose_sway' => pulse * 0.12,
+            'fire_flicker' => math.sin(phase * 4) * 0.02,
+            _ => pulse * 0.015,
           };
-          final x = widget.stickerId == 'laugh_shake' ? math.sin(phase * 2) * 3 : 0.0;
-          final y = widget.stickerId == 'party_spin' ? -math.sin(phase) * 5 : 0.0;
+          final x = widget.stickerId == 'laugh_shake' ? math.sin(phase * 2) * 1.5 : 0.0;
+          final y = widget.stickerId == 'party_spin' ? -3 * (1 - math.cos(phase)) : 0.0;
           final emoji = widget.emoji ?? _animatedStickerEmojis[widget.stickerId] ?? '✨';
           return SizedBox(
             width: widget.size,

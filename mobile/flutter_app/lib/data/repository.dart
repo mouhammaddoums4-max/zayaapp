@@ -19,6 +19,8 @@ abstract class ZayaRepository {
   // ── Authentification par téléphone + OTP
   Future<void> requestOtp(String phone);
   Future<void> verifyOtp(String phone, String code);
+  Future<void> beginPhoneChange(String newPhone);
+  Future<void> verifyPhoneChange(String newPhone, String code);
 
   // ── Connexion par numéro + code à 4 chiffres (0071) : plus de SMS à chaque connexion.
   /// État d'un numéro avant connexion : 'pin' (code défini), 'no_pin' (compte sans code), 'new' (aucun compte),
@@ -58,6 +60,8 @@ abstract class ZayaRepository {
     String? maritalStatus,
     List<String>? languages,
     List<String>? interests,
+    String? educationKey,
+    int? childrenCount,
   });
   Future<void> setProfileStatus(String status);
   Future<void> updatePrivacy({bool? incognito, bool? discreetBrowsing, bool? showOnline});
@@ -100,8 +104,10 @@ abstract class ZayaRepository {
 
   /// Compte une visite du profil (statistiques « Visites du profil »), quand le membre regarde vraiment sa fiche.
   Future<void> recordProfileView(String userId);
+  Future<List<ProfileVisitor>> profileVisitors();
   Future<LikeQuota> likeQuota();
   Future<int> receivedInterestsCount();
+  Future<int> unreadNotificationsCount();
 
   /// Liste nominative des personnes qui ont aimé mon profil — avantage Premium (échoue sinon).
   Future<List<DiscoveryProfile>> receivedInterests();
@@ -121,15 +127,16 @@ abstract class ZayaRepository {
 
   // ── Messagerie
   Stream<List<ChatMessage>> watchMessages(String matchId);
+  Stream<bool> watchTyping(String matchId);
+  Future<void> setTyping(String matchId, bool isTyping);
   Future<SendResult> sendMessage(String matchId, String body, {String? replyToId});
 
   /// ZAYA 2.0 (migrations 0067 à 0069) : Match du jour, Pulse, Invitation, Surprise, Défis, Questions.
   /// Seules les fonctions serveur connues sont appelables ; chaque règle est vérifiée côté serveur.
   Future<Object?> zayaRpc(String function, [Map<String, Object?> params = const <String, Object?>{}]);
 
-  /// Fleur Premium (0070) : un « J'aime » mis en avant. Refusée sans Premium (PREMIUM_REQUIRED) ou au-delà de la
-  /// limite du jour (FLOWER_LIMIT) ; un match se crée comme pour un « J'aime ».
-  Future<LikeResult> sendFlower(String userId);
+  /// Fleur Premium (0070/0073) : un like mis en avant avec un compliment filtré côté serveur, même sans match.
+  Future<LikeResult> sendFlower(String userId, String note);
 
   /// Fleurs reçues : l'expéditeur s'est fait connaître en l'envoyant, elles sont visibles même sans Premium.
   Future<List<DiscoveryProfile>> receivedFlowers();
@@ -149,8 +156,11 @@ abstract class ZayaRepository {
   /// Pose ou remplace ma réaction ; le même emoji une seconde fois la retire.
   Future<void> reactToMessage(String messageId, String emoji);
   Future<SendResult> sendVoiceMessage(String matchId, String localFilePath, int durationSeconds);
+  Future<SendResult> sendChatMedia(String matchId, String localFilePath, String fileName, String mimeType);
+  Future<SendResult> sendChatLocation(String matchId, double latitude, double longitude);
   Future<SendResult> sendAnimatedSticker(String matchId, String stickerId);
   Future<String?> voiceMessageUrl(String storagePath);
+  Future<String?> chatMediaUrl(String storagePath);
 
   /// Places de conversation : conversations actives et limite (« 3/5 », migration 0040).
   Future<({int active, int limit})> conversationSlots();

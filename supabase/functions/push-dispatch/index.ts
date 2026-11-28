@@ -3,7 +3,7 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-push-webhook-secret',
 };
 
-type Signal = { user_id?: string; kind?: string };
+type Signal = { user_id?: string; kind?: string; actor_id?: string | null; entity_id?: string | null };
 
 // Signaux qui méritent une alerte sonore ; les autres (photo, Premium, profil, visite, portefeuille) servent seulement
 // à synchroniser l'application en temps réel. Textes neutres : aucun nom ni contenu privé sur l'écran verrouillé.
@@ -70,6 +70,14 @@ Deno.serve(async (request) => {
       ? await getUnreadMessageCount(supabaseUrl, serviceRoleKey, signal.user_id)
       : undefined;
 
+    const sourceName = ['message', 'match'].includes(signal.kind) && signal.actor_id
+      ? await getProfileName(supabaseUrl, serviceRoleKey, signal.actor_id)
+      : null;
+    const pushData: Record<string, string> = { kind: signal.kind };
+    if (['message', 'match'].includes(signal.kind) && signal.entity_id) pushData.match_id = signal.entity_id;
+    if (sourceName) pushData.source_name = sourceName;
+    if (unreadCount != null) pushData.unread_count = String(unreadCount);
+
     const results = await Promise.all(devices.map(({ token }) => fetch(
       `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(account.project_id)}/messages:send`,
       {
@@ -78,20 +86,14 @@ Deno.serve(async (request) => {
         body: JSON.stringify({
           message: {
             token,
-            notification: content,
-            data: { kind: signal.kind },
+            data: pushData,
             android: {
               priority: 'HIGH',
-              notification: {
-                channel_id: 'zaya_notifications_v3',
-                sound: 'default',
-              tag: `zaya-${signal.kind}`,
-                ...(unreadCount == null ? {} : { notification_count: unreadCount }),
-              },
             },
             apns: {
               payload: {
                 aps: {
+                  alert: content,
                   sound: 'default',
                   ...(unreadCount == null ? {} : { badge: unreadCount }),
                 },
@@ -148,6 +150,17 @@ async function getUnreadMessageCount(baseUrl: string, serviceRoleKey: string, us
   }
   const count: unknown = await response.json();
   return typeof count === 'number' && Number.isFinite(count) ? Math.max(1, Math.floor(count)) : 1;
+}
+
+async function getProfileName(baseUrl: string, serviceRoleKey: string, userId: string): Promise<string | null> {
+  const response = await fetch(
+    `${baseUrl}/rest/v1/profiles?select=display_name&id=eq.${encodeURIComponent(userId)}&status=eq.active`,
+    { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` } },
+  );
+  if (!response.ok) return null;
+  const rows = await response.json() as Array<{ display_name?: string }>;
+  const name = rows[0]?.display_name?.trim();
+  return name ? name.slice(0, 60) : null;
 }
 
 async function getGoogleAccessToken(account: {

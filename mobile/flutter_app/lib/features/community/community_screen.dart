@@ -217,15 +217,14 @@ class _CommunityScreenState extends State<CommunityScreen> {
           const SizedBox(width: 4),
         ],
       ),
-      floatingActionButton: _disabled
+      bottomNavigationBar: _disabled
           ? null
-          : FloatingActionButton.extended(
-              heroTag: 'community-compose',
-              backgroundColor: ZColors.primaryDark,
-              foregroundColor: Colors.white,
-              onPressed: _compose,
-              icon: const Icon(Icons.edit_outlined),
-              label: const Text('Publier'),
+          : SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                child: GradientButton(label: 'Publier', icon: Icons.edit_outlined, onPressed: _compose),
+              ),
             ),
       body: _disabled
           ? const EmptyState(

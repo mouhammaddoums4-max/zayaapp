@@ -5,7 +5,7 @@ l'est pas. Lots et priorités : cahier des charges V6.4 §22.18 (lots A à D), �
 l'ouverture publique). Décisions en attente : [DECISIONS_A_CONFIRMER.md](DECISIONS_A_CONFIRMER.md).
 Écrans : [CARTE_ECRANS.md](design/CARTE_ECRANS.md).
 
-Mis à jour le 22/11/2026.
+Mis à jour le 28/11/2026.
 
 **Statuts.** *Vérifié* : un test automatique a été exécuté et a réussi (cité dans la colonne Preuve).
 *Non vérifié* : réalisé, mais jamais essayé dans la condition indiquée (vrai serveur, vrai téléphone…).
@@ -66,8 +66,8 @@ Critères d'acceptation : cahier des charges §18 (tests fonctionnels), §36 et 
 | Lot | Contenu | Quand | État |
 |---|---|---|---|
 | B | Visites de profil, Boost, Premium, quotas, notifications pertinentes, console de gestion | Après un pilote fonctionnel | Fonction/webhook Supabase déployés, secret FCM configuré et un jeton d'appareil précédemment présent. Le client v3 ajoute les journaux d'erreurs, le compteur non lu et le regroupement des alertes ; migration 0065 et redéploiement à faire. Le projet distant s'appelle `zaya-production` et l'auto-review a bloqué la modification distante, bien qu'il soit désigné comme préproduction dans B5. Essai réel sur téléphone à faire ; iOS/APNs reste à configurer. Historique migrations absent ; `db push` interdit jusqu'à réconciliation. |
-| C | Messagerie enrichie, photos modérées, vocaux, appels audio et vidéo, rendez-vous, Zaya AI ; Communauté phase 2 | Déploiement progressif | En cours : brouillons locaux, recherche, vocaux, animations/GIFs ZAYA prédéfinis, emojis natifs du clavier, suggestions locales selon le dernier message, jeu de questions et statuts Envoyé/Reçu/Lu/Non lu. Les suggestions ne transmettent pas la conversation à un service externe et ne s'envoient jamais seules. Appels audio/vidéo en haut mais inactifs à la demande. Photo dans le champ de saisie ; envoi bloqué jusqu'à la configuration de la modération. Pièces jointes retirées de la barre. Réactions (6 emojis), réponse à un message citée, copie et repère « Messages non lus » livrés (migration 0066, serveur vérifié ; repère non vérifié sur téléphone). Transfert, archivage et statut « en ligne » restent à traiter (vie privée à confirmer). |
-| D | Zaya Shop, packs d'emojis et cadeaux, langues nationales, extension multi-pays | Selon l'adoption et le budget | À faire |
+| C | Messagerie enrichie, medias moderes, vocaux, appels audio/video ; Communaute | Deploiement progressif | Photos/videos par selecteur systeme ; position ponctuelle ; indicateur de frappe en broadcast prive sans texte ; filtrage serveur ; bannissement au 3e blocage consecutif ; pas de E2E selon le choix du proprietaire ; champ 36 dp sans cercle aligne au pouce ; retour en bas apres envoi. Migrations 0072-0080 preparees, non appliquees. Appels inactifs a la demande ; verification telephone et migrations serveur restent a faire. |
+| D | Packs d'emojis, langues nationales, extension multi-pays | Selon l'adoption et le budget | La Boutique de cadeaux est retirée sur demande du propriétaire ; migration 0076 à appliquer pour désactiver également le catalogue et les envois côté serveur. |
 
 Également prévus après le pilote (§37) : moteur de compatibilité expliqué (§31 ; seuls les points communs, jamais
 inventés, sont faits), révélation contrôlée des numéros, détection graduée des risques, Promotions et coupons,
@@ -103,6 +103,18 @@ serveur, l'application masque le bloc ou affiche « arrive bientôt » au lieu d
 | Lot 1 : Match du jour, Pulse (accord explicite), Invitation (anti-fraude, récompense 0 tant que non fixée) | 0068 | Vérifié (serveur + démo) | 9 SQL, zaya2_test |
 | Lot 2 : Questions (visibilité par réponse), Surprise quotidienne, Défis | 0069 | Vérifié (serveur + démo) | 6 SQL, zaya2_test |
 | Fleur Premium réellement envoyée, suppression de conversations (pour moi, sélection multiple), point vert « en ligne » | 0070 | Vérifié (serveur + démo) | 6 SQL, messagerie_fleur_test |
+| Compliment personnel avec une Fleur Premium, filtre serveur, affichage à la personne qui la reçoit | 0073 | APK 0.1.9 compilé localement avec la configuration de préproduction ; migration non appliquée, fonctionnement téléphone non vérifié | Aucun test exécuté ; déploiement serveur à autoriser |
+| Retrait des compliments de la Boutique, historique financier conservé | 0074 | Interface modifiée ; migration non appliquée | Aucun test exécuté ; déploiement serveur à autoriser |
+| Suppression complète de la Boutique de cadeaux, historique conservé | 0076 | Accès retirés de l'application ; migration préparée | Aucun test exécuté ; migration non appliquée |
+| Position ponctuelle dans une conversation et pièces jointes limitées aux photos/vidéos | 0077 | APK release 0.1.9 compilé ; consentement avant capture/envoi ; aucune position conservée hors du message | Migration non appliquée ; aucun test exécuté ; téléphone non installé (ADB s’est déconnecté pendant l’installation) |
+| Indicateur prive « ecrit… » pendant la saisie | 0078 | Flutter et policies Realtime prepares | Migration non appliquee ; aucun test telephone execute |
+| Vocabulaire bloque, trois infractions consecutives et bannissement serveur | 0079 | Seuil configurable, texte bloque non conserve ; retour profil apres bannissement | Migration non appliquee ; vocabulaire a relire avec moderation |
+| Notifications avec nom de l'expediteur et ouverture de la bonne conversation ; badge non lu ; visiteurs du profil reserves a Premium | 0080 | Interfaces, RPC serveur et navigation prepares | Migration non appliquee ; push Android et visiteurs non verifies sur telephone |
+| Changement du numero : OTP sur l'ancien puis confirmation OTP du nouveau | Auth Supabase + Flutter | Parcours prepare | SMS Auth et parcours telephone non verifies |
+| Bulles de conversation Android, ouvrables et fermables depuis une notification | Flutter + service natif Android | Integration preparee pour Android 10+ | APK a compiler ; autorisation de bulles et reponse depuis bulle non verifiees sur appareil |
+| Logo officiel et palette rose-corail ZAYA actualises | Assets et generateur d'icones | Icônes regenerees depuis le nouveau logo | Apercu genere ; APK a recompiler |
+| Envoi d'images, vidéos et documents dans la messagerie avec validation modérateur avant livraison | 0075 | Interface et migration préparées ; migration non appliquée | Aucun test exécuté ; vrai stockage et validation modérateur non vérifiés |
+| Localisation système obligatoire dans Découvrir, sans lecture ni stockage de coordonnées ; préchargement des photos du fil et des matchs avant affichage | — | Sources 0.1.10+12 ; analyse Dart sans erreur | APK recompilation bloquée par les processus Flutter déjà actifs ; installation et affichage non vérifiés sur téléphone ; la recherche reste fondée sur la ville du profil |
 | Connexion par numéro + code à 4 chiffres, blocage, code oublié par SMS (5 min), changement du code | 0071 + fonction Edge `pin-login` | Serveur vérifié ; fonction Edge non testée (Deno absent) ; parcours vérifiés en démo | 9 SQL, connexion_code_test |
 | Mon profil : mes photos (principale, ajout, suppression), aperçu public | — (RLS existante) | Vérifié en démo | my_profile_test |
 | Fond blanc partout, accueil et démarrage allégés, jeux retirés | — | Vérifié (analyse, tests) ; aperçus à refaire | — |
@@ -117,3 +129,5 @@ Mise en ligne :
    Authentication > Users > Add user (numéro confirmé), puis `select admin_set_member_pin(id, '6236') from auth.users
    where phone = '224627843030';` (la clé de service n'est pas accessible à l'assistant).
 7. Fixer les montants de récompense (D8, D10, D11) dans `app_config` quand le propriétaire les aura décidés.
+8. Fleurs et médias (0073, 0075) : appliquer les migrations au projet visé avant d'activer les options ; les pièces jointes restent invisibles au destinataire jusqu'à validation modérateur.
+9. Boutique cadeaux (0076) : migration préparée pour désactiver aussi le catalogue, les envois et l'ajout d'articles côté serveur ; aucune donnée financière passée n'est effacée. Non appliquée.

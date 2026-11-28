@@ -161,8 +161,7 @@ class ReactionButton extends StatelessWidget {
             AnimatedSwitcher(
               duration: duration,
               transitionBuilder: (child, animation) => ScaleTransition(
-                scale:
-                    Tween<double>(begin: 0.5, end: 1).chain(CurveTween(curve: Curves.easeOutBack)).animate(animation),
+                scale: Tween<double>(begin: 0.5, end: 1).chain(CurveTween(curve: ZMotion.spring)).animate(animation),
                 child: child,
               ),
               child: Icon(reacted ? Icons.favorite : Icons.favorite_border,

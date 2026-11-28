@@ -22,7 +22,7 @@ class _DailyMatchBannerState extends State<DailyMatchBanner> {
   late Future<DailyMatch> _match = Zaya2Api.of(context).dailyMatch();
 
   Future<void> _open() async {
-    await Navigator.of(context).push(zRoute<void>(const ZayaHubScreen()));
+    await openZayaHub(context);
     if (!mounted) return;
     setState(() {
       _match = Zaya2Api.of(context).dailyMatch();
@@ -44,6 +44,7 @@ class _DailyMatchBannerState extends State<DailyMatchBanner> {
               child: FadeSlideIn(
                 child: PressScale(
                   onTap: _open,
+                  pressedScale: 1,
                   child: Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(

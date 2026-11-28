@@ -59,6 +59,35 @@ class ZStringsFr extends ZStrings {
   String get settingsPhoneInfoBody => 'Il sert uniquement à vous connecter et à sécuriser votre compte. Il n’apparaît '
       'jamais sur votre profil. Pour le changer, écrivez à l’assistance.';
   @override
+  String get settingsChangePhone => 'Changer de numéro';
+  @override
+  String get settingsPhoneVerificationTitle => 'Vérification en deux étapes';
+  @override
+  String get settingsPhoneVerificationBody =>
+      'Votre numéro changera après validation du code envoyé à l’ancien numéro, puis du code envoyé au nouveau.';
+  @override
+  String get settingsPhoneOld => 'Ancien numéro';
+  @override
+  String get settingsPhoneNew => 'Nouveau numéro';
+  @override
+  String get settingsPhoneOldCode => 'Code reçu sur l’ancien numéro';
+  @override
+  String get settingsPhoneNewCode => 'Code reçu sur le nouveau numéro';
+  @override
+  String settingsPhoneOldCodeSent(String phone) => 'Un code vient d’être envoyé au $phone.';
+  @override
+  String settingsPhoneNewCodeSent(String phone) => 'Confirmez le nouveau numéro : $phone.';
+  @override
+  String get settingsPhoneOldMismatch => 'Saisissez le numéro actuellement associé à votre compte.';
+  @override
+  String get settingsPhoneInvalidNew => 'Vérifiez le nouveau numéro et son indicatif international.';
+  @override
+  String get settingsPhoneSendOldCode => 'Recevoir un code sur l’ancien numéro';
+  @override
+  String get settingsPhoneConfirmOld => 'Confirmer l’ancien numéro';
+  @override
+  String get settingsPhoneConfirmNew => 'Confirmer le nouveau numéro';
+  @override
   String get settingsApp => 'Application';
   @override
   String get settingsLanguage => 'Langue';
@@ -137,6 +166,23 @@ class ZStringsFr extends ZStrings {
   @override
   String get profileTitle => 'Profil';
   @override
+  String get profileVisitorsTitle => 'Visites du profil';
+  @override
+  String get profileVisitorsSubtitle => 'Profils récents qui vous ont consulté';
+  @override
+  String get profileVisitorsEmptyTitle => 'Aucune visite récente';
+  @override
+  String get profileVisitorsEmptyBody =>
+      'Les personnes apparaissent ici si elles autorisent l’identification de leur visite.';
+  @override
+  String get profileVisitorsPremiumTitle => 'Découvrez qui visite votre profil';
+  @override
+  String get profileVisitorsPremiumBody => 'La liste des visiteurs récents est une fonction Premium.';
+  @override
+  String get profileVisitorsPremiumButton => 'Découvrir Premium';
+  @override
+  String profileVisitorViewedAt(String date) => 'A visité votre profil · $date';
+  @override
   String get profileEdit => 'Modifier';
   @override
   String get profileShare => 'Partager';
@@ -172,6 +218,45 @@ class ZStringsFr extends ZStrings {
   String get likesMore => 'Plus de swipes avec Premium';
   @override
   String get likesUnlimitedPremium => 'Avec Premium, vous disposez de davantage de likes chaque jour.';
+  @override
+  String get flowerComplimentTitle => 'Ajouter un compliment';
+  @override
+  String get flowerComplimentHint => 'Écrivez un mot sincère et respectueux (160 caractères maximum).';
+  @override
+  String get flowerComplimentAction => 'Envoyer la fleur';
+  @override
+  String flowerComplimentSentTo(String name) => 'Fleur et compliment envoyés à $name.';
+  @override
+  String get flowerComplimentReceivedTitle => 'Fleurs et compliments reçus';
+  @override
+  String get flowerReceivedFallback => 'Cette personne vous a envoyé une fleur Premium.';
+  @override
+  String get flowerComplimentFiltered =>
+      'Ce texte ne peut pas être envoyé. Évitez les propos blessants, les liens, les coordonnées et les demandes d’argent.';
+  @override
+  String get flowerComplimentUnavailable => 'Les compliments avec une fleur ne sont pas encore activés sur le serveur.';
+  @override
+  String get notifTitle => 'Notifications';
+  @override
+  String get notifEmptyTitle => 'Aucune notification';
+  @override
+  String get notifEmptyBody => 'Les nouveaux likes, matchs et messages apparaîtront ici.';
+  @override
+  String notifLike(int count) =>
+      count == 1 ? 'Quelqu’un a aimé votre profil.' : '$count personnes ont aimé votre profil.';
+  @override
+  String notifMatch(int count) => count == 1 ? 'Vous avez un nouveau match.' : '$count nouveaux matchs.';
+  @override
+  String notifMatchFrom(String name, int count) => count == 1 ? 'Nouveau match avec $name.' : '$count matchs avec $name.';
+  @override
+  String notifMessage(int count) => count == 1 ? 'Vous avez reçu un nouveau message.' : '$count nouveaux messages.';
+  @override
+  String notifMessageFrom(String name, int count) =>
+      count == 1 ? 'Nouveau message de $name.' : '$count nouveaux messages de $name.';
+  @override
+  String notifVisit(int count) => count == 1 ? 'Quelqu’un a visité votre profil.' : '$count nouvelles visites.';
+  @override
+  String get notifPremium => 'Votre statut Premium a changé.';
   @override
   String inviteMessage(String url) =>
       'Je t’invite à découvrir ZAYA, l’application de rencontres sérieuses en vue du mariage : $url';
@@ -321,11 +406,10 @@ class ZStringsFr extends ZStrings {
   @override
   String get shopTitle => 'Boutique';
   @override
-  String get shopSubtitle => 'Cadeaux et compliments';
+  String get shopSubtitle => 'Cadeaux à offrir';
   @override
   String get shopGifts => 'Cadeaux';
   @override
-  String get shopCompliments => 'Compliments';
   @override
   String get shopBuyCoins => 'Acheter des pièces';
   @override
@@ -537,7 +621,43 @@ class ZStringsFr extends ZStrings {
   @override
   String get chatFileAction => 'Joindre un fichier';
   @override
+  String get chatVideoAction => 'Choisir une vidéo';
+  @override
+  String get chatMediaPreview => 'Prêt à envoyer';
+  @override
+  String get chatMediaPending =>
+      'Fichier envoyé pour vérification. Il apparaîtra dans la conversation après validation.';
+  @override
+  String get chatMediaTooLarge => 'Ce fichier dépasse la taille autorisée pour la messagerie.';
+  @override
+  String get chatMediaFileHint => 'Photos et vidéos uniquement';
+  @override
+  String get chatQuickLike => 'Envoyer un pouce levé';
+  @override
   String get chatPlusAction => 'Plus d’options';
+  @override
+  String get chatShowMediaActions => 'Afficher les actions photo et audio';
+  @override
+  String get chatHideMediaActions => 'Masquer les actions photo et audio';
+  @override
+  String get chatEmojiPicker => 'Ouvrir la bibliothèque d’émojis';
+  @override
+  String get chatLocationAction => 'Partager ma position';
+  @override
+  String get chatLocationConsentTitle => 'Partager votre position ?';
+  @override
+  String chatLocationConsentBody(String name) =>
+      'Votre position actuelle sera envoyée une seule fois à $name et restera visible dans cette conversation.';
+  @override
+  String get chatLocationOpen => 'Voir la position';
+  @override
+  String get chatLocationShared => 'Position envoyée';
+  @override
+  String get chatLocationPermissionRequired => 'Autorisez la localisation pour partager votre position.';
+  @override
+  String get chatLocationUnavailable => 'La position est indisponible. Réessayez dans un instant.';
+  @override
+  String get chatLocationMessage => 'Position partagée';
   @override
   String get chatAnimatedStickerAction => 'GIF et emojis animés';
   @override
@@ -618,6 +738,8 @@ class ZStringsFr extends ZStrings {
   @override
   String get chatVideoCallAction => 'Appel vidéo';
   @override
+  String get chatTyping => 'Écrit…';
+  @override
   String get chatMediaUnavailableTitle => 'Pièces jointes indisponibles';
   @override
   String get chatMediaUnavailableBody =>
@@ -651,6 +773,15 @@ class ZStringsFr extends ZStrings {
   String get radarSearchTitle => 'Recherche de profils';
   @override
   String get radarSearchSubtitle => 'selon vos préférences';
+  @override
+  String get locationRequiredTitle => 'Activez la localisation du téléphone';
+  @override
+  String get locationRequiredBody =>
+      'Activez les services de localisation dans les réglages du téléphone pour lancer la recherche. Votre position précise n’est pas enregistrée : les profils restent recherchés selon votre ville et vos filtres.';
+  @override
+  String get locationActivateAction => 'Activer la localisation';
+  @override
+  String get locationChecking => 'Vérification de la localisation…';
 
   // ── Niveau d'études et enfants : inscription et filtres Premium (0052)
   @override

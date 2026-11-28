@@ -95,9 +95,22 @@ class _PulseScreenState extends State<PulseScreen> {
                       side: const BorderSide(color: ZColors.line),
                     ),
                     child: SwitchListTile(
+                      secondary: Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: f.optedIn ? ZColors.primarySoft : ZColors.fill,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Icon(Icons.bolt_rounded, color: f.optedIn ? ZColors.primary : ZColors.muted),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      visualDensity: VisualDensity.standard,
                       value: f.optedIn,
                       onChanged: _saving ? null : _toggle,
-                      activeThumbColor: ZColors.primary,
+                      activeTrackColor: ZColors.primary,
+                      inactiveTrackColor: const Color(0xFFD8D4D8),
+                      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
                       title: Text(tr(context, 'Apparaître dans Pulse', 'Appear in Pulse'),
                           style: Theme.of(context).textTheme.titleSmall),
                       subtitle: Text(tr(

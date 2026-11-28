@@ -16,7 +16,9 @@ class ZTabItem {
   final Widget Function(bool selected, Color color)? builder;
 }
 
-/// Barre d'onglets ZAYA : pastille qui s'élargit, icône qui se remplit et rebondit, libellé qui s'affirme.
+/// Barre d'onglets ZAYA, sobre comme les grandes applications : icône pleine et libellé foncés pour l'onglet
+/// ouvert, gris pour les autres ; seules les pastilles de nouveauté sont roses. À la sélection, l'icône fait un
+/// petit « pop » (réduction puis retour à sa taille), sans rebond ni décalage de la barre.
 class ZayaTabBar extends StatelessWidget {
   const ZayaTabBar({
     super.key,
@@ -38,29 +40,25 @@ class ZayaTabBar extends StatelessWidget {
     // Barre du téléphone transparente sur le blanc de la barre d'onglets, icônes sombres (voir zSystemUi).
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: zSystemUi,
-      child: _bar(context),
-    );
-  }
-
-  Widget _bar(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      shape: const Border(top: BorderSide(color: ZColors.line)),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 64,
-          child: Row(children: [
-            for (var i = 0; i < items.length; i++)
-              Expanded(
-                child: _TabButton(
-                  item: items[i],
-                  selected: i == index,
-                  badge: badges[i] ?? 0,
-                  onTap: () => onChanged(i),
+      child: Material(
+        color: Colors.white,
+        shape: const Border(top: BorderSide(color: ZColors.line, width: 0.8)),
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: 60,
+            child: Row(children: [
+              for (var i = 0; i < items.length; i++)
+                Expanded(
+                  child: _TabButton(
+                    item: items[i],
+                    selected: i == index,
+                    badge: badges[i] ?? 0,
+                    onTap: () => onChanged(i),
+                  ),
                 ),
-              ),
-          ]),
+            ]),
+          ),
         ),
       ),
     );
@@ -76,8 +74,9 @@ class _TabButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final duration = ZMotion.of(context, ZMotion.medium);
-    final color = selected ? ZColors.primaryDark : ZColors.muted;
+    final color = selected ? ZColors.ink : ZColors.muted;
+    final icon = item.builder?.call(selected, color) ??
+        Icon(selected ? item.activeIcon : item.icon, color: color, size: 25);
     return Semantics(
       button: true,
       selected: selected,
@@ -86,71 +85,53 @@ class _TabButton extends StatelessWidget {
       excludeSemantics: true,
       child: InkResponse(
         onTap: onTap,
-        radius: 40,
+        radius: 34,
+        highlightColor: Colors.transparent,
+        splashColor: ZColors.ink.withValues(alpha: 0.06),
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
           SizedBox(
-            width: 64,
-            height: 32,
+            width: 44,
+            height: 28,
             child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
-              AnimatedContainer(
-                duration: duration,
-                curve: ZMotion.emphasized,
-                width: selected ? 58 : 28,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: selected ? ZColors.primarySoft : Colors.transparent,
-                  borderRadius: BorderRadius.circular(99),
-                ),
-              ),
-              AnimatedScale(
-                scale: selected ? 1.12 : 1,
-                duration: duration,
-                curve: ZMotion.spring,
-                child: AnimatedSwitcher(
-                  duration: duration,
-                  transitionBuilder: (child, animation) => ScaleTransition(
-                    scale: Tween<double>(begin: 0.7, end: 1).animate(animation),
-                    child: FadeTransition(opacity: animation, child: child),
-                  ),
-                  child: KeyedSubtree(
-                    key: ValueKey<bool>(selected),
-                    child: item.builder?.call(selected, color) ??
-                        Icon(selected ? item.activeIcon : item.icon, color: color, size: 24),
-                  ),
-                ),
+              // Petit « pop » à la sélection : l'icône se resserre puis reprend sa taille (jamais plus grande).
+              TweenAnimationBuilder<double>(
+                key: ValueKey<bool>(selected),
+                tween: Tween<double>(begin: selected && !ZMotion.reduced(context) ? 0.82 : 1, end: 1),
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
+                child: icon,
               ),
               if (badge > 0)
                 Positioned(
-                  top: -3,
-                  right: 6,
+                  top: -4,
+                  left: 24,
                   child: Container(
-                    constraints: const BoxConstraints(minWidth: 18),
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                    constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: ZColors.primary,
+                      color: ZColors.brand,
                       borderRadius: BorderRadius.circular(99),
-                      border: Border.all(color: Colors.white, width: 1.5),
+                      border: Border.all(color: Colors.white, width: 1.8),
                     ),
                     child: Text(
                       badge > 99 ? '99+' : '$badge',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.inter(
-                          fontSize: 10, fontWeight: FontWeight.w700, color: Colors.white, height: 1.2),
+                          fontSize: 10.5, fontWeight: FontWeight.w700, color: Colors.white, height: 1.25),
                     ),
                   ),
                 ),
             ]),
           ),
           const SizedBox(height: 3),
-          AnimatedDefaultTextStyle(
-            duration: duration,
-            style: GoogleFonts.inter(
-              fontSize: 11.5,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: color,
-            ),
-            // Le libellé rétrécit au lieu d'être coupé (« Communauté » sur un petit écran).
-            child: FittedBox(fit: BoxFit.scaleDown, child: Text(item.label, maxLines: 1)),
+          // Même graisse pour tous les libellés : un libellé qui s'épaissit change de largeur et « bouge ».
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(item.label,
+                maxLines: 1,
+                style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w600, color: color, height: 1.2)),
           ),
         ]),
       ),

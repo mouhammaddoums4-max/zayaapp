@@ -46,7 +46,7 @@ class _MysteryBoxScreenState extends State<MysteryBoxScreen> with TickerProvider
     if (ZMotion.reduced(context)) {
       _float.stop();
     } else if (!_float.isAnimating) {
-      _float.repeat(reverse: true);
+      _float.repeat();
     }
   }
 
@@ -184,7 +184,7 @@ class _AnimatedBox extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedBuilder(
         animation: Listenable.merge([float, shake, burst]),
         builder: (context, child) {
-          final dy = -8 * Curves.easeInOut.transform(float.value);
+          final dy = -3 + 3 * math.cos(float.value * math.pi * 2);
           final angle = math.sin(shake.value * math.pi * 8) * 0.12 * (1 - shake.value * 0.3);
           final scale = 1 + 0.35 * Curves.easeOut.transform(burst.value);
           final opacity = (1 - burst.value).clamp(0.0, 1.0);
@@ -229,7 +229,7 @@ class _PrizeReveal extends StatelessWidget {
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
         tween: Tween<double>(begin: 0.6, end: 1),
         duration: ZMotion.of(context, const Duration(milliseconds: 500)),
-        curve: Curves.elasticOut,
+        curve: ZMotion.spring,
         builder: (context, v, child) => Transform.scale(scale: v, child: child),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(

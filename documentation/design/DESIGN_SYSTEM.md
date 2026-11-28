@@ -1,7 +1,7 @@
 # Design system ZAYA (application Rencontre)
 
 ## Référence de marque
-Logo officiel fourni par le propriétaire : flamme blanche portant un « Z », sur dégradé rose-framboise.
+Logo officiel fourni par le propriétaire : symbole blanc sur fond rose-corail.
 Fichier : `mobile/flutter_app/assets/brand/zaya_logo.png`.
 
 L'interface est **originale** : elle reprend des conventions génériques d'applications mobiles (barre d'onglets inférieure, cartes à glisser avec boutons alternatifs, parcours par étapes avec barre de progression), sans reproduire les écrans, textes, icônes ou couleurs d'un concurrent (cahier des charges §3).
@@ -10,14 +10,14 @@ L'interface est **originale** : elle reprend des conventions génériques d'appl
 
 | Token | Valeur | Usage |
 |---|---|---|
-| `primary` | `#F5075E` | Actions principales, like, onglet actif (rose-framboise du logo) |
-| `primaryDark` | `#C9004A` | État pressé, texte rose sur fond clair (contraste AA) |
-| `primarySoft` | `#FFE8F0` | Fonds doux, puces sélectionnées |
-| `gradientStart` → `gradientEnd` | `#FF2D55` → `#EC0677` | Dégradé de marque (accueil, écran de match, boutons clés) |
-| `ink` | `#1B1020` | Texte principal |
-| `muted` | `#6E6475` | Texte secondaire (contraste AA sur blanc) |
-| `line` | `#F0E9EE` | Bordures |
-| `surface` / `bg` | `#FFFFFF` / `#FFF8FA` | Cartes / fond chaud |
+| `brand` | `#F23B78` | Actions principales et like |
+| `brandDark` | `#D72B63` | État pressé |
+| `brandSoft` | `#FCEAF0` | Fonds doux et puces sélectionnées |
+| `gradientStart` → `gradientEnd` | `#FA3976` → `#F36D5D` | Dégradé rose-corail ZAYA |
+| `ink` | `#111114` | Texte principal et bulles envoyées |
+| `muted` | `#6B6B74` | Texte secondaire (contraste AA sur blanc) |
+| `line` | `#EAEAEE` | Bordures |
+| `surface` / `bg` | `#FFFFFF` / `#FFFFFF` | Cartes et fond |
 | `verified` | `#1D7FE0` | Badge bleu « Profil vérifié » (§22.8) |
 | `premium` | `#C8962E` | Badge Premium (or) — distinct du badge vérifié (§41) |
 | `danger` | `#B42318` | Message bloqué, signalement (rouge sombre, distinct du rose de marque) |

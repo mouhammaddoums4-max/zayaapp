@@ -82,6 +82,25 @@ void main() {
     expect((await repo.discoveryFeed()).length, tous.length);
   });
 
+  test('profil : niveau d’études et enfants enregistrés à l’inscription puis modifiables', () async {
+    final repo = DemoRepository();
+    await repo.verifyOtp('+224622778899', DemoRepository.demoOtp);
+    await repo.saveOnboarding(OnboardingDraft()
+      ..displayName = 'Binta'
+      ..birthDate = DateTime(1996, 6, 6)
+      ..gender = 'femme'
+      ..cityId = 4
+      ..horizon = 'soon'
+      ..educationKey = 'licence'
+      ..childrenCount = 1);
+    final me = (await repo.loadMyProfile())!;
+    expect(me.educationKey, 'licence');
+    expect(me.childrenCount, 1);
+    await repo.updateProfile(educationKey: 'master', childrenCount: 2);
+    expect(me.educationKey, 'master');
+    expect(me.childrenCount, 2);
+  });
+
   test('brouillon d’inscription : niveau d’études et enfants conservés', () {
     final d = OnboardingDraft()
       ..educationKey = 'licence'

@@ -173,27 +173,24 @@ class _PrivacyCenterScreenState extends State<PrivacyCenterScreen> {
             const SizedBox(height: 10),
             const SectionTitle('Discrétion'),
             _Group(children: [
-              SwitchListTile(
+              _PrivacySwitchTile(
                 value: me.incognito,
-                activeThumbColor: ZColors.primary,
-                title: const Text('Mode incognito'),
-                subtitle: const Text('Votre profil n’est montré qu’aux personnes que vous avez aimées.'),
+                title: 'Mode incognito',
+                subtitle: 'Votre profil n’est montré qu’aux personnes que vous avez aimées.',
                 onChanged: (v) => _run(() => session.repo.updatePrivacy(incognito: v)),
               ),
               const Divider(indent: 16),
-              SwitchListTile(
+              _PrivacySwitchTile(
                 value: me.discreetBrowsing,
-                activeThumbColor: ZColors.primary,
-                title: const Text('Navigation discrète'),
-                subtitle: const Text('Vous n’apparaissez pas dans la liste des visiteurs des profils consultés.'),
+                title: 'Navigation discrète',
+                subtitle: 'Vous n’apparaissez pas dans la liste des visiteurs des profils consultés.',
                 onChanged: (v) => _run(() => session.repo.updatePrivacy(discreetBrowsing: v)),
               ),
               const Divider(indent: 16),
-              SwitchListTile(
+              _PrivacySwitchTile(
                 value: me.showOnline,
-                activeThumbColor: ZColors.primary,
-                title: const Text('Afficher mon activité'),
-                subtitle: const Text('Indiquer aux autres membres quand vous êtes en ligne.'),
+                title: 'Afficher mon activité',
+                subtitle: 'Indiquer aux autres membres quand vous êtes en ligne.',
                 onChanged: (v) => _run(() => session.repo.updatePrivacy(showOnline: v)),
               ),
             ]),
@@ -253,6 +250,34 @@ class _Group extends StatelessWidget {
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(children: children),
+      );
+}
+
+class _PrivacySwitchTile extends StatelessWidget {
+  const _PrivacySwitchTile({required this.value, required this.title, required this.subtitle, required this.onChanged});
+  final bool value;
+  final String title;
+  final String subtitle;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        minVerticalPadding: 12,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+        subtitle: Padding(padding: const EdgeInsets.only(top: 4), child: Text(subtitle)),
+        trailing: SizedBox(
+          width: 62,
+          child: Switch.adaptive(
+            value: value,
+            onChanged: onChanged,
+            activeTrackColor: ZColors.primary,
+            inactiveTrackColor: const Color(0xFFD8D4D8),
+            thumbColor: const WidgetStatePropertyAll(Colors.white),
+            trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+          ),
+        ),
+        onTap: () => onChanged(!value),
       );
 }
 

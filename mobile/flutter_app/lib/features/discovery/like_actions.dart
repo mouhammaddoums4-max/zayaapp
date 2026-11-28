@@ -27,6 +27,8 @@ Future<LikeResult?> sendLike(BuildContext context, DiscoveryProfile profile) asy
 Future<void> applyLikeResult(BuildContext context, DiscoveryProfile profile, LikeResult result) async {
   final session = Session.read(context);
   switch (result.status) {
+    case LikeStatus.blocked:
+      return;
     case LikeStatus.quotaReached:
       await showQuotaSheet(context, result.resetsAt);
     case LikeStatus.alreadyLiked:
@@ -138,7 +140,7 @@ class _MatchOverlay extends StatelessWidget {
                 builder: (context, t, _) {
                   // Les deux avatars glissent l'un vers l'autre, puis le cœur apparaît en rebondissant.
                   final gap = 150 * (1 - t);
-                  final heart = Curves.easeOutBack.transform(((t - 0.45) / 0.55).clamp(0.0, 1.0).toDouble());
+                  final heart = ZMotion.spring.transform(((t - 0.45) / 0.55).clamp(0.0, 1.0).toDouble());
                   return SizedBox(
                     height: 150,
                     child: Stack(alignment: Alignment.center, children: [

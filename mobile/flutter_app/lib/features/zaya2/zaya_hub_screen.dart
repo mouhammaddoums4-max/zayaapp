@@ -13,31 +13,49 @@ import 'pulse_screen.dart';
 import 'questions_screen.dart';
 import 'zaya2_api.dart';
 
+Future<void> openZayaHub(BuildContext context) async {
+  await Navigator.of(context).push<void>(
+    PageRouteBuilder<void>(
+      transitionDuration: const Duration(milliseconds: 180),
+      reverseTransitionDuration: const Duration(milliseconds: 160),
+      pageBuilder: (_, __, ___) => const ZayaHubScreen(),
+      transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+          FadeTransition(opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut), child: child),
+    ),
+  );
+}
+
 /// Carte d'accès à ZAYA+ (profil) : Match du jour, surprise, défis, Pulse, questions et invitations.
 class Zaya2EntryCard extends StatelessWidget {
   const Zaya2EntryCard({super.key});
 
   @override
-  Widget build(BuildContext context) => PressScale(
-        onTap: () => Navigator.of(context).push(zRoute<void>(const ZayaHubScreen())),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-          decoration: BoxDecoration(gradient: ZColors.brandGradient, borderRadius: BorderRadius.circular(18)),
-          child: Row(children: [
-            const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 26),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('ZAYA+', style: GoogleFonts.sora(fontSize: 17, fontWeight: FontWeight.w700, color: Colors.white)),
-                const SizedBox(height: 2),
-                Text(
-                    tr(context, 'Match du jour, surprise, défis, Pulse et questions',
-                        'Daily match, surprise, challenges, Pulse and questions'),
-                    style: GoogleFonts.inter(fontSize: 13, color: Colors.white.withValues(alpha: 0.92))),
-              ]),
-            ),
-            const Icon(Icons.chevron_right_rounded, color: Colors.white),
-          ]),
+  Widget build(BuildContext context) => Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: () async => openZayaHub(context),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+            decoration: BoxDecoration(gradient: ZColors.brandGradient, borderRadius: BorderRadius.circular(18)),
+            child: Row(children: [
+              const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 26),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('ZAYA+',
+                      style: GoogleFonts.sora(fontSize: 17, fontWeight: FontWeight.w700, color: Colors.white)),
+                  const SizedBox(height: 2),
+                  Text(
+                      tr(context, 'Match du jour, surprise, défis, Pulse et questions',
+                          'Daily match, surprise, challenges, Pulse and questions'),
+                      style: GoogleFonts.inter(fontSize: 13, color: Colors.white.withValues(alpha: 0.92))),
+                ]),
+              ),
+              const Icon(Icons.chevron_right_rounded, color: Colors.white),
+            ]),
+          ),
         ),
       );
 }
@@ -68,9 +86,21 @@ class _ZayaHubScreenState extends State<ZayaHubScreen> {
     _challenges = _api.challenges();
     _odds = _api.surpriseOdds();
     _api.registerDevice();
-    _api.repo.publicConfig().then((c) {
-      if (mounted) setState(() => _config = c);
-    }, onError: (_) {});
+  }
+
+  bool _configInitialized = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_configInitialized) return;
+    _configInitialized = true;
+    _config = Map<String, Object?>.of(Session.read(context).publicConfigCache);
+    if (_config.isEmpty) {
+      _api.repo.publicConfig().then((c) {
+        if (mounted) setState(() => _config = c);
+      }, onError: (_) {});
+    }
   }
 
   /// Bloc affiché seulement si le serveur déclare la fonction active (interrupteur présent et vrai).
@@ -120,6 +150,8 @@ class _ZayaHubScreenState extends State<ZayaHubScreen> {
           case LikeStatus.alreadyLiked:
             showZayaSnack(
                 context, tr(context, 'Intérêt envoyé à ${p.displayName}.', 'Interest sent to ${p.displayName}.'));
+          case LikeStatus.blocked:
+            break;
         }
       } else {
         await repo.pass(p.id);
@@ -157,7 +189,6 @@ class _ZayaHubScreenState extends State<ZayaHubScreen> {
 
   @override
   Widget build(BuildContext context) {
-    var i = 0;
     return Scaffold(
       appBar: AppBar(title: const Text('ZAYA+')),
       body: RefreshIndicator(
@@ -165,21 +196,21 @@ class _ZayaHubScreenState extends State<ZayaHubScreen> {
         onRefresh: _reload,
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 32), children: [
           if (_on('match_of_day')) ...[
-            FadeSlideIn(index: i++, child: SectionTitle(tr(context, 'Match du jour', 'Daily match'))),
-            FadeSlideIn(index: i++, child: _dailyMatch()),
+            SectionTitle(tr(context, 'Match du jour', 'Daily match')),
+            _dailyMatch(),
             const SizedBox(height: 18),
           ],
           if (_on('surprise')) ...[
-            FadeSlideIn(index: i++, child: SectionTitle(tr(context, 'Surprise du jour', 'Today’s surprise'))),
-            FadeSlideIn(index: i++, child: _surpriseCard()),
+            SectionTitle(tr(context, 'Surprise du jour', 'Today’s surprise')),
+            _surpriseCard(),
             const SizedBox(height: 18),
           ],
           if (_on('challenge')) ...[
-            FadeSlideIn(index: i++, child: SectionTitle(tr(context, 'Défis du jour', 'Today’s challenges'))),
-            FadeSlideIn(index: i++, child: _challengesCard()),
+            SectionTitle(tr(context, 'Défis du jour', 'Today’s challenges')),
+            _challengesCard(),
             const SizedBox(height: 18),
           ],
-          FadeSlideIn(index: i++, child: SectionTitle(tr(context, 'Communauté', 'Community'))),
+          SectionTitle(tr(context, 'Communauté', 'Community')),
           if (_on('pulse'))
             _HubTile(
               icon: Icons.bolt_rounded,
@@ -321,11 +352,7 @@ class _ZayaHubScreenState extends State<ZayaHubScreen> {
     return _Panel(
       child: AnimatedSwitcher(
         duration: ZMotion.of(context, ZMotion.slow),
-        switchInCurve: ZMotion.spring,
-        transitionBuilder: (child, a) => FadeTransition(
-          opacity: a,
-          child: ScaleTransition(scale: Tween<double>(begin: 0.92, end: 1).animate(a), child: child),
-        ),
+        transitionBuilder: (child, a) => FadeTransition(opacity: a, child: child),
         child: body,
       ),
     );

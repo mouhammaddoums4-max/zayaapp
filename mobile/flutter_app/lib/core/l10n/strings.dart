@@ -35,6 +35,20 @@ abstract class ZStrings {
   String get settingsFixedInfoBody;
   String get settingsPhoneInfoTitle;
   String get settingsPhoneInfoBody;
+  String get settingsChangePhone;
+  String get settingsPhoneVerificationTitle;
+  String get settingsPhoneVerificationBody;
+  String get settingsPhoneOld;
+  String get settingsPhoneNew;
+  String get settingsPhoneOldCode;
+  String get settingsPhoneNewCode;
+  String settingsPhoneOldCodeSent(String phone);
+  String settingsPhoneNewCodeSent(String phone);
+  String get settingsPhoneOldMismatch;
+  String get settingsPhoneInvalidNew;
+  String get settingsPhoneSendOldCode;
+  String get settingsPhoneConfirmOld;
+  String get settingsPhoneConfirmNew;
   String get settingsApp;
   String get settingsLanguage;
   String get settingsPrivacySection;
@@ -75,6 +89,14 @@ abstract class ZStrings {
 
   // ── Profil (menu)
   String get profileTitle;
+  String get profileVisitorsTitle;
+  String get profileVisitorsSubtitle;
+  String get profileVisitorsEmptyTitle;
+  String get profileVisitorsEmptyBody;
+  String get profileVisitorsPremiumTitle;
+  String get profileVisitorsPremiumBody;
+  String get profileVisitorsPremiumButton;
+  String profileVisitorViewedAt(String date);
   String get profileEdit;
   String get profileShare;
   String get profileIncomplete;
@@ -93,6 +115,24 @@ abstract class ZStrings {
   String likesRenewAt(String time);
   String get likesMore;
   String get likesUnlimitedPremium;
+  String get flowerComplimentTitle;
+  String get flowerComplimentHint;
+  String get flowerComplimentAction;
+  String flowerComplimentSentTo(String name);
+  String get flowerComplimentReceivedTitle;
+  String get flowerReceivedFallback;
+  String get flowerComplimentFiltered;
+  String get flowerComplimentUnavailable;
+  String get notifTitle;
+  String get notifEmptyTitle;
+  String get notifEmptyBody;
+  String notifLike(int count);
+  String notifMatch(int count);
+  String notifMatchFrom(String name, int count);
+  String notifMessage(int count);
+  String notifMessageFrom(String name, int count);
+  String notifVisit(int count);
+  String get notifPremium;
   String inviteMessage(String url);
 
   // ── Publicité
@@ -168,11 +208,10 @@ abstract class ZStrings {
   String lockWait(int seconds);
   String lockDelay(int seconds);
 
-  // ── Boutique : cadeaux et compliments (0035)
+  // ── Boutique : cadeaux
   String get shopTitle;
   String get shopSubtitle;
   String get shopGifts;
-  String get shopCompliments;
   String get shopBuyCoins;
   String get shopNotOnSale;
   String get shopSend;
@@ -268,7 +307,24 @@ abstract class ZStrings {
   String get endedChatEmpty;
   String get chatPhotoAction;
   String get chatFileAction;
+  String get chatVideoAction;
+  String get chatMediaPreview;
+  String get chatMediaPending;
+  String get chatMediaTooLarge;
+  String get chatMediaFileHint;
+  String get chatQuickLike;
   String get chatPlusAction;
+  String get chatShowMediaActions;
+  String get chatHideMediaActions;
+  String get chatEmojiPicker;
+  String get chatLocationAction;
+  String get chatLocationConsentTitle;
+  String chatLocationConsentBody(String name);
+  String get chatLocationOpen;
+  String get chatLocationShared;
+  String get chatLocationPermissionRequired;
+  String get chatLocationUnavailable;
+  String get chatLocationMessage;
   String get chatAnimatedStickerAction;
   String get chatAnimatedStickerHint;
   String chatAnimatedStickerName(String stickerId);
@@ -277,6 +333,7 @@ abstract class ZStrings {
   String get chatVoiceAction;
   String get chatAudioCallAction;
   String get chatVideoCallAction;
+  String get chatTyping;
   String get chatMediaUnavailableTitle;
   String get chatMediaUnavailableBody;
   String get chatCallsInactiveTitle;
@@ -293,6 +350,10 @@ abstract class ZStrings {
   // ── Mariage : recherche animée avant l'affichage des profils
   String get radarSearchTitle;
   String get radarSearchSubtitle;
+  String get locationRequiredTitle;
+  String get locationRequiredBody;
+  String get locationActivateAction;
+  String get locationChecking;
 
   // ── Niveau d'études et enfants : inscription et filtres Premium (0052)
   String get onbEducationTitle;

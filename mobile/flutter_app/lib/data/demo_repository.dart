@@ -34,6 +34,21 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
     "envoie moi de l'argent": 'money_request',
     'ton code otp': 'credential_request',
     'ton mot de passe': 'credential_request',
+    'penis': 'sexual_content',
+    'pénis': 'sexual_content',
+    'vagin': 'sexual_content',
+    'vulve': 'sexual_content',
+    'masturbation': 'sexual_content',
+    'fellation': 'sexual_content',
+    'pornographie': 'sexual_content',
+    'porno': 'sexual_content',
+    'pute': 'harassment',
+    'salope': 'harassment',
+    'connard': 'harassment',
+    'connasse': 'harassment',
+    'nique ta mère': 'harassment',
+    'je vais te frapper': 'threat',
+    'je vais te retrouver': 'threat',
   };
 
   bool _signedIn = false;
@@ -54,6 +69,7 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   final List<MatchSummary> _matches = <MatchSummary>[];
   final Map<String, List<ChatMessage>> _messages = <String, List<ChatMessage>>{};
   final Map<String, StreamController<List<ChatMessage>>> _streams = <String, StreamController<List<ChatMessage>>>{};
+  final Map<String, StreamController<bool>> _typingStreams = <String, StreamController<bool>>{};
   final DemoZaya2 _zaya2 = DemoZaya2();
   final Map<String, List<MessageReaction>> _reactions = <String, List<MessageReaction>>{};
   final Map<String, StreamController<List<MessageReaction>>> _reactionStreams =
@@ -310,6 +326,9 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
         'feature_challenge_enabled': true,
         'feature_questions_enabled': true,
         'flowers_enabled': true,
+        'flower_compliments_enabled': true,
+        'chat_media_enabled': true,
+        'chat_media_max_size_bytes': 10485760,
         'flowers_per_day': 3,
         'pin_login_enabled': true,
         'max_profile_photos': 6,
@@ -318,6 +337,12 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
 
   @override
   Future<void> requestOtp(String phone) async {}
+
+  @override
+  Future<void> beginPhoneChange(String newPhone) async => throw Exception('DEMO_NOT_AVAILABLE');
+
+  @override
+  Future<void> verifyPhoneChange(String newPhone, String code) async => throw Exception('DEMO_NOT_AVAILABLE');
 
   @override
   Future<void> verifyOtp(String phone, String code) async {
@@ -552,6 +577,8 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
       languages: const <String>['Français'],
       birthDate: birth,
       gender: d.gender,
+      educationKey: d.educationKey,
+      childrenCount: d.childrenCount,
     );
 
     // Jeu de données de démonstration : deux personnes ont déjà aimé le profil, un match existe avec une conversation.
@@ -622,6 +649,8 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
     String? maritalStatus,
     List<String>? languages,
     List<String>? interests,
+    String? educationKey,
+    int? childrenCount,
   }) async {
     final p = _profile;
     if (p == null) return;
@@ -630,6 +659,8 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
     if (maritalStatus != null) p.maritalStatus = maritalStatus;
     if (languages != null) p.languages = [...languages];
     if (interests != null) p.interests = [...interests];
+    if (educationKey != null) p.educationKey = educationKey;
+    if (childrenCount != null) p.childrenCount = childrenCount;
   }
 
   @override
@@ -787,6 +818,9 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   Future<void> recordProfileView(String userId) async {}
 
   @override
+  Future<List<ProfileVisitor>> profileVisitors() async => const <ProfileVisitor>[];
+
+  @override
   Future<ProfileDetail> profileDetail(String userId, {bool recordView = true}) async {
     final p = _person(userId);
     if (p == null || _blocked.containsKey(userId)) throw Exception('Ce profil n’est plus disponible.');
@@ -862,6 +896,9 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
 
   @override
   Future<int> receivedInterestsCount() async => _likedMe.where((id) => !_blocked.containsKey(id)).length;
+
+  @override
+  Future<int> unreadNotificationsCount() async => 0;
 
   @override
   Future<List<DiscoveryProfile>> receivedInterests() async => throw Exception('PREMIUM_REQUIRED');
@@ -961,6 +998,16 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   }
 
   @override
+  Stream<bool> watchTyping(String matchId) {
+    final controller = _typingStreams.putIfAbsent(matchId, () => StreamController<bool>.broadcast());
+    Future<void>.microtask(() => controller.add(false));
+    return controller.stream;
+  }
+
+  @override
+  Future<void> setTyping(String matchId, bool isTyping) async {}
+
+  @override
   Stream<List<MessageReaction>> watchReactions(String matchId) {
     final controller = _reactionStreams.putIfAbsent(matchId, () => StreamController<List<MessageReaction>>.broadcast());
     Future<void>.microtask(() => controller.add(List.of(_reactions[matchId] ?? const <MessageReaction>[])));
@@ -975,8 +1022,10 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   final Set<String> _flowersSent = <String>{};
 
   @override
-  Future<LikeResult> sendFlower(String userId) async {
+  Future<LikeResult> sendFlower(String userId, String note) async {
     if (!(_profile?.isPremium ?? false)) throw Exception('PREMIUM_REQUIRED');
+    final cleanNote = note.trim();
+    if (cleanNote.isEmpty || cleanNote.length > 160) throw Exception('INVALID_FLOWER_NOTE');
     if (_flowersSent.contains(userId)) return const LikeResult(LikeStatus.alreadyLiked);
     if (_flowersSent.length >= 3) throw Exception('FLOWER_LIMIT');
     final result = await like(userId);
@@ -988,7 +1037,9 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   @override
   Future<List<DiscoveryProfile>> receivedFlowers() async {
     final pool = _pool;
-    return pool.length > 3 ? [pool[3].profile] : const <DiscoveryProfile>[];
+    return pool.length > 3
+        ? [pool[3].profile.withFlowerNote('Ton profil donne envie d’en savoir plus.')]
+        : const <DiscoveryProfile>[];
   }
 
   @override
@@ -1036,6 +1087,8 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
     for (final e in _blockedTerms.entries) {
       if (lower.contains(e.key)) return SendResult.blocked(e.value);
     }
+    // Même règle que le serveur (0051) : un lien n'est ni stocké ni transmis.
+    if (containsLink(body)) return SendResult.blocked('link');
     final scam = demoScamCategory(body);
     _messages.putIfAbsent(matchId, () => <ChatMessage>[]).add(ChatMessage(
         id: 'local-${_seq++}',
@@ -1063,6 +1116,47 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
           kind: 'voice',
           mediaPath: localFilePath,
           mediaDurationSeconds: durationSeconds,
+        ));
+    _emit(matchId);
+    return const SendResult.sent();
+  }
+
+  @override
+  Future<SendResult> sendChatMedia(String matchId, String localFilePath, String fileName, String mimeType) async {
+    if (!_matches.any((m) => m.matchId == matchId)) throw Exception('Cette conversation est terminée.');
+    final slots = await conversationSlots();
+    if ((_messages[matchId] ?? const <ChatMessage>[]).isEmpty && slots.active >= slots.limit) {
+      return SendResult.activeLimit(slots.limit);
+    }
+    _messages.putIfAbsent(matchId, () => <ChatMessage>[]).add(ChatMessage(
+          id: 'local-${_seq++}',
+          senderId: _me,
+          body: fileName,
+          createdAt: DateTime.now(),
+          kind: 'media',
+          mediaPath: 'local:$localFilePath',
+          mediaMimeType: mimeType,
+          mediaFileName: fileName,
+        ));
+    _emit(matchId);
+    return const SendResult.sent();
+  }
+
+  @override
+  Future<SendResult> sendChatLocation(String matchId, double latitude, double longitude) async {
+    if (!_matches.any((m) => m.matchId == matchId)) throw Exception('Cette conversation est terminée.');
+    final slots = await conversationSlots();
+    if ((_messages[matchId] ?? const <ChatMessage>[]).isEmpty && slots.active >= slots.limit) {
+      return SendResult.activeLimit(slots.limit);
+    }
+    _messages.putIfAbsent(matchId, () => <ChatMessage>[]).add(ChatMessage(
+          id: 'local-${_seq++}',
+          senderId: _me,
+          body: 'Position partagée',
+          createdAt: DateTime.now(),
+          kind: 'location',
+          locationLatitude: latitude,
+          locationLongitude: longitude,
         ));
     _emit(matchId);
     return const SendResult.sent();
@@ -1099,6 +1193,9 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   }
 
   @override
+  Future<String?> chatMediaUrl(String storagePath) async => null;
+
+  @override
   Future<String?> voiceMessageUrl(String storagePath) async => storagePath;
 
   @override
@@ -1107,6 +1204,8 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
     for (final e in _blockedTerms.entries) {
       if (lower.contains(e.key)) return SendResult.blocked(e.value);
     }
+    // Un lien ne peut pas entrer par une modification non plus (0051).
+    if (containsLink(body)) return SendResult.blocked('link');
     for (final e in _messages.entries) {
       final i = e.value.indexWhere((m) => m.id == messageId && m.senderId == _me && !m.unsent);
       if (i >= 0) {

@@ -221,9 +221,15 @@ class MyProfile {
     this.deletionScheduledFor,
     this.birthDate,
     this.gender,
+    this.educationKey,
+    this.childrenCount,
   });
 
   final String id;
+
+  /// Niveau d'études (clé de education_levels) et nombre d'enfants (0 à 20), facultatifs (0052).
+  String? educationKey;
+  int? childrenCount;
 
   /// Figés après l'inscription (`profiles_guard`) : affichés dans les Réglages, jamais modifiables.
   final DateTime? birthDate;
@@ -280,6 +286,7 @@ class DiscoveryProfile {
     this.isVerified = false,
     this.isPremium = false,
     this.photoPath,
+    this.flowerNote,
   });
 
   final String id;
@@ -294,6 +301,23 @@ class DiscoveryProfile {
   final bool isVerified;
   final bool isPremium;
   final String? photoPath;
+  final String? flowerNote;
+
+  DiscoveryProfile withFlowerNote(String? note) => DiscoveryProfile(
+        id: id,
+        displayName: displayName,
+        age: age,
+        city: city,
+        bio: bio,
+        horizon: horizon,
+        profession: profession,
+        languages: languages,
+        interests: interests,
+        isVerified: isVerified,
+        isPremium: isPremium,
+        photoPath: photoPath,
+        flowerNote: note,
+      );
 
   static DiscoveryProfile fromRow(Map<String, dynamic> r) => DiscoveryProfile(
         id: (r['id'] ?? r['user_id']) as String,
@@ -308,11 +332,24 @@ class DiscoveryProfile {
         isVerified: r['is_verified'] != false,
         isPremium: r['is_premium'] == true,
         photoPath: r['photo_path'] as String?,
+        flowerNote: r['flower_note'] as String?,
       );
 }
 
 /// Photo d'un profil consulté. Ce que le visiteur peut voir est décidé par le serveur (migration 0009, photo_access) :
 /// l'original n'est envoyé que si `access == original` ; sinon, au mieux, une version floutée fabriquée par le serveur.
+class ProfileVisitor {
+  const ProfileVisitor({required this.profile, required this.viewedAt});
+
+  final DiscoveryProfile profile;
+  final DateTime viewedAt;
+
+  factory ProfileVisitor.fromRow(Map<String, dynamic> row) => ProfileVisitor(
+        profile: DiscoveryProfile.fromRow(row),
+        viewedAt: DateTime.parse(row['viewed_at'] as String),
+      );
+}
+
 class ProfilePhoto {
   const ProfilePhoto({required this.id, required this.visibility, required this.access, this.path, this.blurPath});
   final String id;
@@ -501,14 +538,15 @@ class BlockedUser {
   final String displayName;
 }
 
-enum LikeStatus { liked, matched, quotaReached, alreadyLiked }
+enum LikeStatus { liked, matched, quotaReached, alreadyLiked, blocked }
 
 class LikeResult {
-  const LikeResult(this.status, {this.matchId, this.remaining, this.resetsAt});
+  const LikeResult(this.status, {this.matchId, this.remaining, this.resetsAt, this.blockedCategory});
   final LikeStatus status;
   final String? matchId;
   final int? remaining;
   final DateTime? resetsAt;
+  final String? blockedCategory;
 }
 
 class LikeQuota {
@@ -644,6 +682,10 @@ class ChatMessage {
     this.kind = 'text',
     this.mediaPath,
     this.mediaDurationSeconds,
+    this.mediaMimeType,
+    this.mediaFileName,
+    this.locationLatitude,
+    this.locationLongitude,
     this.stickerId,
     this.readAt,
     this.deliveredAt,
@@ -665,10 +707,16 @@ class ChatMessage {
   final String kind;
   final String? mediaPath;
   final int? mediaDurationSeconds;
+  final String? mediaMimeType;
+  final String? mediaFileName;
+  final double? locationLatitude;
+  final double? locationLongitude;
   final String? stickerId;
   final DateTime? readAt;
   final DateTime? deliveredAt;
   bool get isVoice => kind == 'voice' && mediaPath != null;
+  bool get isMedia => kind == 'media' && mediaPath != null && mediaMimeType != null;
+  bool get isLocation => kind == 'location' && locationLatitude != null && locationLongitude != null;
   bool get isAnimatedSticker => kind == 'sticker' && stickerId != null;
 }
 
@@ -879,6 +927,7 @@ const blockedCategoryLabels = <String, String>{
   'sexual_content': 'les contenus sexuels',
   'threat': 'les menaces',
   'contact_details': 'le partage de coordonnées (numéro, e-mail, lien de messagerie)',
+  'link': 'les liens (sites, réseaux sociaux, messageries)',
 };
 
 String formatDate(DateTime d) {

@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart' as photo_cache;
 import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -9,10 +10,26 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/models.dart';
 
-/// Image d'une photo de profil, gardée sur le disque du téléphone. L'URL signée change à chaque session : la clé de
-/// cache est donc le chemin du fichier, pour que la photo déjà vue s'affiche aussitôt à l'ouverture suivante.
-ImageProvider zayaPhoto(String url, String path, {bool blurred = false}) =>
-    CachedNetworkImageProvider(url, cacheKey: '${blurred ? 'blur' : 'photo'}:$path');
+/// Cache disque partagé par l'affichage et le préchargement, indépendant de l'URL signée qui change à chaque session.
+final photo_cache.CacheManager _zayaPhotoCache = photo_cache.CacheManager(photo_cache.Config(
+  'zaya-profile-photos',
+  stalePeriod: const Duration(days: 30),
+  maxNrOfCacheObjects: 400,
+));
+
+String _zayaPhotoCacheKey(String path, {required bool blurred}) => '${blurred ? 'blur' : 'photo'}:$path';
+
+/// Télécharge une photo dans le cache disque sans décoder toutes les photos du fil en mémoire au démarrage.
+Future<void> cacheZayaPhoto(String url, String path, {bool blurred = false}) async {
+  await _zayaPhotoCache.downloadFile(url, key: _zayaPhotoCacheKey(path, blurred: blurred));
+}
+
+/// Image d'une photo de profil. La clé stable permet un affichage immédiat même lorsque l'URL signée change.
+ImageProvider zayaPhoto(String url, String path, {bool blurred = false}) => CachedNetworkImageProvider(
+      url,
+      cacheManager: _zayaPhotoCache,
+      cacheKey: _zayaPhotoCacheKey(path, blurred: blurred),
+    );
 
 /// Photo d'un profil : image (URL signée) si disponible, sinon dégradé de marque avec l'initiale.
 class ProfilePhotoView extends StatefulWidget {

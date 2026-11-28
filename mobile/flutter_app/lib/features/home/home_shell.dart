@@ -13,6 +13,7 @@ import '../app/app_update.dart';
 import '../app/rating_prompt.dart';
 import '../auth/pin_screens.dart';
 import '../chat/conversations_screen.dart';
+import '../chat/chat_screen.dart';
 import '../community/community_screen.dart';
 import '../discovery/discovery_screen.dart';
 import '../discovery/explore_screen.dart';
@@ -22,8 +23,10 @@ import '../mystery/mystery_box_service.dart';
 import '../profile/profile_screen.dart';
 
 /// Navigation principale : Découvrir · Explorer · Messages · Communauté · Profil (décision C16).
-/// Les likes reçus sont en tête d'Explorer. Le changement d'onglet s'accompagne d'un fondu glissé ;
-/// l'état de chaque onglet est conservé.
+/// Les likes reçus sont en tête d'Explorer. Le changement d'onglet est instantané, comme dans les grandes
+/// applications (l'ancien fondu faisait clignoter l'écran) ; l'état de chaque onglet est conservé.
+/// Retour dans l'application après une absence : tout est actualisé et l'onglet Mariage s'affiche (demande du
+/// propriétaire, 26/11/2026), sauf si un écran est ouvert par-dessus (une conversation, par exemple).
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
@@ -31,28 +34,51 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMixin, RouteAware {
+class _HomeShellState extends State<HomeShell> with RouteAware, WidgetsBindingObserver {
   static const _exploreTab = 1;
   static const _messagesTab = 2;
   static const _communityTab = 3;
 
-  late final AnimationController _switch =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 180), value: 1);
+  /// Absence au-delà de laquelle le retour dans l'application ramène sur Mariage, actualisé. En dessous (simple
+  /// aller-retour vers une autre application), le membre retrouve l'écran tel qu'il l'avait laissé.
+  static const _freshOpenAfter = Duration(seconds: 45);
+
   int _index = 0;
   // Un onglet n'est construit (et ne charge ses données) qu'à sa première visite.
   final Set<int> _visited = <int>{0};
   int _messagesReload = 0;
+  DateTime? _backgroundSince;
   final RatingPrompter _rating = RatingPrompter();
   static const _updateDismissedKey = 'zaya_update_dismissed';
   static const _mysteryShownKey = 'zaya_mystery_box_shown';
+  static const _chatBubbleChannel = MethodChannel('com.zaya.app.zaya/chat_bubbles');
+  String? _lastBubbleMatch;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      _backgroundSince ??= DateTime.now();
+      return;
+    }
+    if (state != AppLifecycleState.resumed) return;
+    final since = _backgroundSince;
+    _backgroundSince = null;
+    if (since == null || DateTime.now().difference(since) < _freshOpenAfter || !mounted) return;
+    // Session.resume (app.dart) relit déjà le profil et les pastilles ; ici : le fil Mariage et la messagerie.
+    final session = Session.read(context);
+    if (session.feed.loaded) unawaited(session.refreshDiscovery());
+    if (_visited.contains(_messagesTab)) setState(() => _messagesReload++);
+    if ((ModalRoute.of(context)?.isCurrent ?? false) && _index != 0) _select(0, silent: true);
+  }
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     RatingPrompter.recordSession();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      Session.read(context).refreshBadges();
+      unawaited(_installChatBubbleHandler());
       // D'abord le code de connexion (compte sans code), puis la mise à jour et la boîte mystère.
       _ensurePin().whenComplete(() {
         if (!mounted) return;
@@ -61,6 +87,38 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         });
       });
     });
+  }
+
+  Future<void> _installChatBubbleHandler() async {
+    _chatBubbleChannel.setMethodCallHandler((call) async {
+      if (call.method == 'openChat' && call.arguments is Map) {
+        final id = (call.arguments as Map)['match_id'];
+        if (id is String) await _openChatFromBubble(id);
+      }
+    });
+    try {
+      final pending = await _chatBubbleChannel.invokeMapMethod<String, dynamic>('getPendingChat');
+      final id = pending?['match_id'];
+      if (id is String) await _openChatFromBubble(id);
+    } catch (_) {
+      // Les versions sans prise en charge des bulles restent sur les notifications Android classiques.
+    }
+  }
+
+  Future<void> _openChatFromBubble(String matchId) async {
+    if (!mounted || _lastBubbleMatch == matchId) return;
+    _lastBubbleMatch = matchId;
+    try {
+      final matches = await Session.read(context).repo.matches();
+      final match = matches.where((item) => item.matchId == matchId).firstOrNull;
+      if (match != null && mounted) {
+        await Navigator.of(context).push(zRoute<void>(ChatScreen(match: match)));
+      }
+    } catch (_) {
+      // Un match terminé ou retiré n'ouvre pas une conversation devenue indisponible.
+    } finally {
+      _lastBubbleMatch = null;
+    }
   }
 
   /// Connexion par code (0071) : un compte sans code (inscription, ancien compte connecté par SMS) choisit son
@@ -143,29 +201,25 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     zRouteObserver.unsubscribe(this);
-    _switch.dispose();
     super.dispose();
   }
 
-  void _select(int index) {
+  void _select(int index, {bool silent = false}) {
     if (index == _index) return;
-    HapticFeedback.selectionClick();
+    if (!silent) HapticFeedback.selectionClick();
+    ZMotion.markScreenChange();
     setState(() {
       _index = index;
       _visited.add(index);
       // Messages se recharge à chaque visite pour rester à jour.
       if (index == _messagesTab) _messagesReload++;
     });
-    if (ZMotion.reduced(context)) {
-      _switch.value = 1;
-    } else {
-      _switch.forward(from: 0);
-    }
     final session = Session.read(context);
     session.refreshBadges();
     // Changement d'onglet = moment calme : la demande d'avis éventuelle n'interrompt aucune action.
-    _rating.maybeAsk(session.ratingRules);
+    if (!silent) _rating.maybeAsk(session.ratingRules);
   }
 
   // Un onglet caché ne fait plus tourner ses animations (squelettes, rebonds…) : moins de travail, batterie préservée.
@@ -176,19 +230,16 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
   Widget build(BuildContext context) {
     final session = Session.of(context);
     return Scaffold(
-      body: FadeTransition(
-        opacity: _switch.drive(CurveTween(curve: Curves.easeOut)),
-        child: IndexedStack(index: _index, children: [
-          _lazy(0, const DiscoveryScreen()),
-          _lazy(_exploreTab, ExploreScreen(onDiscover: () => _select(0))),
-          _lazy(
-            _messagesTab,
-            ConversationsScreen(key: ValueKey<String>('messages-$_messagesReload'), onDiscover: () => _select(0)),
-          ),
-          _lazy(_communityTab, const CommunityScreen()),
-          _lazy(4, const ProfileScreen()),
-        ]),
-      ),
+      body: IndexedStack(index: _index, children: [
+        _lazy(0, const DiscoveryScreen()),
+        _lazy(_exploreTab, ExploreScreen(onDiscover: () => _select(0))),
+        _lazy(
+          _messagesTab,
+          ConversationsScreen(key: ValueKey<String>('messages-$_messagesReload'), onDiscover: () => _select(0)),
+        ),
+        _lazy(_communityTab, const CommunityScreen()),
+        _lazy(4, const ProfileScreen()),
+      ]),
       bottomNavigationBar: ZayaTabBar(
         index: _index,
         onChanged: _select,
@@ -198,19 +249,20 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
           ZTabItem(label: 'Explorer', builder: (on, color) => ZIcon(ZGlyph.hearts, filled: on, color: color)),
           ZTabItem(label: 'Messages', builder: (on, color) => ZIcon(ZGlyph.chat, filled: on, color: color)),
           const ZTabItem(icon: Icons.groups_outlined, activeIcon: Icons.groups, label: 'Communauté'),
-          // Ma photo de profil, entourée de rose quand l'onglet est ouvert (à défaut de photo : mon initiale).
+          // Ma photo de profil, entourée d'un trait foncé quand l'onglet est ouvert (à défaut de photo : mon
+          // initiale). Taille fixe : l'avatar ne grossit pas, la barre ne bouge pas.
           ZTabItem(
             label: 'Profil',
             builder: (on, color) => Container(
               padding: const EdgeInsets.all(1.6),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(color: on ? ZColors.primary : ZColors.line, width: on ? 2 : 1.4),
+                border: Border.all(color: on ? ZColors.ink : Colors.transparent, width: 1.8),
               ),
               child: RemoteAvatar(
                 name: session.me?.displayName ?? '',
                 photoPath: session.me?.mainPhotoPath,
-                size: on ? 22 : 21,
+                size: 22,
               ),
             ),
           ),

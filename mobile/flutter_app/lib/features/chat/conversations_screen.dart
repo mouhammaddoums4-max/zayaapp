@@ -46,12 +46,11 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   final Set<String> _selected = <String>{};
   bool get _selecting => _selected.isNotEmpty;
 
-  Future<_Donnees> _charger() async {
+  Future<_Donnees> _charger({bool refreshMatches = false}) async {
     final session = Session.read(context);
     final repo = session.repo;
     // Présence et suppression multiple (0070) : seulement si le serveur les propose.
-    final ready0070 = session.publicConfigCache.containsKey('flowers_enabled');
-    final matches = await repo.matches();
+    final matches = !refreshMatches && session.matchesCache != null ? session.matchesCache! : await repo.matches();
     ({int active, int limit})? places;
     var demandes = const <RematchRequest>[];
     var online = const <String>{};
@@ -62,7 +61,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       // Serveur sans la migration 0040 : la liste des conversations reste utilisable.
     }
     try {
-      if (ready0070) online = await repo.onlineMatches();
+      online = await repo.onlineMatches();
     } catch (_) {
       // Présence indisponible : simplement pas de point vert.
     }
@@ -115,7 +114,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   void _reload() {
     final session = Session.read(context);
     setState(() {
-      _future = _charger();
+      _future = _charger(refreshMatches: true);
     });
     session.refreshBadges();
   }
@@ -498,7 +497,7 @@ class _PopIn extends StatelessWidget {
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: 1),
       duration: Duration(milliseconds: total.round()),
-      curve: Interval(delay / total, 1, curve: Curves.easeOutBack),
+      curve: Interval(delay / total, 1, curve: ZMotion.spring),
       child: child,
       builder: (context, t, child) => Opacity(
         opacity: t.clamp(0.0, 1.0).toDouble(),

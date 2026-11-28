@@ -71,11 +71,11 @@ class _SwipeActionButtonState extends State<SwipeActionButton> with SingleTicker
     if (_down != down) setState(() => _down = down);
   }
 
-  /// Rebond de l'appui : le bouton se tasse, dépasse un peu sa taille, puis se repose.
+  /// Appui souple : léger tassement, petite reprise, puis retour sans grand dépassement.
   static final Animatable<double> _pop = TweenSequence<double>([
-    TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.84).chain(CurveTween(curve: Curves.easeOut)), weight: 18),
-    TweenSequenceItem(tween: Tween(begin: 0.84, end: 1.14).chain(CurveTween(curve: Curves.easeOut)), weight: 34),
-    TweenSequenceItem(tween: Tween(begin: 1.14, end: 1.0).chain(CurveTween(curve: Curves.easeInOut)), weight: 48),
+    TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.94).chain(CurveTween(curve: Curves.easeOut)), weight: 22),
+    TweenSequenceItem(tween: Tween(begin: 0.94, end: 1.025).chain(CurveTween(curve: Curves.easeOut)), weight: 30),
+    TweenSequenceItem(tween: Tween(begin: 1.025, end: 1.0).chain(CurveTween(curve: Curves.easeInOut)), weight: 48),
   ]);
 
   @override
@@ -211,8 +211,8 @@ class _SwipeActionButtonState extends State<SwipeActionButton> with SingleTicker
           ),
         );
       case SwipeAction.pass:
-        // La croix fait un quart de tour en rebondissant.
-        final turn = animating ? Curves.easeOutBack.transform(t) * math.pi / 2 : 0.0;
+        // La croix fait un quart de tour, sans dépassement à l'arrivée.
+        final turn = animating ? ZMotion.spring.transform(t) * math.pi / 2 : 0.0;
         return Transform.rotate(
           angle: turn,
           child: Icon(Icons.close_rounded, size: size, color: Color.lerp(Colors.white, ZColors.ink, h)),

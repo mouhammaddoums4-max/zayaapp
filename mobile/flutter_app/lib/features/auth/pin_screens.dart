@@ -283,9 +283,27 @@ class _PinSetupScreenState extends State<PinSetupScreen> {
                 child: Column(children: [
                   const Icon(Icons.lock_outline_rounded, size: 38, color: ZColors.primary),
                   const SizedBox(height: 12),
-                  Text(_title, style: Theme.of(context).textTheme.headlineMedium, textAlign: TextAlign.center),
+                  SizedBox(
+                    height: 40,
+                    child: Center(
+                      child: Text(_title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.headlineMedium,
+                          textAlign: TextAlign.center),
+                    ),
+                  ),
                   const SizedBox(height: 8),
-                  Text(_hint, style: Theme.of(context).textTheme.bodyLarge, textAlign: TextAlign.center),
+                  SizedBox(
+                    height: 76,
+                    child: Center(
+                      child: Text(_hint,
+                          maxLines: 4,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodyLarge,
+                          textAlign: TextAlign.center),
+                    ),
+                  ),
                   const SizedBox(height: 28),
                   PinPad(key: _pad, enabled: !_busy, onCompleted: _onCode),
                   const SizedBox(height: 16),
@@ -318,19 +336,40 @@ class PinResetScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Code oublié')),
         body: SafeArea(
-          child: ListView(padding: const EdgeInsets.all(24), children: [
-            Text('Vérifions votre numéro', style: Theme.of(context).textTheme.headlineMedium),
-            const SizedBox(height: 8),
-            Text('Nous vous envoyons un code par SMS, valable 5 minutes. Vous choisirez ensuite un nouveau code.',
-                style: Theme.of(context).textTheme.bodyLarge),
-            const SizedBox(height: 24),
-            PhoneOtpForm(
-              initialPhone: phone,
-              onVerified: (_) => Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
-                builder: (_) => const PinSetupScreen(mode: PinSetupMode.reset, forced: true),
-              )),
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                SizedBox(
+                  height: 40,
+                  child: Center(
+                    child: Text('Vérifions votre numéro',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.headlineMedium,
+                        textAlign: TextAlign.center),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const SizedBox(
+                  height: 72,
+                  child: Center(
+                    child: Text(
+                      'Nous vous envoyons un code par SMS, valable 5 minutes. Vous choisirez ensuite un nouveau code.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                PhoneOtpForm(
+                  initialPhone: phone,
+                  onVerified: (_) => Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
+                    builder: (_) => const PinSetupScreen(mode: PinSetupMode.reset, forced: true),
+                  )),
+                ),
+              ]),
             ),
-          ]),
+          ),
         ),
       );
 }

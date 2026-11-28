@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
+import '../../core/widgets.dart';
 import 'app_lock.dart';
 
 /// Recouvre toute l'application tant qu'elle est verrouillée (placé dans MaterialApp.builder) : les écrans ouverts
@@ -176,7 +177,7 @@ class _LockScreenState extends State<LockScreen> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Image.asset('assets/brand/zaya_logo.png', width: 72, height: 72, semanticLabel: 'ZAYA'),
+                  const ZayaLogo(size: 72),
                   const SizedBox(height: 18),
                   Text(s.lockTitle, style: Theme.of(context).textTheme.headlineSmall, textAlign: TextAlign.center),
                   const SizedBox(height: 6),

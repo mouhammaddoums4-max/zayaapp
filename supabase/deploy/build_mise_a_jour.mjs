@@ -23,6 +23,15 @@ const marqueurs = {
   '0069_lot2_questions_surprise_challenge': `to_regclass('public.marriage_questions') is not null`,
   '0070_fleur_conversations_en_ligne': `to_regclass('public.conversation_hidden') is not null`,
   '0071_connexion_par_code': `to_regclass('private.member_pins') is not null`,
+  '0072_historique_notifications': `to_regclass('public.member_notifications') is not null`,
+  '0073_fleur_compliment': `to_regprocedure('public.send_flower(uuid,text)') is not null`,
+  '0074_boutique_cadeaux_sans_compliments': `exists (select 1 from public.app_config where key = 'shop_compliments_enabled')`,
+  '0075_pieces_jointes_messagerie': `to_regclass('public.chat_media_submissions') is not null`,
+  '0076_suppression_boutique_cadeaux': `position('FEATURE_DISABLED' in pg_get_functiondef('public.send_shop_item(uuid,uuid)'::regprocedure)) > 0`,
+  '0077_messagerie_position_et_medias': `to_regprocedure('public.send_chat_location(uuid,double precision,double precision)') is not null`,
+  '0078_indicateur_saisie': `exists (select 1 from pg_policy where polname = 'chat_typing_members_read')`,
+  '0079_moderation_messages_trois_infractions': `to_regclass('public.message_violation_streaks') is not null`,
+  '0080_notifications_sources_visiteurs_premium': `to_regprocedure('public.my_profile_visitors(integer)') is not null`,
 };
 
 const lots = [
@@ -56,6 +65,21 @@ const lots = [
       '  end if;',
       'end $zaya$;',
     ],
+  },
+  {
+    fichier: 'mise_a_jour_0072_0080.sql',
+    titre: 'migrations 0072 a 0080 (historique des notifications, Fleur, Boutique, medias, moderation, visiteurs Premium)',
+    prealable: [
+      [`not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'messages' and column_name = 'sticker_id')`,
+        `Il manque la mise a jour 0060 a 0065 : collez-la d''abord.`],
+      [`to_regclass('public.conversation_hidden') is null`,
+        `Il manque la mise a jour 0066 a 0071 : collez-la d''abord.`],
+    ],
+    migrations: ['0072_historique_notifications', '0073_fleur_compliment', '0074_boutique_cadeaux_sans_compliments',
+      '0075_pieces_jointes_messagerie', '0076_suppression_boutique_cadeaux', '0077_messagerie_position_et_medias',
+      '0078_indicateur_saisie', '0079_moderation_messages_trois_infractions',
+      '0080_notifications_sources_visiteurs_premium'],
+    apres: [],
   },
 ];
 

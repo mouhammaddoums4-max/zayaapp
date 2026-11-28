@@ -11,7 +11,7 @@ Tant qu'une décision n'est pas confirmée, elle reste **configurable** (`app_co
 | B3 | Code OTP par **Nimba SMS** (confirmé le 17/11/2026, WhatsApp écarté). Compte fourni, expéditeur « Pinal Group » accepté. Reste : crédit SMS (solde 0 le 17/11), coût unitaire réel et plafond mensuel | `sms_monthly_budget_gnf = 0` (envoi bloqué tant que non défini) | `app_config` + secrets `NIMBA_*` ([INSTALLATION_SUPABASE.md](INSTALLATION_SUPABASE.md) §4) |
 | B4 | Budget et capacité de modération (délais critique < 2 h…) | SLA du cahier des charges | `app_config.report_sla_hours` |
 | B5 | Projet Supabase staging / production (création = engagement) | Projet `wocgmmwwopzrgleeevof` fourni le 17/11/2026, utilisé comme **préproduction** ; production non créée | [INSTALLATION_SUPABASE.md](INSTALLATION_SUPABASE.md) |
-| B6 | Chiffrement de la messagerie (E2E incompatible avec le filtrage serveur) | Chiffrement transit + repos, pas d'E2E | Architecture |
+| B6 | Chiffrement de la messagerie (choix confirme le 28/11/2026) | Priorite a la moderation serveur et au filtrage des messages ; pas de chiffrement de bout en bout, car le serveur doit pouvoir bloquer les contenus interdits et appliquer les sanctions | Architecture ZAYA |
 
 ## Configurables (non bloquantes)
 
@@ -37,7 +37,7 @@ Tant qu'une décision n'est pas confirmée, elle reste **configurable** (`app_co
 | C18 | Rythme des publicités | Une carte publicitaire toutes les 6 publications de la Communauté et toutes les 8 cartes d'Explorer ; interstitiel Google désactivé (`ads_interstitial_every_swipes = 0`), au plus un toutes les 10 minutes s'il est activé ; jamais dans les messages (migration 0034) |
 | C19 | Boîte mystère de bienvenue (tirage aléatoire) | Offerte aux 1 000 premiers membres, gratuite, chances réelles affichées, une ouverture par compte, aucun achat lié (0033). À faire valider par un juriste avant le lancement public (jeux de hasard, publicité des lots) |
 | C20 | Photos publiées dès l'envoi | `photo_auto_publish = true` (demande du propriétaire, 0032) : modération a posteriori, retrait par l'équipe avec motif tracé |
-| C21 | Boutique de cadeaux et de compliments | Catalogue de départ : rose, thé à la menthe, bouquet, parfum, bague, 3 compliments écrits par l'équipe ; prix par défaut (0036, demandés par le propriétaire le 25/11/2026) : 10, 15, 30, 60 et 150 pièces, compliments 5 pièces, modifiables par l'équipe ; valeur d'une pièce en GNF à fixer avec les paiements ; envoi possible à tout membre actif non bloqué, pas seulement aux matchs ; 20 envois par jour ; aucun texte libre. Payé uniquement en pièces achetées (0035) |
+| C21 | Boutique de cadeaux | À la demande du propriétaire (28/11), la Boutique entière est supprimée : aucun cadeau ni compliment de Boutique ne peut être listé, envoyé ou ajouté au catalogue (`shop_enabled = false`, 0076). Les événements et reçus historiques sont conservés. La Fleur Premium reste un compliment distinct de la Boutique : texte personnel filtré côté serveur, limite `flowers_per_day` (0073). |
 | C22 | Verrouillage de l'application | Code à 4 chiffres, empreinte ou visage, délai au choix (immédiat, 1 min, 5 min) ; un seul code avec la future connexion par code (zaya-app-0d) ; après 5 erreurs, attente de 30 s qui double jusqu'à 15 min |
 
 ## ZAYA 2.0 et demandes du 25/11/2026 (valeurs provisoires, toutes dans `app_config`)
@@ -66,3 +66,8 @@ promise tant que son montant n'est pas fixé (montant 0 = rien n'est crédité n
 | D17 | Code par défaut des comptes existants | 6236, changement obligatoire à la première connexion — **préproduction seulement** (`supabase/preproduction/codes_par_defaut.sql`) : un code connu de tous permet d'ouvrir un compte tant que son titulaire ne l'a pas changé | script |
 | D18 | Code oublié | SMS valable 5 minutes (réglage Auth `sms_otp_exp = 300`), nouveau code exigé dans les 5 minutes | 0071 + réglage Auth |
 | D19 | Numéro inconnu à la connexion | L'application propose de créer un profil ; l'existence d'un numéro est donc révélée (choix du propriétaire), freiné par 30 vérifications / 10 min par adresse IP | 0071 |
+| C23 | Localisation pour lancer la recherche | Le service de localisation du téléphone doit être activé avant de charger Découvrir. Aucun accès aux coordonnées précises ni enregistrement de position ; la recherche utilise toujours la ville du profil et ses filtres. Une recherche par distance demanderait une décision et un consentement distincts. | Mobile, migration aucune |
+| C24 | Position dans une conversation | L’envoi est ponctuel, déclenché volontairement, précédé d’une confirmation claire ; les coordonnées restent uniquement dans le message privé entre les deux membres et ne servent ni au profil ni à la recherche. Aucun suivi en arrière-plan. | 0077 |
+
+| C25 | Moderation des messages et infractions consecutives | Les termes graves et phrases de menace sont filtres cote serveur ; trois tentatives bloquees consecutives sans message conforme entre elles entrainent un bannissement serveur. Seuil configurable par `message_violation_ban_after` (defaut 3). La tentative est journalisee sans conserver le texte bloque. | 0079 |
+| C26 | Changement du numero de telephone | Le membre confirme d'abord l'ancien numero par OTP, puis le nouveau numero par OTP avant la mise a jour. | Auth Supabase + Flutter |

@@ -25,6 +25,7 @@ Explorer, achats, publicité ».
 | Toucher la photo d'une personne pour voir ses photos | S1 | Visionneuse plein écran, zoom, sans enregistrement |
 | Floutage des photos (Gratuit : photo principale nette, suivantes floutées) | S1 | Serveur (0009, fonction `blur-photos`) et application (galerie, libellés honnêtes) |
 | Photos des autres membres invisibles (bug) | S1 | Corrigé par 0007 |
+| Photos mises à jour invisibles pour les autres ; toute mise à jour doit être automatique (18/11) | S1 + S2 | Deux causes réelles. 1) Une nouvelle photo restait « en attente » de modération : 0032 (zaya-app-85) la publie dès l'envoi, modération ensuite. 2) La version floutée ratée une fois n'était jamais refaite (3 photos d'un membre vérifié sans version floutée : rien à leur place pour un visiteur Gratuit) : 0057, tâche Supabase chaque minute qui relance `blur-photos`, essais relancés à 5, 10, 15 min puis abandonnés. `blur-photos` refuse la clé publique seule. Un profil reste hors de Mariage tant qu'il n'a pas 3 photos et une identité vérifiée (règle du cahier des charges, inchangée) |
 | Découvrir : logo retiré, Boost puis notifications | S1 | |
 | Filtres : point sur l'icône quand un filtre est actif ; encadrés retirés | S1 | |
 | Filtre par ville ou commune | S1 | 0012 ; « Tout Conakry », communes, autres villes |
@@ -46,27 +47,36 @@ Explorer, achats, publicité ».
 | Communauté : création de communauté réservée aux membres Premium | S1 | à faire | 0018 ; validée par la modération avant d'être publique |
 | Discussions : écrans d'après les captures (conversations, demande de re-match, nouveaux matchs) | S1 | à confirmer | Voir questions ci-dessous |
 | Animations qui « tremblent » | S3 | fait | ebd18b7 (session zaya-app-fa) |
-| Sécurité renforcée contre le piratage | S3 | en cours | Audit serveur fait (RLS, fonctions, stockage, secrets : sains) ; 0050 ; Android : anti-capture (FLAG_SECURE, CDC §7), pas de sauvegarde des données. Restent : fonction blur-photos (S1), clé de signature release (décision du propriétaire) |
+| Sécurité renforcée contre le piratage | S3 | en cours | Audit serveur fait (RLS, fonctions, stockage, secrets : sains) ; 0050 ; Android : anti-capture (FLAG_SECURE, CDC §7), pas de sauvegarde des données. Fonction blur-photos réservée aux vrais appelants (S1, 0057, déployée et vérifiée). Reste : clé de signature release (décision du propriétaire) |
 | Interdiction des liens dans les messages | S3 + S1 | en cours | 0051 (serveur : envoi et modification, catégorie « link », anti-spam 20 messages/minute réglable) ; application : libellé et contrôle avant envoi (S1) |
 | Niveau d'études et nombre d'enfants dans le profil, filtres Premium | S3 + S2 | en cours | 0052 (liste des niveaux administrable, filtres) ; inscription (S3), éditeur de profil (zaya-app-ac) |
 | Animation de recherche avant les profils (onglet Mariage), photo du membre au centre | S3 + zaya-app-55 | en cours | Widget `radar_search.dart` ; branchement dans l'écran Mariage par zaya-app-55 |
 | Mises à jour instantanées (photos, likes, matchs, Premium…) | S3 | à faire | Supabase Realtime dans la session de l'application |
-| Application rapide : données chargées avant l'ouverture | S3 | à faire | Préchargement pendant l'écran de démarrage |
+| Application rapide : donnees chargees en amont, sans ecran splash illustre | S3 | en cours | L'image de couple ne s'affiche plus au demarrage ; installation et prechargement a verifier sur telephone |
+| Communaute : bouton Publier plus visible, fixe en bas et pleine largeur | S1 | en cours | Remplace le bouton flottant qui se placait mal ; a verifier sur telephone |
 | Retirer les « bientôt disponible » et les infos peu utiles | S1 + S2 | à faire | Chaque session sur ses écrans ; on garde les avertissements de sécurité et les mentions légales |
 | Écran Profil/Menu d'après les captures, « en mieux » | S2 | en cours | Sans compte à rebours d'offre (addendum V6.4 §1.6) |
 | Formules Premium semaine / mois / trimestre, avec des noms ZAYA | S2 | à faire | Prix fixés par l'administration, jamais en dur |
 | Partage de profil | S2 | à faire | CDC 17 : lien opaque, durée limitée, révocable |
 | Proches (cercle de confiance) | S2 | à faire | CDC §8 |
 | Explorer : onglets Pour toi / Événements / Historique, filtre, membres à proximité | S2 | à faire | Consentement de géolocalisation, position approximative |
-| Boutique : cadeaux, compliments, emojis | S2 | en cours | 0035 : catalogue administrable (prix fixés par l'équipe), envoi payé en pièces achetées, historique reçus et envoyés ; Réglages > Boutique. Reste : bouton « Offrir un cadeau » sur le profil (écran de zaya-app-f9), achat de pièces (paiements fermés), console d'administration |
+| Supprimer toute la Boutique de cadeaux | S2 | en cours | Accès retirés des Réglages et des profils ; migration 0076 désactive le catalogue, les envois et l'ajout d'articles côté serveur. Historique financier conservé ; Fleur Premium maintenue comme compliment distinct. Migration non appliquée |
 | Boîte mystère de bienvenue pour les premiers inscrits, tout côté serveur | S2 | fait | 0033 (serveur), f650320 (application) ; décision C19 |
 | Verrouillage de l’application : code PIN, empreinte digitale, Face ID | S2 | fait | 1fe169e ; un seul code avec la connexion par code (zaya-app-0d, en cours) ; décision C22 |
 | Publicité : AdMob, publicités directes, « Sponsorisé » dans la Communauté, récompenses, portefeuille | S2 | en cours | 0015, 0031, 0034. Fait : portefeuille, publicités récompensées vérifiées par Google (SSV), carte « Sponsorisé » (profil, Communauté) avec bannière Google en repli, réglages décidés par le serveur (`my_ad_settings`), interstitiel prêt (désactivé). Reste : identifiants AdMob du propriétaire, Explorer et Découvrir (après les sessions qui modifient ces écrans), console d'administration de la régie |
 | Sauvegarde des données, pause, suppression du compte | S2 | à faire | Fonctions serveur déjà présentes |
-| Tous les prix (achats, Premium, cadeaux) fixés par l'administration | S2 | à faire | `app_config` / catalogue administrable |
+| Tous les prix (achats, Premium) fixés par l'administration | S2 | à faire | `app_config` ; la Boutique de cadeaux a été retirée |
 
-| Messagerie : envoi de photos et notes vocales, emojis dans une bulle | S1 | à faire | Stockage privé et modération |
+| Messagerie : selectionner et envoyer photos/videos, partager une position, retour automatique en bas | S1 | en cours | Selecteur systeme sans permission globale ; bundle SQL 0072-0080 genere, pas encore applique |
+| Messagerie : champ texte 36 dp aligne avec le pouce sans cercle, indicateur de frappe et retour en bas apres envoi | S1 | en cours | Broadcast Realtime prive, aucun contenu de frappe transmis ; migration 0078 requise |
+| Réponses par glissement et contrôle des notes vocales | S1 | en cours | Geste dans les deux sens ; lecture avec recherche/avance/vitesse ; enregistrement avec pause/reprise. À vérifier sur téléphone |
+| Confidentialité : interrupteurs visibles ; écrans de code mieux alignés | S1 | en cours | Interrupteurs explicites dans les lignes de réglage ; titres, explications et pavé PIN conservent la même place entre les étapes ; à vérifier sur téléphone |
+| ZAYA+ sans tremblement à l'ouverture | S1 | en cours | Pression et changements d'écran sans zoom ni arrivée en cascade ; à vérifier sur téléphone |
+| Bouton d'assistance dans « Mes demandes » | S1 | en cours | Bouton pleine largeur fixé sous la liste, pour qu'il ne recouvre plus les demandes ; à vérifier sur téléphone |
 | Notifications avec son | — | à confirmer | Projet Firebase (Google) nécessaire |
+| Notifications contextualisees, badge sur la cloche et navigation vers la conversation ; liste Premium des visiteurs ; changement securise du numero avec OTP sur ancien puis nouveau numero | S1 | en cours | Flutter et migration 0080 prepares ; SQL non applique ; OTP et liens non verifies sur telephone |
+| Bulles Android ouvrables et fermables depuis une notification de message | S1 | en cours | Service Android natif, navigation vers le match et action de fermeture prepares ; test sur Android 10+ a faire |
+| Logo actualise et palette rose-corail, noir et blanc | S1 | fait localement | 30 icones Android, iOS et web regenerees depuis `assets/brand/zaya_logo.png` ; APK a reconstruire |
 | Lieu détecté automatiquement d’après la position | S2 | à faire | Consentement, position approximative |
 
 ## Questions au propriétaire

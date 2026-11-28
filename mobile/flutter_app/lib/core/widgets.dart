@@ -12,14 +12,22 @@ class ZayaLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ClipRRect(
         borderRadius: BorderRadius.circular(size * 0.22),
-        child: Image.asset(
-          'assets/brand/zaya_logo.png',
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
-          // Décodage à la taille d'affichage : économise la mémoire sur les téléphones modestes.
-          cacheWidth: (size * 3).round(),
-          semanticLabel: 'Logo ZAYA',
+        child: DecoratedBox(
+          decoration: const BoxDecoration(gradient: ZColors.brandGradient),
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: Padding(
+              padding: EdgeInsets.all(size * 0.12),
+              child: Image.asset(
+                'assets/brand/zaya_logo.png',
+                fit: BoxFit.contain,
+                // Décodage à la taille d'affichage : économise la mémoire sur les téléphones modestes.
+                cacheWidth: (size * 3).round(),
+                semanticLabel: 'Logo ZAYA',
+              ),
+            ),
+          ),
         ),
       );
 }
@@ -72,43 +80,55 @@ class PremiumBadge extends StatelessWidget {
       );
 }
 
-/// Bouton principal avec dégradé de marque.
+/// Bouton d'action principal : rose de marque plein, en pilule (le seul grand aplat rose d'un écran).
+/// [dark] : variante encre, pour une action principale sur un écran sobre ou une carte déjà colorée.
 class GradientButton extends StatelessWidget {
-  const GradientButton({super.key, required this.label, required this.onPressed, this.icon, this.busy = false});
+  const GradientButton(
+      {super.key, required this.label, required this.onPressed, this.icon, this.busy = false, this.dark = false});
   final String label;
   final VoidCallback? onPressed;
   final IconData? icon;
   final bool busy;
+  final bool dark;
 
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null && !busy;
-    return AnimatedOpacity(
-      opacity: enabled || busy ? 1 : 0.45,
-      duration: ZMotion.of(context, ZMotion.fast),
-      child: Material(
-        color: Colors.transparent,
-        child: Ink(
-          decoration: BoxDecoration(gradient: ZColors.brandGradient, borderRadius: BorderRadius.circular(14)),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: enabled ? onPressed : null,
-            child: SizedBox(
-              height: 54,
-              child: Center(
-                child: busy
-                    ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
-                      )
-                    : Row(mainAxisSize: MainAxisSize.min, children: [
-                        if (icon != null) ...[Icon(icon, color: Colors.white, size: 20), const SizedBox(width: 8)],
-                        Text(label,
-                            style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
-                      ]),
-              ),
-            ),
+    final color = dark ? ZColors.ink : ZColors.brand;
+    final foreground = enabled || busy ? Colors.white : ZColors.subtle;
+    return Material(
+      color: Colors.transparent,
+      child: AnimatedContainer(
+        duration: ZMotion.of(context, ZMotion.fast),
+        height: 54,
+        decoration: BoxDecoration(
+          color: enabled || busy ? color : ZColors.fill,
+          borderRadius: BorderRadius.circular(99),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(99),
+          splashColor: Colors.white.withValues(alpha: 0.16),
+          highlightColor: Colors.black.withValues(alpha: 0.06),
+          onTap: enabled ? onPressed : null,
+          child: Center(
+            child: busy
+                ? const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                  )
+                : Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (icon != null) ...[Icon(icon, color: foreground, size: 20), const SizedBox(width: 8)],
+                      Flexible(
+                        child: Text(label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w600, color: foreground)),
+                      ),
+                    ]),
+                  ),
           ),
         ),
       ),
@@ -142,13 +162,13 @@ class ChoiceTile extends StatelessWidget {
             duration: ZMotion.of(context, ZMotion.fast),
             decoration: BoxDecoration(
               color: selected ? ZColors.primarySoft : Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: selected ? ZColors.primary : ZColors.line, width: selected ? 1.5 : 1),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: selected ? ZColors.ink : ZColors.line, width: selected ? 1.6 : 1),
             ),
             child: Material(
               color: Colors.transparent,
               child: InkWell(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(16),
                 onTap: onTap,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -171,8 +191,11 @@ class ChoiceTile extends StatelessWidget {
                       ]),
                     ),
                     const SizedBox(width: 8),
-                    Icon(selected ? Icons.check_circle : Icons.circle_outlined,
-                        color: selected ? ZColors.primary : ZColors.line),
+                    AnimatedSwitcher(
+                      duration: ZMotion.of(context, ZMotion.fast),
+                      child: Icon(selected ? Icons.check_circle_rounded : Icons.circle_outlined,
+                          key: ValueKey<bool>(selected), color: selected ? ZColors.ink : const Color(0xFFCFCFD6)),
+                    ),
                   ]),
                 ),
               ),
@@ -251,15 +274,14 @@ class ZTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final background =
-        onDark ? Colors.white.withValues(alpha: 0.18) : (highlighted ? ZColors.primarySoft : Colors.white);
-    final foreground = onDark ? Colors.white : (highlighted ? ZColors.primaryDark : ZColors.ink);
+    final background = onDark ? Colors.white.withValues(alpha: 0.18) : (highlighted ? Colors.white : ZColors.fill);
+    final foreground = onDark ? Colors.white : ZColors.ink;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
         color: background,
         borderRadius: BorderRadius.circular(99),
-        border: onDark ? null : Border.all(color: highlighted ? ZColors.primarySoft : ZColors.line),
+        border: highlighted && !onDark ? Border.all(color: ZColors.ink, width: 1.2) : null,
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         if (icon != null) ...[Icon(icon, size: 15, color: foreground), const SizedBox(width: 6)],
@@ -273,7 +295,7 @@ class ZTag extends StatelessWidget {
   }
 }
 
-/// Avatar rond : photo si disponible, sinon dégradé de marque avec l'initiale.
+/// Avatar rond : photo si disponible, sinon fond gris doux avec l'initiale.
 class ProfileAvatar extends StatelessWidget {
   const ProfileAvatar({super.key, required this.name, this.url, this.size = 52});
   final String name;
@@ -284,10 +306,10 @@ class ProfileAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final initial = name.isEmpty ? '?' : name.characters.first.toUpperCase();
     final placeholder = DecoratedBox(
-      decoration: const BoxDecoration(gradient: ZColors.brandGradient),
+      decoration: const BoxDecoration(gradient: ZColors.placeholderGradient),
       child: Center(
         child: Text(initial,
-            style: GoogleFonts.sora(fontSize: size * 0.42, fontWeight: FontWeight.w700, color: Colors.white)),
+            style: GoogleFonts.sora(fontSize: size * 0.4, fontWeight: FontWeight.w700, color: ZColors.muted)),
       ),
     );
     final photo = url;
@@ -336,7 +358,9 @@ class FillOrScroll extends StatelessWidget {
       );
 }
 
-/// Bandeau d'information (ton neutre, avertissement ou erreur).
+/// Message contextuel. Ton « info » : simple note discrète (petite icône et texte gris, sans encadré) — les grands
+/// bandeaux explicatifs ont été retirés à la demande du propriétaire (26/11/2026) : les membres connaissent déjà
+/// ces usages. Avertissement, erreur et succès gardent un encadré doux et compact.
 class InfoBanner extends StatelessWidget {
   const InfoBanner(
       {super.key, required this.text, this.icon = Icons.info_outline, this.tone = BannerTone.info, this.action});
@@ -347,22 +371,37 @@ class InfoBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (tone == BannerTone.info) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(padding: const EdgeInsets.only(top: 1), child: Icon(icon, color: ZColors.subtle, size: 16)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(text, style: GoogleFonts.inter(fontSize: 12.5, color: ZColors.muted, height: 1.4)),
+              if (action != null) action!,
+            ]),
+          ),
+        ]),
+      );
+    }
     final (background, foreground) = switch (tone) {
-      BannerTone.info => (ZColors.primarySoft, ZColors.primaryDark),
-      BannerTone.warning => (const Color(0xFFFFF4D6), const Color(0xFF5C4100)),
+      BannerTone.warning => (ZColors.warningSoft, ZColors.warning),
       BannerTone.danger => (ZColors.dangerSoft, ZColors.danger),
-      BannerTone.success => (const Color(0xFFE3F5EE), ZColors.success),
+      _ => (const Color(0xFFE8F6EF), ZColors.success),
     };
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(14)),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(12)),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Icon(icon, color: foreground, size: 20),
-        const SizedBox(width: 10),
+        Padding(padding: const EdgeInsets.only(top: 1), child: Icon(icon, color: foreground, size: 18)),
+        const SizedBox(width: 9),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(text, style: TextStyle(fontSize: 13, color: foreground, height: 1.4, fontWeight: FontWeight.w500)),
+            Text(text,
+                style: GoogleFonts.inter(fontSize: 13, color: foreground, height: 1.4, fontWeight: FontWeight.w500)),
             if (action != null) action!,
           ]),
         ),
@@ -387,15 +426,19 @@ class EmptyState extends StatelessWidget {
           child: FadeSlideIn(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Container(
-                width: 84,
-                height: 84,
-                decoration: const BoxDecoration(color: ZColors.primarySoft, shape: BoxShape.circle),
-                child: Icon(icon, size: 38, color: ZColors.primary),
+                width: 76,
+                height: 76,
+                decoration: const BoxDecoration(color: ZColors.fill, shape: BoxShape.circle),
+                child: Icon(icon, size: 34, color: ZColors.ink2),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
               Text(title, style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
-              const SizedBox(height: 8),
-              Text(message, style: Theme.of(context).textTheme.bodyMedium, textAlign: TextAlign.center),
+              if (message.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(message,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 14.5),
+                    textAlign: TextAlign.center),
+              ],
               if (action != null) ...[const SizedBox(height: 20), action!],
             ]),
           ),
@@ -410,6 +453,7 @@ void showZayaSnack(BuildContext context, String message, {bool error = false}) {
       content: Text(message),
       behavior: SnackBarBehavior.floating,
       backgroundColor: error ? ZColors.danger : ZColors.ink,
+      duration: const Duration(milliseconds: 2800),
     ));
 }
 
@@ -438,6 +482,7 @@ const _knownErrors = <String, String>{
   'DEVICE_LIMIT': 'Limite de récompenses atteinte sur cet appareil. Revenez plus tard.',
   'NOT_ELIGIBLE': 'Votre profil doit être vérifié pour utiliser cette fonction.',
   'FLOWER_LIMIT': 'Vous avez envoyé toutes vos fleurs du jour. Revenez demain.',
+  'INVALID_FLOWER_NOTE': 'Le compliment doit contenir entre 1 et 160 caractères.',
   // Fonction ou table pas encore créée sur le serveur (migration non appliquée en ligne) : message clair.
   'PGRST202': 'Cette fonction arrive bientôt : elle n’est pas encore activée sur le serveur.',
   'PGRST205': 'Cette fonction arrive bientôt : elle n’est pas encore activée sur le serveur.',

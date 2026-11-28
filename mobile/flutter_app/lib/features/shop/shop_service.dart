@@ -65,10 +65,6 @@ class ShopCatalog {
         for (final i in items)
           if (i.isGift) i
       ];
-  List<ShopItem> get compliments => [
-        for (final i in items)
-          if (!i.isGift) i
-      ];
 }
 
 /// Cadeau ou compliment reçu ou envoyé.

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../app.dart';
+import '../../core/l10n/l10n.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -12,10 +13,11 @@ import '../discovery/profile_widgets.dart';
 import '../premium/premium_screens.dart';
 
 class _LikesData {
-  const _LikesData({required this.count, required this.premium, required this.profiles});
+  const _LikesData({required this.count, required this.premium, required this.profiles, required this.flowers});
   final int count;
   final bool premium;
   final List<DiscoveryProfile> profiles;
+  final List<DiscoveryProfile> flowers;
 }
 
 const _gridDelegate = SliverGridDelegateWithFixedCrossAxisCount(
@@ -43,9 +45,17 @@ class _LikesScreenState extends State<LikesScreen> {
     final session = Session.read(context);
     final count = await session.repo.receivedInterestsCount();
     final premium = session.me?.isPremium ?? false;
+    var flowers = const <DiscoveryProfile>[];
+    try {
+      flowers = await session.repo.receivedFlowers();
+    } catch (_) {
+      // Les likes habituels restent visibles si la migration des fleurs n'est pas encore disponible.
+    }
     var profiles = const <DiscoveryProfile>[];
     if (premium && count > 0) profiles = await session.repo.receivedInterests();
-    return _LikesData(count: count, premium: premium, profiles: profiles);
+    final flowerIds = flowers.map((profile) => profile.id).toSet();
+    profiles = profiles.where((profile) => !flowerIds.contains(profile.id)).toList();
+    return _LikesData(count: count, premium: premium, profiles: profiles, flowers: flowers);
   }
 
   void _reload() => setState(() {
@@ -89,7 +99,7 @@ class _LikesScreenState extends State<LikesScreen> {
             action: FilledButton(onPressed: _reload, child: const Text('Réessayer')),
           );
         }
-        if (data.count == 0) {
+        if (data.count == 0 && data.flowers.isEmpty) {
           return EmptyState(
             icon: Icons.favorite_border,
             title: 'Pas encore de like',
@@ -112,83 +122,140 @@ class _LikesScreenState extends State<LikesScreen> {
 
   Widget _premiumList(BuildContext context, _LikesData data) {
     return CustomScrollView(slivers: [
-      SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-          child: Text(_headline(data.count), style: Theme.of(context).textTheme.titleLarge),
+      if (data.count > 0)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+            child: Text(_headline(data.count), style: Theme.of(context).textTheme.titleLarge),
+          ),
         ),
-      ),
+      if (data.flowers.isNotEmpty) SliverToBoxAdapter(child: _flowerSection(context, data.flowers)),
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-        sliver: SliverGrid.builder(
-          gridDelegate: _gridDelegate,
-          itemCount: data.profiles.length,
-          itemBuilder: (context, i) {
-            final p = data.profiles[i];
-            return FadeSlideIn(
-              index: i,
-              child: ProfileTile(
-                profile: p,
-                heroTag: 'likes-${p.id}',
-                onTap: () async {
-                  await openProfileWithActions(context, p, heroTag: 'likes-${p.id}');
-                  if (mounted) _reload();
+        sliver: data.profiles.isEmpty
+            ? const SliverToBoxAdapter(child: SizedBox.shrink())
+            : SliverGrid.builder(
+                gridDelegate: _gridDelegate,
+                itemCount: data.profiles.length,
+                itemBuilder: (context, i) {
+                  final p = data.profiles[i];
+                  return FadeSlideIn(
+                    index: i,
+                    child: ProfileTile(
+                      profile: p,
+                      heroTag: 'likes-${p.id}',
+                      onTap: () async {
+                        await openProfileWithActions(context, p, heroTag: 'likes-${p.id}');
+                        if (mounted) _reload();
+                      },
+                    ),
+                  );
                 },
               ),
-            );
-          },
-        ),
       ),
     ]);
   }
 
   Widget _freeView(BuildContext context, _LikesData data) {
-    final shown = data.count > 6 ? 6 : data.count;
+    final hiddenLikes = data.count > data.flowers.length ? data.count - data.flowers.length : 0;
+    final shown = hiddenLikes > 6 ? 6 : hiddenLikes;
     return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
-      FadeSlideIn(
-        child: Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(gradient: ZColors.brandGradient, borderRadius: BorderRadius.circular(20)),
-          child: Row(children: [
-            const Icon(Icons.favorite, color: Colors.white, size: 34),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(_headline(data.count),
-                    style:
-                        GoogleFonts.sora(fontSize: 17, fontWeight: FontWeight.w700, color: Colors.white, height: 1.25)),
-                const SizedBox(height: 4),
-                Text('Si vous aimez l’une d’elles dans Découvrir, le match est immédiat.',
-                    style: GoogleFonts.inter(fontSize: 13, color: Colors.white.withValues(alpha: 0.95), height: 1.35)),
-              ]),
-            ),
-          ]),
+      if (data.flowers.isNotEmpty) _flowerSection(context, data.flowers),
+      if (data.count > 0)
+        FadeSlideIn(
+          child: Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(gradient: ZColors.brandGradient, borderRadius: BorderRadius.circular(20)),
+            child: Row(children: [
+              const Icon(Icons.favorite, color: Colors.white, size: 34),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(_headline(data.count),
+                      style: GoogleFonts.sora(
+                          fontSize: 17, fontWeight: FontWeight.w700, color: Colors.white, height: 1.25)),
+                  const SizedBox(height: 4),
+                  Text('Si vous aimez l’une d’elles dans Découvrir, le match est immédiat.',
+                      style:
+                          GoogleFonts.inter(fontSize: 13, color: Colors.white.withValues(alpha: 0.95), height: 1.35)),
+                ]),
+              ),
+            ]),
+          ),
         ),
-      ),
       const SizedBox(height: 16),
-      GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: _gridDelegate,
-        itemCount: shown,
-        itemBuilder: (context, i) => FadeSlideIn(index: i + 1, child: const _HiddenLikeTile()),
-      ),
-      const SizedBox(height: 18),
-      Text(
-        'L’identité des personnes qui vous ont aimé fait partie de ZAYA Premium. '
-        'Les matchs réciproques, eux, restent toujours gratuits et visibles.',
-        style: Theme.of(context).textTheme.bodyMedium,
-        textAlign: TextAlign.center,
-      ),
-      const SizedBox(height: 14),
-      GradientButton(label: 'Parcourir les profils', icon: Icons.style, onPressed: widget.onDiscover),
-      const SizedBox(height: 8),
-      TextButton(
-        onPressed: () => Navigator.of(context).push(zRoute<void>(const PremiumScreen())),
-        child: const Text('En savoir plus sur ZAYA Premium'),
-      ),
+      if (shown > 0)
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: _gridDelegate,
+          itemCount: shown,
+          itemBuilder: (context, i) => FadeSlideIn(index: i + 1, child: const _HiddenLikeTile()),
+        ),
+      if (hiddenLikes > 0) ...[
+        const SizedBox(height: 18),
+        Text(
+          'L’identité des personnes qui vous ont aimé fait partie de ZAYA Premium. '
+          'Les matchs réciproques, eux, restent toujours gratuits et visibles.',
+          style: Theme.of(context).textTheme.bodyMedium,
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 14),
+        GradientButton(label: 'Parcourir les profils', icon: Icons.style, onPressed: widget.onDiscover),
+        const SizedBox(height: 8),
+        TextButton(
+          onPressed: () => Navigator.of(context).push(zRoute<void>(const PremiumScreen())),
+          child: const Text('En savoir plus sur ZAYA Premium'),
+        ),
+      ],
     ]);
   }
+
+  Widget _flowerSection(BuildContext context, List<DiscoveryProfile> flowers) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+            child: Text(context.s.flowerComplimentReceivedTitle, style: Theme.of(context).textTheme.titleMedium),
+          ),
+          for (final p in flowers)
+            Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () async {
+                  await openProfileWithActions(context, p, heroTag: 'flower-${p.id}');
+                  if (mounted) _reload();
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    RemoteAvatar(name: p.displayName, photoPath: p.photoPath, size: 48),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Row(children: [
+                          Expanded(
+                            child: Text(p.displayName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.titleSmall),
+                          ),
+                          const Icon(Icons.local_florist_rounded, color: ZColors.premium, size: 20),
+                        ]),
+                        const SizedBox(height: 4),
+                        Text(p.flowerNote ?? context.s.flowerReceivedFallback,
+                            maxLines: 4, overflow: TextOverflow.ellipsis),
+                      ]),
+                    ),
+                    const SizedBox(width: 4),
+                    const Icon(Icons.chevron_right_rounded),
+                  ]),
+                ),
+              ),
+            ),
+        ]),
+      );
 }
 
 /// Likes envoyés : les profils que j'ai aimés et qui n'ont pas encore répondu (gratuit pour tous, migration 0024).
