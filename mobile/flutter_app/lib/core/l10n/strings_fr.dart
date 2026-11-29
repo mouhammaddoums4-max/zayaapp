@@ -26,6 +26,24 @@ class ZStringsFr extends ZStrings {
   @override
   String get demoModeNotice => 'Mode démo — données fictives, rien n’est enregistré.';
   @override
+  String get welcomeAccountAction => 'Se connecter ou s’inscrire';
+  @override
+  String get welcomeActionTitle => 'Bienvenue sur ZAYA';
+  @override
+  String get welcomeSignIn => 'Se connecter';
+  @override
+  String get welcomeSignUp => 'S’inscrire';
+  @override
+  String get welcomeConsentPrefix => 'En continuant, vous acceptez nos ';
+  @override
+  String get welcomeTermsLabel => 'Conditions d’utilisation';
+  @override
+  String get welcomeConsentMiddle => ' et notre ';
+  @override
+  String get welcomePrivacyLabel => 'Politique de confidentialité';
+  @override
+  String get welcomeConsentSuffix => '.';
+  @override
   String genderLabel(String gender) => switch (gender) {
         'femme' => 'Femme',
         'homme' => 'Homme',
@@ -247,7 +265,8 @@ class ZStringsFr extends ZStrings {
   @override
   String notifMatch(int count) => count == 1 ? 'Vous avez un nouveau match.' : '$count nouveaux matchs.';
   @override
-  String notifMatchFrom(String name, int count) => count == 1 ? 'Nouveau match avec $name.' : '$count matchs avec $name.';
+  String notifMatchFrom(String name, int count) =>
+      count == 1 ? 'Nouveau match avec $name.' : '$count matchs avec $name.';
   @override
   String notifMessage(int count) => count == 1 ? 'Vous avez reçu un nouveau message.' : '$count nouveaux messages.';
   @override
@@ -782,6 +801,145 @@ class ZStringsFr extends ZStrings {
   String get locationActivateAction => 'Activer la localisation';
   @override
   String get locationChecking => 'Vérification de la localisation…';
+
+  // ── Explorer
+  @override
+  String get exploreTabLikes => 'Vos likes';
+  @override
+  String get exploreTabEvents => 'Événements';
+  @override
+  String get exploreTabHistory => 'Historique';
+  @override
+  String get exploreSentLikesTitle => 'Likes envoyés';
+  @override
+  String get exploreReceivedLikesEmptyTitle => 'Voir les likes reçus';
+  @override
+  String get exploreReceivedLikesOne => '1 personne a aimé votre profil';
+  @override
+  String exploreReceivedLikesMany(int count) => '$count personnes ont aimé votre profil';
+  @override
+  String get exploreEventsEmptyTitle => 'Aucun événement pour le moment';
+  @override
+  String get exploreEventsEmptyBody => 'Les événements publiés dans vos communautés apparaîtront ici.';
+  @override
+  String get exploreHistoryEmptyTitle => 'Votre historique est vide';
+  @override
+  String get exploreHistoryEmptyBody => 'Les profils que vous consultez dans Mariage apparaîtront ici.';
+  @override
+  String get exploreHistoryLiked => 'Vous avez aimé ce profil';
+  @override
+  String get exploreHistoryPassed => 'Profil consulté';
+  @override
+  String get countryGuinea => 'Guinée';
+  @override
+  String get distanceUnder5Km => 'À moins de 5 km environ';
+  @override
+  String distanceApproximateKm(int distance) => 'À environ $distance km';
+  @override
+  String get eventCategoryAll => 'Tous';
+  @override
+  String get eventCategoryConcert => 'Concert';
+  @override
+  String get eventCategoryMeetup => 'Rencontres';
+  @override
+  String get eventCategoryCommunity => 'Communauté';
+  @override
+  String get eventCategoryOuting => 'Sorties';
+  @override
+  String get eventCategoryOther => 'Autres';
+  @override
+  String get eventPosterPick => 'Ajouter une affiche depuis le téléphone';
+  @override
+  String get eventPosterSelected => 'Affiche sélectionnée';
+  @override
+  String get eventSeeDetails => 'Voir les détails';
+  @override
+  String get eventPublishAction => 'Publier un événement';
+  @override
+  String get eventCreateTitle => 'Nouvel événement';
+  @override
+  String get eventTitleField => 'Nom de l’événement';
+  @override
+  String get eventDescriptionField => 'Description';
+  @override
+  String get eventCityField => 'Ville ou lieu';
+  @override
+  String get eventCountryField => 'Code pays (ex. GN)';
+  @override
+  String get eventDateField => 'Date et heure';
+  @override
+  String get eventPublishButton => 'Publier';
+  @override
+  String get eventCancelAction => 'Annuler l’événement';
+  @override
+  String get eventCancelConfirm => 'L’événement ne sera plus visible et les nouvelles réservations seront fermées.';
+  @override
+  String get eventPublishedNotice => 'Événement publié.';
+  @override
+  String get eventCancelledNotice => 'Événement annulé.';
+  @override
+  String get eventEmptyTitle => 'Aucun événement pour le moment';
+  @override
+  String get eventEmptyBody => 'Les prochains événements apparaîtront ici.';
+  @override
+  String get eventDateInvalid => 'Choisissez une date future.';
+  @override
+  String get eventPosterUrl => 'Lien HTTPS de l’affiche (facultatif)';
+  @override
+  String get eventPosterInvalid => 'Saisissez un lien HTTPS valide.';
+  @override
+  String get eventPriceField => 'Prix du billet en GNF (0 = gratuit)';
+  @override
+  String eventPriceGnf(String amount) => '$amount GNF';
+  @override
+  String get eventPriceInvalid => 'Saisissez un montant valide ou 0.';
+  @override
+  String get eventCapacityField => 'Nombre total de places';
+  @override
+  String get eventCapacityInvalid => 'Saisissez au moins une place.';
+  @override
+  String get eventPromoSection => 'Code promotionnel (facultatif)';
+  @override
+  String get eventPromoCodeField => 'Code promo';
+  @override
+  String get eventPromoPercentField => 'Réduction en pourcentage (1 à 100)';
+  @override
+  String get eventPromoPercentInvalid => 'Saisissez un pourcentage entre 1 et 100.';
+  @override
+  String get eventPromoLimitField => 'Nombre maximal d’utilisations (facultatif)';
+  @override
+  String get eventPromoLimitInvalid => 'Saisissez une limite d’au moins une utilisation.';
+  @override
+  String get eventApplyPromo => 'Appliquer';
+  @override
+  String get eventPromoApplied => 'Code promo appliqué.';
+  @override
+  String get eventPromoInvalid => 'Code promo invalide, expiré ou déjà utilisé.';
+  @override
+  String eventTotalGnf(String amount) => 'Total : $amount GNF';
+  @override
+  String get eventPaymentUnavailable => 'Le paiement intégré des billets n’est pas encore activé.';
+  @override
+  String get eventFree => 'Gratuit';
+  @override
+  String get eventTicketsTitle => 'Billets et réservation';
+  @override
+  String get eventAboutTitle => 'À propos de l’événement';
+  @override
+  String get eventQuantity => 'Nombre de billets';
+  @override
+  String get eventReserveButton => 'Réserver gratuitement';
+  @override
+  String get eventBuyButton => 'Acheter les billets';
+  @override
+  String eventSeatsAvailable(int count) => '$count places disponibles';
+  @override
+  String get eventReservationConfirmed => 'Réservation confirmée';
+  @override
+  String eventReservationReference(String reference, int quantity) =>
+      '$quantity billet(s) réservé(s). Référence : $reference';
+  @override
+  String get requiredField => 'Ce champ est obligatoire.';
 
   // ── Niveau d'études et enfants : inscription et filtres Premium (0052)
   @override

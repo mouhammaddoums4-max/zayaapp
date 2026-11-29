@@ -434,13 +434,26 @@ class _ZayaAppState extends State<ZayaApp> with WidgetsBindingObserver {
             // Verrouillage par code PIN, empreinte ou Face ID (CDC V6.4 §22.9), au-dessus de tous les écrans.
             builder: (context, child) => ListenableBuilder(
               listenable: _session,
-              builder: (context, _) => AppLockGate(
-                signedIn: _session.me != null && _session.me!.status != 'draft',
-                onForgot: () async {
-                  await AppLock.instance.disable();
-                  await _session.signOut();
-                },
-                child: child ?? const SizedBox.shrink(),
+              builder: (context, _) => Stack(
+                fit: StackFit.expand,
+                children: [
+                  AppLockGate(
+                    signedIn: _session.me != null && _session.me!.status != 'draft',
+                    onForgot: () async {
+                      await AppLock.instance.disable();
+                      await _session.signOut();
+                    },
+                    child: child ?? const SizedBox.shrink(),
+                  ),
+                  if (MediaQuery.viewPaddingOf(context).bottom > 0)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      height: MediaQuery.viewPaddingOf(context).bottom,
+                      child: const IgnorePointer(child: ColoredBox(color: Colors.white)),
+                    ),
+                ],
               ),
             ),
           ),

@@ -153,9 +153,8 @@ class SettingsScreen extends StatelessWidget {
           SettingsTile(
             icon: Icons.system_update_outlined,
             title: s.settingsUpdates,
-            subtitle: session.update.level == UpdateLevel.none
-                ? s.settingsUpToDate
-                : s.settingsUpdateAvailable(session.update.latest),
+            subtitle: '${s.settingsVersion(appVersionLabel)}\n'
+                '${session.update.level == UpdateLevel.none ? s.settingsUpToDate : s.settingsUpdateAvailable(session.update.latest)}',
             onTap: session.update.level == UpdateLevel.none ? null : () => openAppUpdate(context, session.update.url),
           ),
           SettingsTile(
@@ -245,8 +244,6 @@ class SettingsScreen extends StatelessWidget {
           label: Text(s.signOut),
         ),
         const SizedBox(height: 18),
-        Text(s.settingsVersion(appVersionLabel),
-            textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
         if (session.repo.isDemo) ...[
           const SizedBox(height: 6),
           Text(s.demoModeNotice, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),

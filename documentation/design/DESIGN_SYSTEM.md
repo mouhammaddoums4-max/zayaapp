@@ -1,8 +1,8 @@
 # Design system ZAYA (application Rencontre)
 
 ## Référence de marque
-Logo officiel fourni par le propriétaire : symbole blanc sur fond rose-corail.
-Fichier : `mobile/flutter_app/assets/brand/zaya_logo.png`.
+Logo fourni par le propriétaire : symbole blanc sur fond rose-corail pour les surfaces colorées ; déclinaison en forme de cœur rose avec symbole blanc sur fond clair.
+Fichiers : `mobile/flutter_app/assets/brand/zaya_logo.png` et `mobile/flutter_app/assets/brand/zaya_logo_color.png`.
 
 L'interface est **originale** : elle reprend des conventions génériques d'applications mobiles (barre d'onglets inférieure, cartes à glisser avec boutons alternatifs, parcours par étapes avec barre de progression), sans reproduire les écrans, textes, icônes ou couleurs d'un concurrent (cahier des charges §3).
 

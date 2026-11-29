@@ -32,6 +32,8 @@ const marqueurs = {
   '0078_indicateur_saisie': `exists (select 1 from pg_policy where polname = 'chat_typing_members_read')`,
   '0079_moderation_messages_trois_infractions': `to_regclass('public.message_violation_streaks') is not null`,
   '0080_notifications_sources_visiteurs_premium': `to_regprocedure('public.my_profile_visitors(integer)') is not null`,
+  '0081_exploration_historique': `to_regprocedure('public.my_explore_history(integer)') is not null`,
+  '0082_evenements_admin': `to_regclass('public.zaya_events') is not null`,
 };
 
 const lots = [
@@ -79,6 +81,24 @@ const lots = [
       '0075_pieces_jointes_messagerie', '0076_suppression_boutique_cadeaux', '0077_messagerie_position_et_medias',
       '0078_indicateur_saisie', '0079_moderation_messages_trois_infractions',
       '0080_notifications_sources_visiteurs_premium'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0081_0081.sql',
+    titre: 'migration 0081 (historique des profils consultes dans Mariage)',
+    prealable: [
+      [`to_regclass('public.swipe_events') is null`, `La migration 0016 (historique des swipes) doit d'abord etre appliquee.`],
+    ],
+    migrations: ['0081_exploration_historique'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0082_0082.sql',
+    titre: 'migration 0082 (evenements publies, reservation, affiches et codes promo)',
+    prealable: [
+      [`to_regclass('public.staff_roles') is null`, `Le schema de base de ZAYA doit d'abord etre applique.`],
+    ],
+    migrations: ['0082_evenements_admin'],
     apres: [],
   },
 ];

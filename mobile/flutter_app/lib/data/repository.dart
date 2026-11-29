@@ -114,6 +114,9 @@ abstract class ZayaRepository {
 
   /// Profils que j'ai aimés et qui n'ont pas encore répondu — gratuit pour tous (migration 0024).
   Future<List<DiscoveryProfile>> sentInterests();
+
+  /// Derniers profils traités dans Mariage, limités aux profils encore visibles par le membre.
+  Future<List<ExploreHistoryEntry>> explorationHistory();
   Future<List<MatchSummary>> matches();
   Future<void> unmatch(String matchId);
 
@@ -233,6 +236,29 @@ abstract class ZayaRepository {
   Future<PublishResult> addComment(String postId, String body);
   Future<PublishResult> editComment(String commentId, String body);
   Future<void> deleteComment(String commentId);
+
+  // ── Événements de l'application (publication réservée à l'administration)
+  Future<bool> canManageEvents();
+  Future<List<ZayaEvent>> events();
+  Future<void> saveEvent({
+    String? eventId,
+    required String title,
+    required String category,
+    required String description,
+    required String city,
+    required String countryCode,
+    required DateTime startsAt,
+    required int ticketPriceGnf,
+    required int capacity,
+    String? posterUrl,
+    String? promoCode,
+    int? promoPercent,
+    int? promoLimit,
+  });
+  Future<String> uploadEventPoster(Uint8List bytes, {required String extension});
+  Future<void> cancelEvent(String eventId);
+  Future<EventQuote> eventQuote(String eventId, int quantity, {String? promoCode});
+  Future<EventReservation> reserveFreeEvent(String eventId, int quantity, {String? promoCode});
 
   /// Le contenu signalé disparaît aussitôt pour la personne qui signale.
   Future<void> reportPost(String postId, {required String reason, String? details});

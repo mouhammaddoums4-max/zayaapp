@@ -71,7 +71,7 @@ class _LikesScreenState extends State<LikesScreen> {
           title: const Text('Likes'),
           bottom: const TabBar(tabs: [Tab(text: 'Reçus'), Tab(text: 'Envoyés')]),
         ),
-        body: TabBarView(children: [_received(context), _SentLikes(onDiscover: widget.onDiscover)]),
+        body: TabBarView(children: [_received(context), SentLikesTab(onDiscover: widget.onDiscover)]),
       ),
     );
   }
@@ -260,15 +260,15 @@ class _LikesScreenState extends State<LikesScreen> {
 
 /// Likes envoyés : les profils que j'ai aimés et qui n'ont pas encore répondu (gratuit pour tous, migration 0024).
 /// Un match les retire de cette liste : la conversation se trouve alors dans Messages.
-class _SentLikes extends StatefulWidget {
-  const _SentLikes({required this.onDiscover});
+class SentLikesTab extends StatefulWidget {
+  const SentLikesTab({super.key, required this.onDiscover});
   final VoidCallback onDiscover;
 
   @override
-  State<_SentLikes> createState() => _SentLikesState();
+  State<SentLikesTab> createState() => _SentLikesState();
 }
 
-class _SentLikesState extends State<_SentLikes> {
+class _SentLikesState extends State<SentLikesTab> {
   late Future<List<DiscoveryProfile>> _future = Session.read(context).repo.sentInterests();
 
   void _reload() => setState(() {

@@ -177,7 +177,7 @@ class _LockScreenState extends State<LockScreen> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  const ZayaLogo(size: 72),
+                  const ZayaLogo(size: 72, variant: ZayaLogoVariant.pinkHeart),
                   const SizedBox(height: 18),
                   Text(s.lockTitle, style: Theme.of(context).textTheme.headlineSmall, textAlign: TextAlign.center),
                   const SizedBox(height: 6),

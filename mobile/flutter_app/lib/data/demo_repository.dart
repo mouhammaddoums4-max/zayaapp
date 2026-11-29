@@ -911,6 +911,17 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
       ];
 
   @override
+  Future<List<ExploreHistoryEntry>> explorationHistory() async => [
+        for (final id in _seen.toList().reversed.take(100))
+          if (_person(id) != null)
+            ExploreHistoryEntry(
+              profile: _person(id)!.profile,
+              action: _likedByMe.contains(id) ? 'like' : 'pass',
+              swipedAt: DateTime.now().subtract(Duration(minutes: _seen.length - _seen.toList().indexOf(id))),
+            ),
+      ];
+
+  @override
   Future<List<MatchSummary>> matches() async => [
         for (final m in _matches)
           if (!_blocked.containsKey(m.userId)) _withLastMessage(m),
@@ -1418,6 +1429,44 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
 
   @override
   Future<void> deleteComment(String commentId) async => _community.deleteComment(commentId);
+
+  @override
+  Future<bool> canManageEvents() async => false;
+
+  @override
+  Future<List<ZayaEvent>> events() async => const [];
+
+  @override
+  Future<void> saveEvent({
+    String? eventId,
+    required String title,
+    required String category,
+    required String description,
+    required String city,
+    required String countryCode,
+    required DateTime startsAt,
+    required int ticketPriceGnf,
+    required int capacity,
+    String? posterUrl,
+    String? promoCode,
+    int? promoPercent,
+    int? promoLimit,
+  }) async =>
+      throw Exception('FORBIDDEN');
+
+  @override
+  Future<String> uploadEventPoster(Uint8List bytes, {required String extension}) async => throw Exception('FORBIDDEN');
+
+  @override
+  Future<void> cancelEvent(String eventId) async => throw Exception('FORBIDDEN');
+
+  @override
+  Future<EventQuote> eventQuote(String eventId, int quantity, {String? promoCode}) async =>
+      throw Exception('EVENT_NOT_FOUND');
+
+  @override
+  Future<EventReservation> reserveFreeEvent(String eventId, int quantity, {String? promoCode}) async =>
+      throw Exception('EVENT_NOT_FOUND');
 
   @override
   Future<void> reportPost(String postId, {required String reason, String? details}) async =>

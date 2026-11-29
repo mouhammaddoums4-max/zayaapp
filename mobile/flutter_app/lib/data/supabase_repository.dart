@@ -502,8 +502,7 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   Future<int> receivedInterestsCount() async => ((await _db.rpc('received_interests_count')) as num).toInt();
 
   @override
-  Future<int> unreadNotificationsCount() async =>
-      ((await _db.rpc('unread_notifications_count')) as num?)?.toInt() ?? 0;
+  Future<int> unreadNotificationsCount() async => ((await _db.rpc('unread_notifications_count')) as num?)?.toInt() ?? 0;
 
   @override
   Future<List<DiscoveryProfile>> receivedInterests() async {
@@ -515,6 +514,12 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   Future<List<DiscoveryProfile>> sentInterests() async {
     final rows = await _db.rpc('my_sent_interests') as List;
     return [for (final r in rows) DiscoveryProfile.fromRow(Map<String, dynamic>.from(r as Map))];
+  }
+
+  @override
+  Future<List<ExploreHistoryEntry>> explorationHistory() async {
+    final rows = await _db.rpc('my_explore_history', params: {'p_limit': 100}) as List;
+    return [for (final r in rows) ExploreHistoryEntry.fromRow(Map<String, dynamic>.from(r as Map))];
   }
 
   @override
@@ -1111,6 +1116,90 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   @override
   Future<void> deleteComment(String commentId) async {
     await _db.rpc('delete_comment', params: {'p_comment': commentId});
+  }
+
+  @override
+  Future<bool> canManageEvents() async => (await _db.rpc('can_manage_events')) as bool? ?? false;
+
+  @override
+  Future<List<ZayaEvent>> events() async {
+    final rows = await _db.rpc('events_feed', params: {'p_limit': 100}) as List;
+    return [for (final row in rows) ZayaEvent.fromRow(Map<String, dynamic>.from(row as Map))];
+  }
+
+  @override
+  Future<void> saveEvent({
+    String? eventId,
+    required String title,
+    required String category,
+    required String description,
+    required String city,
+    required String countryCode,
+    required DateTime startsAt,
+    required int ticketPriceGnf,
+    required int capacity,
+    String? posterUrl,
+    String? promoCode,
+    int? promoPercent,
+    int? promoLimit,
+  }) async {
+    await _db.rpc('admin_save_event', params: {
+      'p_id': eventId,
+      'p_data': {
+        'title': title,
+        'category': category,
+        'description': description,
+        'city': city,
+        'country_code': countryCode,
+        'starts_at': startsAt.toUtc().toIso8601String(),
+        'ticket_price_gnf': ticketPriceGnf,
+        'capacity': capacity,
+        'poster_url': posterUrl,
+        'promo_code': promoCode,
+        'promo_percent': promoPercent,
+        'promo_limit': promoLimit,
+      },
+    });
+  }
+
+  @override
+  Future<String> uploadEventPoster(Uint8List bytes, {required String extension}) async {
+    final normalized = extension.toLowerCase().replaceFirst('.', '');
+    final contentType = switch (normalized) {
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      _ => 'image/jpeg',
+    };
+    final path = '$_uid/${DateTime.now().microsecondsSinceEpoch}.$normalized';
+    await _db.storage.from('event-posters').uploadBinary(
+          path,
+          bytes,
+          fileOptions: FileOptions(contentType: contentType, upsert: false),
+        );
+    return _db.storage.from('event-posters').getPublicUrl(path);
+  }
+
+  @override
+  Future<void> cancelEvent(String eventId) async => _db.rpc('admin_cancel_event', params: {'p_id': eventId});
+
+  @override
+  Future<EventQuote> eventQuote(String eventId, int quantity, {String? promoCode}) async {
+    final result = Map<String, dynamic>.from(await _db.rpc('my_event_quote', params: {
+      'p_event': eventId,
+      'p_quantity': quantity,
+      'p_promo_code': promoCode,
+    }) as Map);
+    return EventQuote.fromRow(result);
+  }
+
+  @override
+  Future<EventReservation> reserveFreeEvent(String eventId, int quantity, {String? promoCode}) async {
+    final result = Map<String, dynamic>.from(await _db.rpc('my_event_reserve_free', params: {
+      'p_event': eventId,
+      'p_quantity': quantity,
+      'p_promo_code': promoCode,
+    }) as Map);
+    return EventReservation.fromRow(result);
   }
 
   @override

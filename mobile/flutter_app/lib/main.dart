@@ -26,7 +26,7 @@ const _supabaseKey = String.fromEnvironment(
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Plein écran : les barres du téléphone, transparentes, prennent la couleur de l'écran affiché (voir zSystemUi).
+  // Le contenu passe sous la barre système ; une bande blanche globale garde les boutons de navigation lisibles.
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(zSystemUi);
   _registerFontLicenses();

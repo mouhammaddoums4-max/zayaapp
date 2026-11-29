@@ -2,9 +2,11 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app.dart';
+import '../../core/l10n/l10n.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../../core/geo_distance.dart';
 import '../../core/zaya_icons.dart';
 import '../../data/models.dart';
 import 'photo_viewer.dart';
@@ -280,8 +282,19 @@ class ProfileCoverLines extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final countryCode = profile.countryCode ?? 'GN';
+    final countryName = profile.countryName?.trim().isNotEmpty == true
+        ? profile.countryName!.trim()
+        : countryCode == 'GN'
+            ? context.s.countryGuinea
+            : countryCode;
+    final flag = countryFlag(countryCode);
+    final cityLabel = profile.city == null ? null : '${profile.city}, $countryName $flag';
+    final distance = approximateCityDistanceKm(Session.of(context).me?.city, profile.city);
     final lines = <(IconData, String)>[
-      if (profile.city != null) (Icons.place_outlined, profile.city!),
+      if (cityLabel != null) (Icons.place_outlined, cityLabel),
+      if (distance != null)
+        (Icons.near_me_outlined, distance < 5 ? context.s.distanceUnder5Km : context.s.distanceApproximateKm(distance)),
       if (profile.profession != null) (Icons.work_outline_rounded, profile.profession!),
     ];
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [

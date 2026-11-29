@@ -112,12 +112,16 @@ serveur, l'application masque le bloc ou affiche « arrive bientôt » au lieu d
 | Notifications avec nom de l'expediteur et ouverture de la bonne conversation ; badge non lu ; visiteurs du profil reserves a Premium | 0080 | Interfaces, RPC serveur et navigation prepares | Migration non appliquee ; push Android et visiteurs non verifies sur telephone |
 | Changement du numero : OTP sur l'ancien puis confirmation OTP du nouveau | Auth Supabase + Flutter | Parcours prepare | SMS Auth et parcours telephone non verifies |
 | Bulles de conversation Android, ouvrables et fermables depuis une notification | Flutter + service natif Android | Integration preparee pour Android 10+ | APK a compiler ; autorisation de bulles et reponse depuis bulle non verifiees sur appareil |
-| Logo officiel et palette rose-corail ZAYA actualises | Assets et generateur d'icones | Icônes regenerees depuis le nouveau logo | Apercu genere ; APK a recompiler |
+| Logo officiel, declinaison rose sur fond clair et palette rose-corail ZAYA | Assets et generateur d'icones | Icônes regenerees ; variante rose integree a l'ecran de verrouillage | APK a recompiler |
 | Envoi d'images, vidéos et documents dans la messagerie avec validation modérateur avant livraison | 0075 | Interface et migration préparées ; migration non appliquée | Aucun test exécuté ; vrai stockage et validation modérateur non vérifiés |
-| Localisation système obligatoire dans Découvrir, sans lecture ni stockage de coordonnées ; préchargement des photos du fil et des matchs avant affichage | — | Sources 0.1.10+12 ; analyse Dart sans erreur | APK recompilation bloquée par les processus Flutter déjà actifs ; installation et affichage non vérifiés sur téléphone ; la recherche reste fondée sur la ville du profil |
+| Localisation système obligatoire dans Découvrir, sans lecture ni stockage de coordonnées ; préchargement des photos du fil et des matchs avant affichage | — | Sources 0.1.10+13 ; analyse Dart sans erreur | APK en cours de recompilation ; installation et affichage non vérifiés sur téléphone ; la recherche reste fondée sur la ville du profil |
 | Connexion par numéro + code à 4 chiffres, blocage, code oublié par SMS (5 min), changement du code | 0071 + fonction Edge `pin-login` | Serveur vérifié ; fonction Edge non testée (Deno absent) ; parcours vérifiés en démo | 9 SQL, connexion_code_test |
 | Mon profil : mes photos (principale, ajout, suppression), aperçu public | — (RLS existante) | Vérifié en démo | my_profile_test |
 | Fond blanc partout, accueil et démarrage allégés, jeux retirés | — | Vérifié (analyse, tests) ; aperçus à refaire | — |
+
+| Écran de démarrage avec image, fondu et un bouton de choix connexion/inscription | — | `demarrage.webp` remplacée par l'image fournie ; bouton unique ouvre le choix Se connecter / S'inscrire | Analyse ciblée sans erreur ; APK à recompiler et vérifier sur téléphone |
+| Explorer : Vos likes, Événements, Historique ; distance indicative dans Mariage | — | Onglets et historique serveur préparés (0081) ; ville/pays/drapeau et distance à vol d'oiseau arrondie à 5 km | APK à compiler ; migration 0081 non appliquée ; données de communes approximatives |
+| Événements : vente et réservation dans l'application, avec code promo | 0082 | Liste, catégories, détail, affiches admin, devis promo vérifié serveur et réservations gratuites préparés ; les prix et réductions sont saisis par l'administration | Migration non appliquée. Achat payant bloqué par C8 (aucun moyen actif) jusqu'au choix du prestataire, contrat, frais et règles de remboursement ; APK et parcours téléphone non vérifiés |
 
 Mise en ligne :
 1. ~~Appliquer 0055 à 0071~~ : fait le 25/11/2026 (`supabase/deploy/mise_a_jour_*.sql`, dans l'ordre).

@@ -26,6 +26,24 @@ class ZStringsEn extends ZStrings {
   @override
   String get demoModeNotice => 'Demo mode — sample data, nothing is saved.';
   @override
+  String get welcomeAccountAction => 'Sign in or sign up';
+  @override
+  String get welcomeActionTitle => 'Welcome to ZAYA';
+  @override
+  String get welcomeSignIn => 'Sign in';
+  @override
+  String get welcomeSignUp => 'Sign up';
+  @override
+  String get welcomeConsentPrefix => 'By continuing, you agree to our ';
+  @override
+  String get welcomeTermsLabel => 'Terms of Use';
+  @override
+  String get welcomeConsentMiddle => ' and ';
+  @override
+  String get welcomePrivacyLabel => 'Privacy Policy';
+  @override
+  String get welcomeConsentSuffix => '.';
+  @override
   String genderLabel(String gender) => switch (gender) {
         'femme' => 'Woman',
         'homme' => 'Man',
@@ -243,7 +261,8 @@ class ZStringsEn extends ZStrings {
   @override
   String notifMatch(int count) => count == 1 ? 'You have a new match.' : '$count new matches.';
   @override
-  String notifMatchFrom(String name, int count) => count == 1 ? 'You matched with $name.' : '$count matches with $name.';
+  String notifMatchFrom(String name, int count) =>
+      count == 1 ? 'You matched with $name.' : '$count matches with $name.';
   @override
   String notifMessage(int count) => count == 1 ? 'You received a new message.' : '$count new messages.';
   @override
@@ -772,6 +791,145 @@ class ZStringsEn extends ZStrings {
   String get locationActivateAction => 'Turn on location';
   @override
   String get locationChecking => 'Checking location…';
+
+  // ── Explore
+  @override
+  String get exploreTabLikes => 'Your likes';
+  @override
+  String get exploreTabEvents => 'Events';
+  @override
+  String get exploreTabHistory => 'History';
+  @override
+  String get exploreSentLikesTitle => 'Likes you sent';
+  @override
+  String get exploreReceivedLikesEmptyTitle => 'See likes you received';
+  @override
+  String get exploreReceivedLikesOne => '1 person liked your profile';
+  @override
+  String exploreReceivedLikesMany(int count) => '$count people liked your profile';
+  @override
+  String get exploreEventsEmptyTitle => 'No events yet';
+  @override
+  String get exploreEventsEmptyBody => 'Events posted in your communities will appear here.';
+  @override
+  String get exploreHistoryEmptyTitle => 'Your history is empty';
+  @override
+  String get exploreHistoryEmptyBody => 'Profiles you view in Marriage will appear here.';
+  @override
+  String get exploreHistoryLiked => 'You liked this profile';
+  @override
+  String get exploreHistoryPassed => 'Profile viewed';
+  @override
+  String get countryGuinea => 'Guinea';
+  @override
+  String get distanceUnder5Km => 'About less than 5 km';
+  @override
+  String distanceApproximateKm(int distance) => 'About $distance km away';
+  @override
+  String get eventCategoryAll => 'All';
+  @override
+  String get eventCategoryConcert => 'Concerts';
+  @override
+  String get eventCategoryMeetup => 'Meetups';
+  @override
+  String get eventCategoryCommunity => 'Community';
+  @override
+  String get eventCategoryOuting => 'Outings';
+  @override
+  String get eventCategoryOther => 'Other';
+  @override
+  String get eventPosterPick => 'Add a poster from your phone';
+  @override
+  String get eventPosterSelected => 'Poster selected';
+  @override
+  String get eventSeeDetails => 'See details';
+  @override
+  String get eventPublishAction => 'Publish an event';
+  @override
+  String get eventCreateTitle => 'New event';
+  @override
+  String get eventTitleField => 'Event name';
+  @override
+  String get eventDescriptionField => 'Description';
+  @override
+  String get eventCityField => 'City or venue';
+  @override
+  String get eventCountryField => 'Country code (e.g. GN)';
+  @override
+  String get eventDateField => 'Date and time';
+  @override
+  String get eventPublishButton => 'Publish';
+  @override
+  String get eventCancelAction => 'Cancel event';
+  @override
+  String get eventCancelConfirm => 'This event will no longer appear and new reservations will be closed.';
+  @override
+  String get eventPublishedNotice => 'Event published.';
+  @override
+  String get eventCancelledNotice => 'Event cancelled.';
+  @override
+  String get eventEmptyTitle => 'No events yet';
+  @override
+  String get eventEmptyBody => 'Upcoming events will appear here.';
+  @override
+  String get eventDateInvalid => 'Choose a future date.';
+  @override
+  String get eventPosterUrl => 'HTTPS poster link (optional)';
+  @override
+  String get eventPosterInvalid => 'Enter a valid HTTPS link.';
+  @override
+  String get eventPriceField => 'Ticket price in GNF (0 = free)';
+  @override
+  String eventPriceGnf(String amount) => '$amount GNF';
+  @override
+  String get eventPriceInvalid => 'Enter a valid amount or 0.';
+  @override
+  String get eventCapacityField => 'Total seats';
+  @override
+  String get eventCapacityInvalid => 'Enter at least one seat.';
+  @override
+  String get eventPromoSection => 'Promo code (optional)';
+  @override
+  String get eventPromoCodeField => 'Promo code';
+  @override
+  String get eventPromoPercentField => 'Percentage discount (1 to 100)';
+  @override
+  String get eventPromoPercentInvalid => 'Enter a percentage between 1 and 100.';
+  @override
+  String get eventPromoLimitField => 'Maximum uses (optional)';
+  @override
+  String get eventPromoLimitInvalid => 'Enter a limit of at least one use.';
+  @override
+  String get eventApplyPromo => 'Apply';
+  @override
+  String get eventPromoApplied => 'Promo code applied.';
+  @override
+  String get eventPromoInvalid => 'Promo code is invalid, expired, or already used.';
+  @override
+  String eventTotalGnf(String amount) => 'Total: $amount GNF';
+  @override
+  String get eventPaymentUnavailable => 'In-app ticket payments are not active yet.';
+  @override
+  String get eventFree => 'Free';
+  @override
+  String get eventTicketsTitle => 'Tickets and reservation';
+  @override
+  String get eventAboutTitle => 'About this event';
+  @override
+  String get eventQuantity => 'Number of tickets';
+  @override
+  String get eventReserveButton => 'Reserve for free';
+  @override
+  String get eventBuyButton => 'Buy tickets';
+  @override
+  String eventSeatsAvailable(int count) => '$count seats available';
+  @override
+  String get eventReservationConfirmed => 'Reservation confirmed';
+  @override
+  String eventReservationReference(String reference, int quantity) =>
+      '$quantity ticket(s) reserved. Reference: $reference';
+  @override
+  String get requiredField => 'This field is required.';
 
   // ── Niveau d'études et enfants : inscription et filtres Premium (0052)
   @override

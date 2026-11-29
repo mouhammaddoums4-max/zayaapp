@@ -278,6 +278,9 @@ class DiscoveryProfile {
     required this.displayName,
     required this.age,
     this.city,
+    this.countryCode,
+    this.countryName,
+    this.distanceKm,
     this.bio,
     this.horizon,
     this.profession,
@@ -293,6 +296,9 @@ class DiscoveryProfile {
   final String displayName;
   final int age;
   final String? city;
+  final String? countryCode;
+  final String? countryName;
+  final int? distanceKm;
   final String? bio;
   final String? horizon;
   final String? profession;
@@ -308,6 +314,9 @@ class DiscoveryProfile {
         displayName: displayName,
         age: age,
         city: city,
+        countryCode: countryCode,
+        countryName: countryName,
+        distanceKm: distanceKm,
         bio: bio,
         horizon: horizon,
         profession: profession,
@@ -324,6 +333,9 @@ class DiscoveryProfile {
         displayName: (r['display_name'] as String?) ?? '',
         age: (r['age'] as num?)?.toInt() ?? 18,
         city: r['city'] as String?,
+        countryCode: r['country_code'] as String?,
+        countryName: r['country_name'] as String?,
+        distanceKm: (r['distance_km'] as num?)?.toInt(),
         bio: r['bio'] as String?,
         horizon: r['marriage_horizon'] as String?,
         profession: r['profession'] as String?,
@@ -347,6 +359,96 @@ class ProfileVisitor {
   factory ProfileVisitor.fromRow(Map<String, dynamic> row) => ProfileVisitor(
         profile: DiscoveryProfile.fromRow(row),
         viewedAt: DateTime.parse(row['viewed_at'] as String),
+      );
+}
+
+/// Profil consulté ou traité dans l'onglet Mariage, tel que renvoyé par l'historique privé du membre.
+class ExploreHistoryEntry {
+  const ExploreHistoryEntry({required this.profile, required this.action, required this.swipedAt});
+
+  final DiscoveryProfile profile;
+  final String action;
+  final DateTime swipedAt;
+
+  factory ExploreHistoryEntry.fromRow(Map<String, dynamic> row) => ExploreHistoryEntry(
+        profile: DiscoveryProfile.fromRow(row),
+        action: row['action'] as String? ?? 'pass',
+        swipedAt: DateTime.parse(row['swiped_at'] as String),
+      );
+}
+
+/// Événement publié par l'administration dans l'onglet Explorer.
+class ZayaEvent {
+  const ZayaEvent({
+    required this.id,
+    required this.title,
+    this.category = 'concert',
+    required this.description,
+    required this.city,
+    required this.countryCode,
+    required this.countryName,
+    required this.startsAt,
+    required this.ticketPriceGnf,
+    required this.capacity,
+    required this.remainingSeats,
+    this.posterUrl,
+  });
+
+  final String id;
+  final String title;
+  final String category;
+  final String description;
+  final String city;
+  final String countryCode;
+  final String countryName;
+  final DateTime startsAt;
+  final int ticketPriceGnf;
+  final int capacity;
+  final int remainingSeats;
+  final String? posterUrl;
+
+  factory ZayaEvent.fromRow(Map<String, dynamic> row) => ZayaEvent(
+        id: row['event_id'] as String,
+        title: row['title'] as String,
+        category: row['category'] as String? ?? 'concert',
+        description: row['description'] as String,
+        city: row['city'] as String,
+        countryCode: row['country_code'] as String,
+        countryName: row['country_name'] as String,
+        startsAt: DateTime.parse(row['starts_at'] as String),
+        ticketPriceGnf: (row['ticket_price_gnf'] as num?)?.toInt() ?? 0,
+        capacity: (row['capacity'] as num?)?.toInt() ?? 0,
+        remainingSeats: (row['remaining_seats'] as num?)?.toInt() ?? 0,
+        posterUrl: row['poster_url'] as String?,
+      );
+}
+
+class EventQuote {
+  const EventQuote(
+      {required this.subtotalGnf, required this.discountGnf, required this.totalGnf, this.promoValid = false});
+
+  final int subtotalGnf;
+  final int discountGnf;
+  final int totalGnf;
+  final bool promoValid;
+
+  factory EventQuote.fromRow(Map<String, dynamic> row) => EventQuote(
+        subtotalGnf: (row['subtotal_gnf'] as num).toInt(),
+        discountGnf: (row['discount_gnf'] as num).toInt(),
+        totalGnf: (row['total_gnf'] as num).toInt(),
+        promoValid: row['promo_valid'] == true,
+      );
+}
+
+class EventReservation {
+  const EventReservation({required this.reference, required this.quantity});
+
+  final String reference;
+  final int quantity;
+
+  factory EventReservation.fromRow(Map<String, dynamic> row) => EventReservation(
+        reference: row['reference'] as String,
+        quantity: (row['quantity'] as num).toInt(),
       );
 }
 

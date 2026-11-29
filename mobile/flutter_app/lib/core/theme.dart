@@ -2,29 +2,27 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// Barres du téléphone (Android) transparentes : l'application s'affiche en plein écran (main.dart), sous la barre
-/// d'état et sous la barre de navigation, qui prennent donc la couleur de l'écran affiché.
-/// Icônes sombres sur les écrans clairs ; [zSystemUiOnBrand] sur les écrans sombres ou photo plein écran.
+/// Les icônes de navigation du téléphone restent sombres sur une bande blanche, quel que soit l'écran affiché.
 const zSystemUi = SystemUiOverlayStyle(
   statusBarColor: Colors.transparent,
   statusBarIconBrightness: Brightness.dark,
   statusBarBrightness: Brightness.light,
   systemStatusBarContrastEnforced: false,
-  systemNavigationBarColor: Colors.transparent,
-  systemNavigationBarDividerColor: Colors.transparent,
+  systemNavigationBarColor: Colors.white,
+  systemNavigationBarDividerColor: Colors.white,
   systemNavigationBarIconBrightness: Brightness.dark,
   systemNavigationBarContrastEnforced: false,
 );
 
-/// Variante pour les écrans sombres (photo plein écran, accueil) : icônes claires.
+/// Variante pour le contenu sombre : la barre système reste blanche, avec des icônes sombres.
 const zSystemUiOnBrand = SystemUiOverlayStyle(
   statusBarColor: Colors.transparent,
   statusBarIconBrightness: Brightness.light,
   statusBarBrightness: Brightness.dark,
   systemStatusBarContrastEnforced: false,
-  systemNavigationBarColor: Colors.transparent,
-  systemNavigationBarDividerColor: Colors.transparent,
-  systemNavigationBarIconBrightness: Brightness.light,
+  systemNavigationBarColor: Colors.white,
+  systemNavigationBarDividerColor: Colors.white,
+  systemNavigationBarIconBrightness: Brightness.dark,
   systemNavigationBarContrastEnforced: false,
 );
 

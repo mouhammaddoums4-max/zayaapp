@@ -4,32 +4,49 @@ import 'package:google_fonts/google_fonts.dart';
 import 'motion.dart';
 import 'theme.dart';
 
-/// Logo officiel ZAYA (assets/brand/zaya_logo.png).
+enum ZayaLogoVariant { whiteOnGradient, pinkHeart }
+
+/// Logo ZAYA : version blanche sur dégradé ou déclinaison rose sur fond clair.
 class ZayaLogo extends StatelessWidget {
-  const ZayaLogo({super.key, this.size = 96});
+  const ZayaLogo({super.key, this.size = 96, this.variant = ZayaLogoVariant.whiteOnGradient});
   final double size;
+  final ZayaLogoVariant variant;
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-        borderRadius: BorderRadius.circular(size * 0.22),
-        child: DecoratedBox(
-          decoration: const BoxDecoration(gradient: ZColors.brandGradient),
-          child: SizedBox(
-            width: size,
-            height: size,
-            child: Padding(
-              padding: EdgeInsets.all(size * 0.12),
-              child: Image.asset(
-                'assets/brand/zaya_logo.png',
-                fit: BoxFit.contain,
-                // Décodage à la taille d'affichage : économise la mémoire sur les téléphones modestes.
-                cacheWidth: (size * 3).round(),
-                semanticLabel: 'Logo ZAYA',
-              ),
+  Widget build(BuildContext context) {
+    if (variant == ZayaLogoVariant.pinkHeart) {
+      return SizedBox(
+        width: size,
+        height: size,
+        child: Image.asset(
+          'assets/brand/zaya_logo_color.png',
+          fit: BoxFit.contain,
+          cacheWidth: (size * 3).round(),
+          semanticLabel: 'Logo ZAYA',
+        ),
+      );
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(size * 0.22),
+      child: DecoratedBox(
+        decoration: const BoxDecoration(gradient: ZColors.brandGradient),
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: Padding(
+            padding: EdgeInsets.all(size * 0.12),
+            child: Image.asset(
+              'assets/brand/zaya_logo.png',
+              fit: BoxFit.contain,
+              // Décodage à la taille d'affichage : économise la mémoire sur les téléphones modestes.
+              cacheWidth: (size * 3).round(),
+              semanticLabel: 'Logo ZAYA',
             ),
           ),
         ),
-      );
+      ),
+    );
+  }
 }
 
 /// Point vert « en ligne » (0070) : affiché seulement si la personne l'autorise, et moi aussi.
