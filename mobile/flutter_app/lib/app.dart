@@ -527,28 +527,47 @@ class _ReturningMemberLoadingState extends State<_ReturningMemberLoading> {
           body: SizedBox.expand(
             child: DecoratedBox(
               decoration: const BoxDecoration(gradient: ZColors.brandGradient),
-              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Image.asset(
-                  'assets/brand/zaya_logo.png',
-                  width: 112,
-                  height: 112,
-                  fit: BoxFit.contain,
-                  cacheWidth: 336,
-                  excludeFromSemantics: true,
+              child: Stack(fit: StackFit.expand, children: [
+                Center(
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Image.asset(
+                      'assets/brand/zaya_logo.png',
+                      width: 112,
+                      height: 112,
+                      fit: BoxFit.contain,
+                      cacheWidth: 336,
+                      excludeFromSemantics: true,
+                    ),
+                    const SizedBox(height: 5),
+                    Text('Zaya',
+                        style: GoogleFonts.sora(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 1.1,
+                          color: Colors.white,
+                        )),
+                    const SizedBox(height: 22),
+                    const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                    ),
+                  ]),
                 ),
-                const SizedBox(height: 5),
-                Text('Zaya',
-                    style: GoogleFonts.sora(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 1.1,
-                      color: Colors.white,
-                    )),
-                const SizedBox(height: 22),
-                const SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                Positioned(
+                  left: 12,
+                  right: 12,
+                  bottom: 18,
+                  child: Text(
+                    'Powered by Nexa Group',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.inter(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: 0.35,
+                      color: Colors.white.withValues(alpha: 0.8),
+                    ),
+                  ),
                 ),
               ]),
             ),

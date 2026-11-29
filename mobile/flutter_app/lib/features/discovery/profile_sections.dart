@@ -537,7 +537,7 @@ class MarriageIntentTimeline extends StatelessWidget {
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
       decoration: BoxDecoration(
         gradient: ZColors.brandGradient,
         borderRadius: BorderRadius.circular(20),

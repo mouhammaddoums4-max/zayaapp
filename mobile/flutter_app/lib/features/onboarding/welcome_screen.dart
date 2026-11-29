@@ -188,7 +188,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   const SizedBox(height: 4),
                   Text('Zaya',
                       style: GoogleFonts.sora(
-                        fontSize: 13,
+                        fontSize: 18,
                         fontWeight: FontWeight.w600,
                         letterSpacing: 1.1,
                         color: Colors.white,

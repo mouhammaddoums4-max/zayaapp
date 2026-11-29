@@ -50,6 +50,15 @@ const marqueurs = {
   '0092_likes_expediteur_visible': `position('PROFILE_NOT_READY' in pg_get_functiondef('public.send_like(uuid)'::regprocedure)) > 0`,
   '0093_notification_profil_verifie': `exists (select 1 from pg_constraint where conrelid = 'public.member_notifications'::regclass
     and conname = 'member_notifications_kind_check' and position('verification' in pg_get_constraintdef(oid)) > 0)`,
+  '0094_sessions_appareils_securite': `to_regprocedure('public.my_auth_device_sessions()') is not null`,
+  '0095_documents_legaux_propositions': `(select count(*) from public.legal_documents where version = 'v0-proposition-2026-11' and lang = 'fr') >= 3`,
+  '0096_localisation_ville_appareils': `to_regprocedure('public.update_my_device_presence(text,text)') is not null
+    and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'member_device_presence' and column_name = 'city')`,
+  '0097_storage_verification_owner_upload': `exists (select 1 from storage.buckets where id = 'verification' and public = false
+      and file_size_limit = 10485760 and allowed_mime_types = array['image/jpeg']::text[])
+    and exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects'
+      and policyname = 'verification_owner_insert' and position('verification' in coalesce(with_check, '')) > 0
+      and position('auth.uid' in coalesce(with_check, '')) > 0)`,
 };
 
 const lots = [
@@ -158,6 +167,16 @@ const lots = [
     apres: [],
   },
   {
+    fichier: 'mise_a_jour_0089_0089.sql',
+    titre: 'migration 0089 (validation obligatoire des photos avant affichage)',
+    prealable: [
+      [`to_regprocedure('public.admin_moderate_photo(uuid,moderation_status,text)') is null`,
+        `La mise a jour 0032 (moderation des photos) doit d'abord etre appliquee.`],
+    ],
+    migrations: ['0089_photos_validation_admin'],
+    apres: [],
+  },
+  {
     fichier: 'mise_a_jour_0088_0090.sql',
     titre: 'migrations 0088 à 0090 (espaces Communauté, validation des photos, annonces Événements et Mariage)',
     prealable: [
@@ -197,6 +216,42 @@ const lots = [
       [`to_regprocedure('public.signal_member_event(uuid,text,uuid,uuid)') is null`, `La mise à jour 0080 (notifications) doit d'abord être appliquée.`],
     ],
     migrations: ['0093_notification_profil_verifie'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0094_0094.sql',
+    titre: 'migration 0094 (sessions et appareils connectes du membre)',
+    prealable: [
+      [`to_regclass('auth.sessions') is null`, `Les sessions Supabase Auth ne sont pas disponibles sur ce projet.`],
+    ],
+    migrations: ['0094_sessions_appareils_securite'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0095_0095.sql',
+    titre: 'migration 0095 (propositions de documents juridiques v0)',
+    prealable: [
+      [`to_regclass('public.legal_documents') is null`, `Le schema principal ZAYA doit d'abord etre applique.`],
+    ],
+    migrations: ['0095_documents_legaux_propositions'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0096_0096.sql',
+    titre: 'migration 0096 (ville et appareil de chaque session, sans GPS en arriere-plan)',
+    prealable: [
+      [`to_regclass('auth.sessions') is null`, `Les sessions Supabase Auth ne sont pas disponibles sur ce projet.`],
+    ],
+    migrations: ['0096_localisation_ville_appareils'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0097_0097.sql',
+    titre: 'migration 0097 (reparation du depot prive des selfies de verification)',
+    prealable: [
+      [`to_regclass('storage.buckets') is null or to_regclass('storage.objects') is null`, `Supabase Storage doit d'abord etre active.`],
+    ],
+    migrations: ['0097_storage_verification_owner_upload'],
     apres: [],
   },
 ];

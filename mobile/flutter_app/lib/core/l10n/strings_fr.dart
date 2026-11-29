@@ -46,7 +46,7 @@ class ZStringsFr extends ZStrings {
   @override
   String get welcomeConsentSuffix => '.';
   @override
-  String get marriageIntentTitle => 'Intentions en matière de mariage';
+  String get marriageIntentTitle => 'Projet mariage';
   @override
   String get marriageIntentDescription => 'Partagez votre rythme et vos attentes pour avancer avec clarté.';
   @override
@@ -222,6 +222,59 @@ class ZStringsFr extends ZStrings {
   String get settingsPrivacy => 'Confidentialité et sécurité';
   @override
   String get settingsPrivacySubtitle => 'Visibilité, personnes bloquées, mes données';
+  @override
+  String get settingsDevices => 'Appareils connectés';
+  @override
+  String get settingsDevicesSubtitle => 'Consultez vos connexions et déconnectez les autres appareils.';
+  @override
+  String get securityDevicesTitle => 'Appareils connectés';
+  @override
+  String get securityDevicesIntro =>
+      'À l’ouverture de cet écran, ZAYA demande une position ponctuelle pour indiquer la ville de cette connexion. Le service de localisation de la plateforme peut traiter brièvement cette position ; ZAYA ne conserve que la ville.';
+  @override
+  String get securityDevicesEmpty => 'Aucune session active n’a été renvoyée par le serveur.';
+  @override
+  String get securityCurrentDevice => 'Cet appareil';
+  @override
+  String get securityUnknownDevice => 'Ancien appareil — détails non disponibles';
+  @override
+  String get securityStartedAt => 'Connexion';
+  @override
+  String get securityLastActiveAt => 'Dernier renouvellement';
+  @override
+  String get securityIpAddress => 'Adresse IP de connexion';
+  @override
+  String get securityLocationUnavailable =>
+      'Ville indisponible. Vérifiez l’autorisation GPS et réessayez en ouvrant cet écran.';
+  @override
+  String get securityLocationUpdating => 'Localisation ponctuelle en cours…';
+  @override
+  String get securityLocationPermissionDenied => 'Autorisez la localisation pendant l’utilisation de ZAYA pour indiquer la ville de cette connexion.';
+  @override
+  String get securityLocationGpsOff => 'Activez le service de localisation du téléphone, puis réessayez.';
+  @override
+  String get securityLocationCity => 'Ville de connexion';
+  @override
+  String get securityLocationDetailsMissing => 'Ouvrez une fois cet écran depuis cet appareil pour l’identifier.';
+  @override
+  String get securityOpenLocationSettings => 'Ouvrir les réglages de localisation';
+  @override
+  String get securityPresenceServerFailed => 'La mise à jour des appareils n’est pas encore activée sur le serveur (migration 0096).';
+  @override
+  String get securityRevokeOthers => 'Déconnecter les autres appareils';
+  @override
+  String get securityRevokeConfirmTitle => 'Déconnecter les autres appareils ?';
+  @override
+  String get securityRevokeConfirmBody => 'Toutes les autres sessions seront révoquées. Cet appareil restera connecté.';
+  @override
+  String get securityRevokeDone => 'Les autres sessions ont été déconnectées.';
+  @override
+  String get securityRevokeFailed => 'Impossible de déconnecter les autres appareils. Réessayez.';
+  @override
+  String get securityPrivacyNote =>
+      'ZAYA ne suit pas la position en arrière-plan et ne conserve aucune coordonnée GPS. La ville est mise à jour uniquement quand cet écran est ouvert. Les anciennes sessions peuvent ne pas encore avoir de modèle ou de ville enregistrés.';
+  @override
+  String get securityChangePin => 'Changer le code de connexion';
   @override
   String get settingsSafetyTips => 'Conseils de sécurité';
   @override
@@ -1032,7 +1085,7 @@ class ZStringsFr extends ZStrings {
   @override
   String get exploreNearbyEmpty => 'Les profils de ta ville apparaîtront ici.';
   @override
-  String get exploreReadyToMarryTitle => 'Prêts à se marier';
+  String get exploreReadyToMarryTitle => 'Prêt(e)s';
   @override
   String get exploreReadyToMarryEmpty => 'Les profils avec un projet de mariage proche apparaîtront ici.';
   @override

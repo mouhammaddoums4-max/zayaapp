@@ -113,6 +113,25 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
     await _db.auth.signOut(scope: SignOutScope.local);
   }
 
+  @override
+  Future<List<AuthDeviceSession>> authDeviceSessions() async {
+    final rows = await _db.rpc('my_auth_device_sessions') as List;
+    return [for (final row in rows) AuthDeviceSession.fromRow(Map<String, dynamic>.from(row as Map))];
+  }
+
+  @override
+  Future<void> updateMyDevicePresence({required String deviceLabel, required String? city}) async {
+    await _db.rpc('update_my_device_presence', params: {
+      'p_device_label': deviceLabel,
+      'p_city': city,
+    });
+  }
+
+  @override
+  Future<void> signOutOtherDevices() async {
+    await _db.auth.signOut(scope: SignOutScope.others);
+  }
+
   // ── Mon profil
   @override
   Future<List<City>> cities() async {
@@ -406,13 +425,44 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   Future<String> requestVerification(Uint8List selfie) async {
     final uid = _uid;
     final path = '$uid/selfie-${DateTime.now().millisecondsSinceEpoch}.jpg';
-    await _db.storage
-        .from('verification')
-        .uploadBinary(path, selfie, fileOptions: const FileOptions(contentType: 'image/jpeg'));
     // Consentement biométrique explicite, recueilli à l'écran juste avant l'envoi du selfie.
-    await _db.from('consents').insert({'user_id': uid, 'kind': 'biometric', 'granted': true});
-    final res =
-        Map<String, dynamic>.from(await _db.rpc('request_verification', params: {'p_selfie_path': path}) as Map);
+    try {
+      await _db.from('consents').insert({'user_id': uid, 'kind': 'biometric', 'granted': true});
+    } on PostgrestException catch (error) {
+      throw Exception(error.code == '42501' ? 'SELFIE_CONSENT_FORBIDDEN' : 'SELFIE_CONSENT_FAILED');
+    } on SocketException {
+      throw Exception('SELFIE_NETWORK');
+    } on TimeoutException {
+      throw Exception('SELFIE_TIMEOUT');
+    } catch (_) {
+      throw Exception('SELFIE_CONSENT_FAILED');
+    }
+    try {
+      await _db.storage
+          .from('verification')
+          .uploadBinary(path, selfie, fileOptions: const FileOptions(contentType: 'image/jpeg'));
+    } on StorageException catch (error) {
+      final status = error.statusCode;
+      throw Exception(status == null ? 'SELFIE_UPLOAD_FAILED' : 'SELFIE_STORAGE_${status.trim()}');
+    } on SocketException {
+      throw Exception('SELFIE_NETWORK');
+    } on TimeoutException {
+      throw Exception('SELFIE_TIMEOUT');
+    } catch (_) {
+      throw Exception('SELFIE_UPLOAD_FAILED');
+    }
+    late final Map<String, dynamic> res;
+    try {
+      res = Map<String, dynamic>.from(await _db.rpc('request_verification', params: {'p_selfie_path': path}) as Map);
+    } on PostgrestException catch (error) {
+      throw Exception(error.code == '42501' ? 'SELFIE_REQUEST_FORBIDDEN' : 'SELFIE_REQUEST_FAILED');
+    } on SocketException {
+      throw Exception('SELFIE_NETWORK');
+    } on TimeoutException {
+      throw Exception('SELFIE_TIMEOUT');
+    } catch (_) {
+      throw Exception('SELFIE_REQUEST_FAILED');
+    }
     return res['status'] as String;
   }
 

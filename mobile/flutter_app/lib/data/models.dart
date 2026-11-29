@@ -797,6 +797,33 @@ class EndedMatch {
 }
 
 /// Document légal versionné (`legal_documents`) : conditions, confidentialité, règles communautaires.
+class AuthDeviceSession {
+  const AuthDeviceSession({
+    required this.id,
+    required this.startedAt,
+    required this.lastActiveAt,
+    required this.isCurrent,
+    this.deviceLabel,
+    this.city,
+  });
+
+  final String id;
+  final DateTime startedAt;
+  final DateTime lastActiveAt;
+  final bool isCurrent;
+  final String? deviceLabel;
+  final String? city;
+
+  static AuthDeviceSession fromRow(Map<String, dynamic> row) => AuthDeviceSession(
+        id: row['session_id'] as String,
+        startedAt: DateTime.parse(row['started_at'] as String),
+        lastActiveAt: DateTime.parse(row['last_active_at'] as String),
+        isCurrent: row['is_current'] == true,
+        deviceLabel: row['device_label'] as String?,
+        city: row['city'] as String?,
+      );
+}
+
 class LegalDocument {
   const LegalDocument({
     required this.kind,

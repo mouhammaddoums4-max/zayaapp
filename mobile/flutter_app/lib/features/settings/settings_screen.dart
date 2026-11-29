@@ -15,6 +15,7 @@ import '../profile/photo_moderation_screen.dart';
 import '../profile/privacy_center_screen.dart';
 import '../safety/safety_sheets.dart';
 import '../security/app_lock_settings_screen.dart';
+import '../security/connected_devices_screen.dart';
 import 'help_screen.dart';
 import 'language_screen.dart';
 import '../wallet/wallet_screen.dart';
@@ -177,6 +178,12 @@ class SettingsScreen extends StatelessWidget {
           ]),
           SettingsSectionTitle(s.settingsPrivacySection),
           SettingsGroup(children: [
+            SettingsTile(
+              icon: Icons.devices_other_outlined,
+              title: s.settingsDevices,
+              subtitle: s.settingsDevicesSubtitle,
+              onTap: () => _push(context, const ConnectedDevicesScreen()),
+            ),
             SettingsTile(
               icon: Icons.lock_outline,
               title: s.settingsPrivacy,

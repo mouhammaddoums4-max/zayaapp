@@ -24,6 +24,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
   final _picker = ImagePicker();
   bool _busy = false;
   bool _consent = false;
+  bool _requestSent = false;
 
   Future<void> _addPhoto() async {
     final session = Session.read(context);
@@ -52,7 +53,13 @@ class _VerificationScreenState extends State<VerificationScreen> {
       if (bytes == null || !mounted) return;
       setState(() => _busy = true);
       final status = await session.repo.requestVerification(bytes);
-      await session.refresh();
+      if (!mounted) return;
+      if (status == 'pending') setState(() => _requestSent = true);
+      try {
+        await session.refresh();
+      } catch (_) {
+        // Un rafraîchissement raté ne signifie pas que le selfie n'a pas été envoyé.
+      }
       if (!mounted) return;
       showZayaSnack(
         context,
@@ -75,13 +82,19 @@ class _VerificationScreenState extends State<VerificationScreen> {
     final me = Session.of(context).me;
     if (me == null) return const SizedBox.shrink();
     final photosDone = me.photoCount >= _minPhotos;
-    final canRequest = photosDone && !me.isVerified && me.verificationStatus != 'pending';
+    final pending = me.verificationStatus == 'pending' || _requestSent;
+    final canRequest = photosDone && !me.isVerified && !pending;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Vérification du profil')),
       body: SafeArea(
         child: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 24), children: [
-          _statusBanner(me),
+          _requestSent
+              ? const InfoBanner(
+                  icon: Icons.hourglass_top,
+                  text: 'Votre selfie a été reçu. La demande est en cours d’examen par notre équipe.',
+                )
+              : _statusBanner(me),
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(16),
@@ -152,7 +165,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
                 ),
               const SizedBox(height: 6),
               GradientButton(
-                label: me.verificationStatus == 'pending' ? 'Demande en cours d’examen' : 'Prendre le selfie',
+                label: pending ? 'Demande en cours d’examen' : 'Prendre le selfie',
                 icon: Icons.photo_camera_outlined,
                 busy: _busy,
                 onPressed: canRequest && _consent ? _sendSelfie : null,

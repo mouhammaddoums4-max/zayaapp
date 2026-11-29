@@ -54,6 +54,9 @@ class _LiveSelfieCaptureScreenState extends State<LiveSelfieCaptureScreen> with 
   bool _headWasTurned = false;
   bool _presenceConfirmed = false;
   bool _takingPicture = false;
+  bool? _candidateCentered;
+  String? _candidateFrameError;
+  int _candidateFrameStreak = 0;
   DateTime _lastUiRefresh = DateTime.fromMillisecondsSinceEpoch(0);
 
   @override
@@ -104,6 +107,7 @@ class _LiveSelfieCaptureScreenState extends State<LiveSelfieCaptureScreen> with 
       _camera = front;
       _controller = controller;
       await controller.initialize();
+      await controller.lockCaptureOrientation(DeviceOrientation.portraitUp);
       if (!mounted) {
         await controller.dispose();
         return;
@@ -203,20 +207,34 @@ class _LiveSelfieCaptureScreenState extends State<LiveSelfieCaptureScreen> with 
 
   void _updateFeedback({required bool centered, required String? frameError, bool confirmed = false}) {
     if (!mounted) return;
+    if (confirmed) {
+      if (_presenceConfirmed) return;
+      setState(() {
+        _faceCentered = true;
+        _frameError = null;
+        _presenceConfirmed = true;
+      });
+      return;
+    }
+    if (_candidateCentered != centered || _candidateFrameError != frameError) {
+      _candidateCentered = centered;
+      _candidateFrameError = frameError;
+      _candidateFrameStreak = 1;
+      return;
+    }
+    _candidateFrameStreak++;
+    if (_candidateFrameStreak < 3 || (centered == _faceCentered && frameError == _frameError)) return;
     final now = DateTime.now();
-    final changed = centered != _faceCentered || frameError != _frameError || confirmed;
-    if (!changed && now.difference(_lastUiRefresh).inMilliseconds < 220) return;
+    if (now.difference(_lastUiRefresh).inMilliseconds < 320) return;
     _lastUiRefresh = now;
     setState(() {
       _faceCentered = centered;
       _frameError = frameError;
-      if (confirmed) _presenceConfirmed = true;
     });
   }
 
   void _setFrameError(String error) {
-    if (!mounted || _frameError == error) return;
-    setState(() => _frameError = error);
+    _updateFeedback(centered: _faceCentered, frameError: error);
   }
 
   InputImage? _inputImageFromCameraImage(CameraImage image) {
@@ -339,6 +357,9 @@ class _LiveSelfieCaptureScreenState extends State<LiveSelfieCaptureScreen> with 
       _eyesWereClosed = false;
       _headWasTurned = false;
       _frameError = null;
+      _candidateCentered = null;
+      _candidateFrameError = null;
+      _candidateFrameStreak = 0;
       _cameraLoading = false;
     });
     final controller = _controller;
@@ -409,20 +430,31 @@ class _LiveSelfieCaptureScreenState extends State<LiveSelfieCaptureScreen> with 
     return Stack(
       fit: StackFit.expand,
       children: [
-        CameraPreview(controller),
+        Center(child: CameraPreview(controller)),
         CustomPaint(painter: _FaceGuidePainter(ready: _presenceConfirmed)),
         Align(
           alignment: const Alignment(0, -0.78),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Text(
-              context.s.verificationCameraIntro,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                shadows: [Shadow(color: Colors.black54, blurRadius: 8)],
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.72),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.4)),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                child: Text(
+                  context.s.verificationCameraIntro,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    height: 1.25,
+                    shadows: [Shadow(color: Colors.black, blurRadius: 12, offset: Offset(0, 1))],
+                  ),
+                ),
               ),
             ),
           ),
@@ -436,7 +468,7 @@ class _LiveSelfieCaptureScreenState extends State<LiveSelfieCaptureScreen> with 
       padding: const EdgeInsets.all(18),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(28),
-        child: Image.memory(_capturedBytes!, fit: BoxFit.contain),
+        child: Image.memory(_capturedBytes!, fit: BoxFit.contain, width: double.infinity, height: double.infinity),
       ),
     ),
   );
@@ -459,7 +491,7 @@ class _LiveSelfieCaptureScreenState extends State<LiveSelfieCaptureScreen> with 
               Expanded(
                 child: Text(
                   _cameraLoading ? context.s.verificationCameraAnalyzing : _feedbackText,
-                  style: const TextStyle(color: Colors.white, height: 1.35),
+                  style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700, height: 1.35),
                 ),
               ),
               if (_presenceConfirmed) const Icon(Icons.check_circle, color: ZColors.success),
@@ -490,6 +522,13 @@ class _LiveSelfieCaptureScreenState extends State<LiveSelfieCaptureScreen> with 
                   onPressed: _retake,
                   icon: const Icon(Icons.refresh),
                   label: Text(context.s.verificationCameraRetake),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    backgroundColor: Colors.white.withValues(alpha: 0.12),
+                    side: const BorderSide(color: Colors.white, width: 1.5),
+                    textStyle: const TextStyle(fontWeight: FontWeight.w700),
+                    minimumSize: const Size.fromHeight(48),
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
@@ -498,6 +537,12 @@ class _LiveSelfieCaptureScreenState extends State<LiveSelfieCaptureScreen> with 
                   onPressed: _usePhoto,
                   icon: const Icon(Icons.check),
                   label: Text(context.s.verificationCameraUsePhoto),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: ZColors.brand,
+                    foregroundColor: Colors.white,
+                    textStyle: const TextStyle(fontWeight: FontWeight.w700),
+                    minimumSize: const Size.fromHeight(48),
+                  ),
                 ),
               ),
             ],

@@ -46,7 +46,7 @@ class ZStringsEn extends ZStrings {
   @override
   String get welcomeConsentSuffix => '.';
   @override
-  String get marriageIntentTitle => 'Marriage intentions';
+  String get marriageIntentTitle => 'Marriage plans';
   @override
   String get marriageIntentDescription => 'Share your pace and expectations as you get to know someone.';
   @override
@@ -220,6 +220,59 @@ class ZStringsEn extends ZStrings {
   String get settingsPrivacy => 'Privacy and safety';
   @override
   String get settingsPrivacySubtitle => 'Visibility, blocked people, my data';
+  @override
+  String get settingsDevices => 'Connected devices';
+  @override
+  String get settingsDevicesSubtitle => 'Review sign-ins and sign out other devices.';
+  @override
+  String get securityDevicesTitle => 'Connected devices';
+  @override
+  String get securityDevicesIntro =>
+      'When this screen opens, ZAYA requests a one-time location to show the city for this sign-in. The platform location service may briefly process it; ZAYA stores only the city.';
+  @override
+  String get securityDevicesEmpty => 'The server returned no active sessions.';
+  @override
+  String get securityCurrentDevice => 'This device';
+  @override
+  String get securityUnknownDevice => 'Previous device — details unavailable';
+  @override
+  String get securityStartedAt => 'Signed in';
+  @override
+  String get securityLastActiveAt => 'Last session refresh';
+  @override
+  String get securityIpAddress => 'Sign-in IP address';
+  @override
+  String get securityLocationUnavailable =>
+      'City unavailable. Check ZAYA’s location permission and reopen this screen to try again.';
+  @override
+  String get securityLocationUpdating => 'Getting a one-time location…';
+  @override
+  String get securityLocationPermissionDenied => 'Allow location while using ZAYA to show the city for this sign-in.';
+  @override
+  String get securityLocationGpsOff => 'Turn on phone location services, then try again.';
+  @override
+  String get securityLocationCity => 'Sign-in city';
+  @override
+  String get securityLocationDetailsMissing => 'Open this screen once on that device to identify it.';
+  @override
+  String get securityOpenLocationSettings => 'Open location settings';
+  @override
+  String get securityPresenceServerFailed => 'Device details are not enabled on the server yet (migration 0096).';
+  @override
+  String get securityRevokeOthers => 'Sign out other devices';
+  @override
+  String get securityRevokeConfirmTitle => 'Sign out other devices?';
+  @override
+  String get securityRevokeConfirmBody => 'All other sessions will be revoked. This device will stay signed in.';
+  @override
+  String get securityRevokeDone => 'Other sessions were signed out.';
+  @override
+  String get securityRevokeFailed => 'Could not sign out other devices. Try again.';
+  @override
+  String get securityPrivacyNote =>
+      'ZAYA does not track location in the background or keep GPS coordinates. The city updates only when this screen opens. Older sessions may not yet have a saved model or city.';
+  @override
+  String get securityChangePin => 'Change sign-in PIN';
   @override
   String get settingsSafetyTips => 'Safety tips';
   @override
@@ -1019,7 +1072,7 @@ class ZStringsEn extends ZStrings {
   @override
   String get exploreNearbyEmpty => 'Profiles from your city will appear here.';
   @override
-  String get exploreReadyToMarryTitle => 'Ready to marry';
+  String get exploreReadyToMarryTitle => 'Ready soon';
   @override
   String get exploreReadyToMarryEmpty => 'Profiles with a near-term marriage plan will appear here.';
   @override

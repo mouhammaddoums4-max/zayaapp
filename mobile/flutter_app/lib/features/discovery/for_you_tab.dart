@@ -633,12 +633,12 @@ class _ForYouTabState extends State<ForYouTab> {
                   }
 
                   return SizedBox(
-                    height: 230,
+                    height: 202,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       itemCount: profiles.length,
                       separatorBuilder: (_, __) => const SizedBox(width: 10),
-                      itemBuilder: (context, index) => SizedBox(width: 158, child: profileCard(index)),
+                      itemBuilder: (context, index) => SizedBox(width: 142, child: profileCard(index)),
                     ),
                   );
                 }),
@@ -688,7 +688,7 @@ class _ForYouTabState extends State<ForYouTab> {
                   ]),
                 )
               else if (countSnapshot.connectionState != ConnectionState.done)
-                const SizedBox(height: 134, child: Center(child: CircularProgressIndicator()))
+                const SizedBox(height: 116, child: Center(child: CircularProgressIndicator()))
               else
                 FutureBuilder<_ActivitySectionData>(
                   future: _receivedLikes,
@@ -698,7 +698,7 @@ class _ForYouTabState extends State<ForYouTab> {
                     final showProfiles = premium && profiles.isNotEmpty;
                     final showSummary = !showProfiles && count > 0;
                     return SizedBox(
-                      height: 134,
+                      height: 116,
                       child: ListView(
                         scrollDirection: Axis.horizontal,
                         children: [
@@ -748,8 +748,8 @@ class _ForYouTabState extends State<ForYouTab> {
       );
 }
 
-const double _forYouLikeTileWidth = 100;
-const double _forYouLikeTileHeight = 100;
+const double _forYouLikeTileWidth = 88;
+const double _forYouLikeTileHeight = 88;
 
 class _ForYouReceivedLikeTile extends StatelessWidget {
   const _ForYouReceivedLikeTile({required this.profile, required this.onTap});

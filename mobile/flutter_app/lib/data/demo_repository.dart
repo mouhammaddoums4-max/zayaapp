@@ -458,6 +458,15 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   }
 
   @override
+  Future<List<AuthDeviceSession>> authDeviceSessions() async => const <AuthDeviceSession>[];
+
+  @override
+  Future<void> updateMyDevicePresence({required String deviceLabel, required String? city}) async {}
+
+  @override
+  Future<void> signOutOtherDevices() async {}
+
+  @override
   Future<void> signOut() async {
     // Le compte démo reste connu : on peut s'y reconnecter avec son numéro et son code (connexion par code).
     if (_profile != null) {

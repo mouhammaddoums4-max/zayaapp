@@ -42,6 +42,9 @@ abstract class ZayaRepository {
   /// Code oublié : permis seulement juste après une vérification par SMS (OTP_REQUIRED sinon).
   Future<void> resetPin(String newPin);
   Future<void> signOut();
+  Future<List<AuthDeviceSession>> authDeviceSessions();
+  Future<void> updateMyDevicePresence({required String deviceLabel, required String? city});
+  Future<void> signOutOtherDevices();
 
   // ── Mon profil
   Future<List<City>> cities();
