@@ -21,7 +21,10 @@ void usePhoneScreen(WidgetTester tester) {
 }
 
 Future<void> settle(WidgetTester tester) => tester.pumpAndSettle(
-    const Duration(milliseconds: 40), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 20));
+  const Duration(milliseconds: 40),
+  EnginePhase.sendSemanticsUpdate,
+  const Duration(seconds: 20),
+);
 
 Future<void> tapText(WidgetTester tester, String text) async {
   final finder = find.text(text);
@@ -41,15 +44,15 @@ Future<void> scrollToText(WidgetTester tester, String text) async {
 /// Brouillon d'inscription déjà rempli jusqu'à l'étape « Projet de mariage » (index 5) :
 /// vérifie au passage la reprise après interruption.
 Map<String, Object> draftAtHorizonStep({String gender = 'femme'}) => {
-      _draftKey: jsonEncode({
-        'adultConfirmed': true,
-        'displayName': 'Awa',
-        'birthDate': DateTime(1998, 5, 10).toIso8601String(),
-        'gender': gender,
-        'cityId': 4,
-        'step': 5,
-      }),
-    };
+  _draftKey: jsonEncode({
+    'adultConfirmed': true,
+    'displayName': 'Awa',
+    'birthDate': DateTime(1998, 5, 10).toIso8601String(),
+    'gender': gender,
+    'cityId': 4,
+    'step': 5,
+  }),
+};
 
 /// Termine l'inscription à partir de l'étape « Projet de mariage » et arrive sur l'application.
 Future<void> finishOnboarding(WidgetTester tester) async {
@@ -352,7 +355,7 @@ void main() {
     for (var i = 0; i < 3; i++) {
       await repo.addPhoto(bytes);
     }
-    await repo.requestVerification(bytes);
+    await repo.completePresenceCheck();
     await Session.read(tester.element(find.byType(PostDetailScreen))).refresh();
     await settle(tester);
     expect(find.textContaining('Pour commenter, votre profil'), findsNothing);
@@ -418,8 +421,11 @@ void main() {
     expect(find.text('Offre Gratuit'), findsOneWidget);
     expect(find.text('Découvrir Premium'), findsOneWidget);
     await scrollToText(tester, 'Swipes restants');
-    expect(find.text('Plus de swipes avec Premium'), findsNothing,
-        reason: 'offre seulement une fois la limite atteinte');
+    expect(
+      find.text('Plus de swipes avec Premium'),
+      findsNothing,
+      reason: 'offre seulement une fois la limite atteinte',
+    );
     await tester.drag(find.byType(Scrollable).first, const Offset(0, 600));
     await settle(tester);
     await tester.tap(find.byTooltip('Réglages'));

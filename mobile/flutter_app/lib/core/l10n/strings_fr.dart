@@ -99,9 +99,8 @@ class ZStringsFr extends ZStrings {
   String get profileVerificationBenefitsTitle => 'Pourquoi faire vérifier mon profil ?';
   @override
   String get profileVerificationBenefitsBody =>
-      'Après validation, votre profil peut être proposé aux personnes compatibles dans Mariage et recevoir des likes. '
-      'Le badge vérifié rassure les autres membres. Vous verrez le nombre de likes reçus ; l’identité des personnes '
-      'qui vous ont aimé dépend de votre abonnement. Vos photos sont examinées avant leur publication.';
+      'Le contrôle caméra confirme votre présence pendant un test en direct, sans confirmer votre identité civile. '
+      'Votre profil peut être proposé dans Mariage après l’approbation d’au moins trois photos par la modération.';
   @override
   String get verificationCameraTitle => 'Vérification de présence';
   @override
@@ -249,7 +248,8 @@ class ZStringsFr extends ZStrings {
   @override
   String get securityLocationUpdating => 'Localisation ponctuelle en cours…';
   @override
-  String get securityLocationPermissionDenied => 'Autorisez la localisation pendant l’utilisation de ZAYA pour indiquer la ville de cette connexion.';
+  String get securityLocationPermissionDenied =>
+      'Autorisez la localisation pendant l’utilisation de ZAYA pour indiquer la ville de cette connexion.';
   @override
   String get securityLocationGpsOff => 'Activez le service de localisation du téléphone, puis réessayez.';
   @override
@@ -259,7 +259,8 @@ class ZStringsFr extends ZStrings {
   @override
   String get securityOpenLocationSettings => 'Ouvrir les réglages de localisation';
   @override
-  String get securityPresenceServerFailed => 'La mise à jour des appareils n’est pas encore activée sur le serveur (migration 0096).';
+  String get securityPresenceServerFailed =>
+      'La mise à jour des appareils n’est pas encore activée sur le serveur (migration 0096).';
   @override
   String get securityRevokeOthers => 'Déconnecter les autres appareils';
   @override
@@ -841,11 +842,12 @@ class ZStringsFr extends ZStrings {
 
   // ── Fin d'inscription et code de connexion
   @override
-  String get signupDoneTitle => 'Votre profil est créé';
+  String get signupDoneTitle => 'Une dernière étape obligatoire';
   @override
   String get signupDoneBody =>
-      'Il sera proposé aux autres membres une fois vérifié par l’équipe ZAYA : ajoutez vos '
-      'photos, puis prenez un selfie de contrôle. Le selfie n’apparaît jamais sur votre profil.';
+      'Ajoutez au moins trois photos, puis confirmez votre présence en direct avec la caméra. '
+      'Le contrôle est traité sur votre téléphone : aucune vidéo, mesure du visage ni photo de selfie n’est envoyée. '
+      'Vos photos de profil restent masquées jusqu’à leur validation par la modération.';
   @override
   List<String> get photoTips => const [
     'Votre visage bien visible, sans lunettes de soleil',
@@ -854,9 +856,7 @@ class ZStringsFr extends ZStrings {
     'Rien de suggestif, ni coordonnées sur les photos',
   ];
   @override
-  String get signupDoneAddPhotos => 'Ajouter mes photos';
-  @override
-  String get signupDoneLater => 'Plus tard';
+  String get signupDoneAddPhotos => 'Continuer la vérification';
   @override
   String otpResendIn(int seconds) => 'Vous pourrez demander un nouveau code dans $seconds s';
   @override

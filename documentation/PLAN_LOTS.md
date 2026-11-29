@@ -206,3 +206,13 @@ Mise en ligne :
 | Appareils et ville | `mise_a_jour_0096_0096.sql` crée l'enregistrement privé modèle/ville par session, purge les lignes de sessions expirées au prochain enregistrement et remplace l'agent Dart/IP par des informations lisibles. | En attente d'application sur Supabase ; la ville ne sera renseignée pour une session qu'après ouverture de l'écran Appareils sur ce téléphone et accord GPS. |
 | Dépôt des selfies | `mise_a_jour_0097_0097.sql` assure l'existence du bucket privé `verification`, n'autorise que l'envoi JPEG par un membre connecté dans son propre dossier et impose une limite de 10 Mio. | Bucket et policy confirmés sur le projet lié le 29/11/2026 ; la policy était correcte mais une autre policy provoquait le 403. |
 | Correctif 403 Storage | mise_a_jour_0098_0098.sql déplace la lecture de chat_media_enabled dans la fonction serveur déjà autorisée et limite l’évaluation de la policy au bucket chat-media. L’accès direct à cfg_bool reste interdit aux membres. | Migration appliquée sur le projet lié le 29/11/2026 via Supabase CLI. Le dépôt réel du selfie reste à confirmer par un nouvel essai dans l’application. |
+
+### Contrôle obligatoire à l'inscription et aperçu temporaire — 29/11/2026
+
+| Bloc | Changement | État / reste |
+|---|---|---|
+| Contrôle de présence | L'inscription exige le contrôle caméra local et un consentement explicite ; aucune photo/vidéo/mesure biométrique n'est envoyée. Le test n'affirme pas l'identité civile ni une résistance certifiée aux faux visages. | Migration 0099 appliquée à `zaya-production` ; vérification distante : colonne et RPC présentes. |
+| Revue des photos | Le membre reçoit un aperçu en lecture seule ; ses photos restent invisibles aux autres jusqu'à l'approbation. Les likes, fleurs, messages, publications, médias et réservations sont refusés côté serveur jusqu'à la validation complète. | 11 triggers de garde confirmés sur Supabase ; aucun ancien profil approuvé sans horodatage de présence. |
+| Fin du délai d'une heure | À la fin de l'aperçu d'une heure, l'accès reste en lecture seule jusqu'à décision de la modération. | Le verrou serveur reste actif après l'heure ; le compte n'est jamais marqué « vérifié » automatiquement. |
+| APK réelle | Release 0.1.27+31 configurée sur Supabase, compilée, installée et lancée sur le téléphone connecté. | Vérifié par ADB ; signature debug du projet, usage direct sur ce téléphone. Tests automatisés non exécutés ; essai manuel caméra/photo encore à faire. |
+| Analyse Flutter | `flutter analyze` lancé ; aucune erreur ni avertissement, mais l'outil signale 95 remarques de niveau info préexistantes. La compilation release passe. | Les tests Flutter n'ont pas été exécutés. |

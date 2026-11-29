@@ -7,7 +7,7 @@ Tant qu'une décision n'est pas confirmée, elle reste **configurable** (`app_co
 | # | Décision | Valeur provisoire dans le code | Où la changer |
 |---|---|---|---|
 | B1 | Nom légal de l'éditeur, statut juridique, textes CGU / confidentialité / règles communautaires | Documents `v0-draft` | `legal_documents` |
-| B2 | Prestataire de vérification selfie / identité + politique de conservation biométrique | Revue **manuelle** par un modérateur | `verification_requests` |
+| B2 | Prestataire de vérification selfie / identité + politique de conservation biométrique | Présence confirmée localement par consigne caméra avec consentement explicite ; aucune image/mesure faciale envoyée. Les photos publiques restent cachées et soumises à revue modérateur. Ce contrôle ne vérifie pas l’identité civile et n'est pas anti-usurpation certifié. | `presence_checked_at` + `profile_photos.moderation` |
 | B3 | Code OTP par **Nimba SMS** (confirmé le 17/11/2026, WhatsApp écarté). Compte fourni, expéditeur « Pinal Group » accepté. Reste : crédit SMS (solde 0 le 17/11), coût unitaire réel et plafond mensuel | `sms_monthly_budget_gnf = 0` (envoi bloqué tant que non défini) | `app_config` + secrets `NIMBA_*` ([INSTALLATION_SUPABASE.md](INSTALLATION_SUPABASE.md) §4) |
 | B4 | Budget et capacité de modération (délais critique < 2 h…) | SLA du cahier des charges | `app_config.report_sla_hours` |
 | B5 | Projet Supabase staging / production (création = engagement) | Projet `wocgmmwwopzrgleeevof` fourni le 17/11/2026, utilisé comme **préproduction** ; production non créée | [INSTALLATION_SUPABASE.md](INSTALLATION_SUPABASE.md) |

@@ -375,8 +375,7 @@ class _LiveSelfieCaptureScreenState extends State<LiveSelfieCaptureScreen> with 
   }
 
   void _usePhoto() {
-    final bytes = _capturedBytes;
-    if (bytes != null) Navigator.of(context).pop<Uint8List>(bytes);
+    if (_capturedBytes != null) Navigator.of(context).pop<bool>(true);
   }
 
   @override

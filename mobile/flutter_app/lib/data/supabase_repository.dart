@@ -121,10 +121,7 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
 
   @override
   Future<void> updateMyDevicePresence({required String deviceLabel, required String? city}) async {
-    await _db.rpc('update_my_device_presence', params: {
-      'p_device_label': deviceLabel,
-      'p_city': city,
-    });
+    await _db.rpc('update_my_device_presence', params: {'p_device_label': deviceLabel, 'p_city': city});
   }
 
   @override
@@ -172,8 +169,11 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
     if (row == null || row['display_name'] == null) return null;
     final premium = await _db.rpc('is_premium', params: {'p_user': uid});
     final photos = await _db.from('profile_photos').select('storage_path').eq('user_id', uid).order('position');
-    final deletion =
-        await _db.from('account_deletion_requests').select('scheduled_for').eq('user_id', uid).maybeSingle();
+    final deletion = await _db
+        .from('account_deletion_requests')
+        .select('scheduled_for')
+        .eq('user_id', uid)
+        .maybeSingle();
     _fireAndForget('touch_last_active');
 
     final birth = row['birth_date'] == null ? null : DateTime.parse(row['birth_date'] as String);
@@ -185,6 +185,9 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
       verificationStatus: row['verification_status'] as String,
       isPhoneVerified: row['is_phone_verified'] == true,
       isPremium: premium == true,
+      presenceCheckedAt: row['presence_checked_at'] == null
+          ? null
+          : DateTime.tryParse(row['presence_checked_at'] as String),
       age: birth == null ? null : ageFrom(birth),
       city: city is Map ? city['name'] as String? : null,
       bio: row['bio'] as String?,
@@ -229,8 +232,9 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
       'marital_status': d.maritalStatus,
       'nationality_code': d.nationalityCode,
       'profession_id': d.professionId,
-      'profession_other':
-          d.professionId == null && d.professionOther.trim().isNotEmpty ? d.professionOther.trim() : null,
+      'profession_other': d.professionId == null && d.professionOther.trim().isNotEmpty
+          ? d.professionOther.trim()
+          : null,
       'marriage_horizon': d.horizon,
       // Facultatifs (0052) : le serveur recopie le libellé du niveau d'études pour l'affichage.
       'education_key': d.educationKey,
@@ -360,11 +364,10 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
 
   @override
   Future<void> moderateProfilePhoto(String photoId, {required bool approve, String? reason}) async {
-    await _db.rpc('admin_moderate_photo', params: {
-      'p_photo': photoId,
-      'p_status': approve ? 'approved' : 'rejected',
-      'p_reason': reason,
-    });
+    await _db.rpc(
+      'admin_moderate_photo',
+      params: {'p_photo': photoId, 'p_status': approve ? 'approved' : 'rejected', 'p_reason': reason},
+    );
   }
 
   @override
@@ -405,7 +408,7 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
     unawaited(_db.storage.from('profile-photos').remove([photo.path]).then((_) {}, onError: (Object _) {}));
     await _reorder([
       for (final p in photos)
-        if (p.id != photoId) p
+        if (p.id != photoId) p,
     ]);
   }
 
@@ -417,51 +420,36 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
     await _reorder([
       main,
       for (final p in photos)
-        if (p.id != photoId) p
+        if (p.id != photoId) p,
     ]);
   }
 
   @override
-  Future<String> requestVerification(Uint8List selfie) async {
+  Future<String> completePresenceCheck() async {
     final uid = _uid;
-    final path = '$uid/selfie-${DateTime.now().millisecondsSinceEpoch}.jpg';
-    // Consentement biométrique explicite, recueilli à l'écran juste avant l'envoi du selfie.
+    // Consentement biométrique explicite au traitement local. Aucune image ou mesure de visage n'est téléversée.
     try {
       await _db.from('consents').insert({'user_id': uid, 'kind': 'biometric', 'granted': true});
     } on PostgrestException catch (error) {
-      throw Exception(error.code == '42501' ? 'SELFIE_CONSENT_FORBIDDEN' : 'SELFIE_CONSENT_FAILED');
+      throw Exception(error.code == '42501' ? 'PRESENCE_CONSENT_FORBIDDEN' : 'PRESENCE_CONSENT_FAILED');
     } on SocketException {
-      throw Exception('SELFIE_NETWORK');
+      throw Exception('PRESENCE_NETWORK');
     } on TimeoutException {
-      throw Exception('SELFIE_TIMEOUT');
+      throw Exception('PRESENCE_TIMEOUT');
     } catch (_) {
-      throw Exception('SELFIE_CONSENT_FAILED');
-    }
-    try {
-      await _db.storage
-          .from('verification')
-          .uploadBinary(path, selfie, fileOptions: const FileOptions(contentType: 'image/jpeg'));
-    } on StorageException catch (error) {
-      final status = error.statusCode;
-      throw Exception(status == null ? 'SELFIE_UPLOAD_FAILED' : 'SELFIE_STORAGE_${status.trim()}');
-    } on SocketException {
-      throw Exception('SELFIE_NETWORK');
-    } on TimeoutException {
-      throw Exception('SELFIE_TIMEOUT');
-    } catch (_) {
-      throw Exception('SELFIE_UPLOAD_FAILED');
+      throw Exception('PRESENCE_CONSENT_FAILED');
     }
     late final Map<String, dynamic> res;
     try {
-      res = Map<String, dynamic>.from(await _db.rpc('request_verification', params: {'p_selfie_path': path}) as Map);
+      res = Map<String, dynamic>.from(await _db.rpc('complete_presence_check') as Map);
     } on PostgrestException catch (error) {
-      throw Exception(error.code == '42501' ? 'SELFIE_REQUEST_FORBIDDEN' : 'SELFIE_REQUEST_FAILED');
+      throw Exception(error.code == '42501' ? 'PRESENCE_CHECK_FORBIDDEN' : 'PRESENCE_CHECK_FAILED');
     } on SocketException {
-      throw Exception('SELFIE_NETWORK');
+      throw Exception('PRESENCE_NETWORK');
     } on TimeoutException {
-      throw Exception('SELFIE_TIMEOUT');
+      throw Exception('PRESENCE_TIMEOUT');
     } catch (_) {
-      throw Exception('SELFIE_REQUEST_FAILED');
+      throw Exception('PRESENCE_CHECK_FAILED');
     }
     return res['status'] as String;
   }
@@ -667,16 +655,18 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
     final result = <MatchSummary>[];
     for (final raw in rows) {
       final r = Map<String, dynamic>.from(raw as Map);
-      result.add(MatchSummary(
-        matchId: r['match_id'] as String,
-        userId: r['user_id'] as String,
-        displayName: (r['display_name'] as String?) ?? '',
-        photoPath: r['photo_path'] as String?,
-        isVerified: r['is_verified'] == true,
-        lastMessage: r['last_message'] as String?,
-        lastAt: r['last_at'] == null ? null : DateTime.parse(r['last_at'] as String),
-        unread: (r['unread'] as num?)?.toInt() ?? 0,
-      ));
+      result.add(
+        MatchSummary(
+          matchId: r['match_id'] as String,
+          userId: r['user_id'] as String,
+          displayName: (r['display_name'] as String?) ?? '',
+          photoPath: r['photo_path'] as String?,
+          isVerified: r['is_verified'] == true,
+          lastMessage: r['last_message'] as String?,
+          lastAt: r['last_at'] == null ? null : DateTime.parse(r['last_at'] as String),
+          unread: (r['unread'] as num?)?.toInt() ?? 0,
+        ),
+      );
     }
     return result;
   }
@@ -704,8 +694,10 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
 
   @override
   Future<void> createSupportTicket({required String category, required String message, String? language}) async {
-    await _db
-        .rpc('create_support_ticket', params: {'p_category': category, 'p_message': message, 'p_language': language});
+    await _db.rpc(
+      'create_support_ticket',
+      params: {'p_category': category, 'p_message': message, 'p_language': language},
+    );
   }
 
   @override
@@ -758,7 +750,12 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   @override
   Stream<List<ChatMessage>> watchMessages(String matchId) {
     _fireAndForget('mark_conversation_read', {'p_match': matchId});
-    return _db.from('messages').stream(primaryKey: ['id']).eq('match_id', matchId).order('created_at').map(
+    return _db
+        .from('messages')
+        .stream(primaryKey: ['id'])
+        .eq('match_id', matchId)
+        .order('created_at')
+        .map(
           (rows) => [
             for (final r in rows)
               ChatMessage(
@@ -796,11 +793,12 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
         channel = _db
             .channel('chat-typing:$matchId', opts: const RealtimeChannelConfig(private: true))
             .onBroadcast(
-                event: 'typing',
-                callback: (payload) {
-                  if (controller.isClosed || payload['user_id'] == uid) return;
-                  controller.add(payload['is_typing'] == true);
-                })
+              event: 'typing',
+              callback: (payload) {
+                if (controller.isClosed || payload['user_id'] == uid) return;
+                controller.add(payload['is_typing'] == true);
+              },
+            )
             .subscribe();
         _typingChannels[matchId] = channel!;
       },
@@ -823,7 +821,11 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
 
   @override
   Stream<List<MessageReaction>> watchReactions(String matchId) {
-    return _db.from('message_reactions').stream(primaryKey: ['message_id', 'user_id']).eq('match_id', matchId).map(
+    return _db
+        .from('message_reactions')
+        .stream(primaryKey: ['message_id', 'user_id'])
+        .eq('match_id', matchId)
+        .map(
           (rows) => [
             for (final r in rows)
               MessageReaction(
@@ -842,8 +844,13 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
 
   @override
   Future<SendResult> sendMessage(String matchId, String body, {String? replyToId}) async {
-    final r = Map<String, dynamic>.from(await _db.rpc('send_message',
-        params: {'p_match': matchId, 'p_body': body, if (replyToId != null) 'p_reply_to': replyToId}) as Map);
+    final r = Map<String, dynamic>.from(
+      await _db.rpc(
+            'send_message',
+            params: {'p_match': matchId, 'p_body': body, if (replyToId != null) 'p_reply_to': replyToId},
+          )
+          as Map,
+    );
     return switch (r['status']) {
       'blocked' => SendResult.blocked(r['category'] as String),
       'active_limit' => SendResult.activeLimit((r['limit'] as num).toInt()),
@@ -878,8 +885,9 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
 
   @override
   Future<LikeResult> sendFlower(String userId, String note) async {
-    final r =
-        Map<String, dynamic>.from(await _db.rpc('send_flower', params: {'p_target': userId, 'p_note': note}) as Map);
+    final r = Map<String, dynamic>.from(
+      await _db.rpc('send_flower', params: {'p_target': userId, 'p_note': note}) as Map,
+    );
     switch (r['status']) {
       case 'matched':
         return LikeResult(LikeStatus.matched, matchId: r['match_id'] as String);
@@ -943,16 +951,20 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
     final file = File(localFilePath);
     final name = '${DateTime.now().microsecondsSinceEpoch}.m4a';
     final path = '$matchId/$_uid/$name';
-    await _db.storage.from('chat-voice').uploadBinary(
+    await _db.storage
+        .from('chat-voice')
+        .uploadBinary(
           path,
           await file.readAsBytes(),
           fileOptions: const FileOptions(contentType: 'audio/mp4', upsert: false),
         );
-    final result = Map<String, dynamic>.from(await _db.rpc('send_voice_message', params: {
-      'p_match': matchId,
-      'p_storage_path': path,
-      'p_duration_seconds': durationSeconds,
-    }) as Map);
+    final result = Map<String, dynamic>.from(
+      await _db.rpc(
+            'send_voice_message',
+            params: {'p_match': matchId, 'p_storage_path': path, 'p_duration_seconds': durationSeconds},
+          )
+          as Map,
+    );
     if (result['status'] != 'sent') {
       await _db.storage.from('chat-voice').remove([path]);
     }
@@ -968,18 +980,17 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
     final extension = fileName.contains('.') ? fileName.split('.').last.toLowerCase() : 'bin';
     final safeExtension = RegExp(r'^[a-z0-9]{1,8}$').hasMatch(extension) ? extension : 'bin';
     final path = '$matchId/$_uid/${DateTime.now().microsecondsSinceEpoch}.$safeExtension';
-    await _db.storage.from('chat-media').uploadBinary(
-          path,
-          await file.readAsBytes(),
-          fileOptions: FileOptions(contentType: mimeType, upsert: false),
-        );
+    await _db.storage
+        .from('chat-media')
+        .uploadBinary(path, await file.readAsBytes(), fileOptions: FileOptions(contentType: mimeType, upsert: false));
     try {
-      final result = Map<String, dynamic>.from(await _db.rpc('submit_chat_media', params: {
-        'p_match': matchId,
-        'p_storage_path': path,
-        'p_file_name': fileName,
-        'p_mime_type': mimeType,
-      }) as Map);
+      final result = Map<String, dynamic>.from(
+        await _db.rpc(
+              'submit_chat_media',
+              params: {'p_match': matchId, 'p_storage_path': path, 'p_file_name': fileName, 'p_mime_type': mimeType},
+            )
+            as Map,
+      );
       if (result['status'] == 'active_limit') {
         await _db.storage.from('chat-media').remove([path]);
         return SendResult.activeLimit((result['limit'] as num).toInt());
@@ -993,11 +1004,13 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
 
   @override
   Future<SendResult> sendChatLocation(String matchId, double latitude, double longitude) async {
-    final result = Map<String, dynamic>.from(await _db.rpc('send_chat_location', params: {
-      'p_match': matchId,
-      'p_latitude': latitude,
-      'p_longitude': longitude,
-    }) as Map);
+    final result = Map<String, dynamic>.from(
+      await _db.rpc(
+            'send_chat_location',
+            params: {'p_match': matchId, 'p_latitude': latitude, 'p_longitude': longitude},
+          )
+          as Map,
+    );
     return result['status'] == 'active_limit'
         ? SendResult.activeLimit((result['limit'] as num).toInt())
         : const SendResult.sent();
@@ -1005,10 +1018,9 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
 
   @override
   Future<SendResult> sendAnimatedSticker(String matchId, String stickerId) async {
-    final result = Map<String, dynamic>.from(await _db.rpc('send_animated_sticker', params: {
-      'p_match': matchId,
-      'p_sticker_id': stickerId,
-    }) as Map);
+    final result = Map<String, dynamic>.from(
+      await _db.rpc('send_animated_sticker', params: {'p_match': matchId, 'p_sticker_id': stickerId}) as Map,
+    );
     return result['status'] == 'active_limit'
         ? SendResult.activeLimit((result['limit'] as num).toInt())
         : const SendResult.sent();
@@ -1062,13 +1074,17 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
           as String;
 
   @override
-  Future<String> respondRematch(String matchId, {required bool accept}) async => Map<String, dynamic>.from(
-      await _db.rpc('respond_rematch', params: {'p_match': matchId, 'p_accept': accept}) as Map)['status'] as String;
+  Future<String> respondRematch(String matchId, {required bool accept}) async =>
+      Map<String, dynamic>.from(
+            await _db.rpc('respond_rematch', params: {'p_match': matchId, 'p_accept': accept}) as Map,
+          )['status']
+          as String;
 
   @override
   Future<SendResult> editMessage(String messageId, String body) async {
     final r = Map<String, dynamic>.from(
-        await _db.rpc('edit_message', params: {'p_message': messageId, 'p_body': body}) as Map);
+      await _db.rpc('edit_message', params: {'p_message': messageId, 'p_body': body}) as Map,
+    );
     return r['status'] == 'blocked' ? SendResult.blocked(r['category'] as String) : const SendResult.sent();
   }
 
@@ -1098,23 +1114,22 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
     final rows = await _db.rpc('my_blocked_users') as List;
     return [
       for (final r in rows)
-        BlockedUser(
-          userId: (r as Map)['user_id'] as String,
-          displayName: (r['display_name'] as String?) ?? 'Membre',
-        ),
+        BlockedUser(userId: (r as Map)['user_id'] as String, displayName: (r['display_name'] as String?) ?? 'Membre'),
     ];
   }
 
   @override
-  Future<void> report(String userId,
-      {required String context, required String reason, String? details, String? matchId}) async {
-    await _db.rpc('report_user', params: {
-      'p_target': userId,
-      'p_context': context,
-      'p_reason': reason,
-      'p_details': details,
-      'p_match': matchId,
-    });
+  Future<void> report(
+    String userId, {
+    required String context,
+    required String reason,
+    String? details,
+    String? matchId,
+  }) async {
+    await _db.rpc(
+      'report_user',
+      params: {'p_target': userId, 'p_context': context, 'p_reason': reason, 'p_details': details, 'p_match': matchId},
+    );
   }
 
   // ── Données personnelles
@@ -1168,8 +1183,9 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   }
 
   // ── Communauté : uniquement des fonctions serveur (aucune lecture directe des publications)
-  List<Map<String, dynamic>> _rows(Object? result) =>
-      [for (final r in (result as List? ?? const <dynamic>[])) Map<String, dynamic>.from(r as Map)];
+  List<Map<String, dynamic>> _rows(Object? result) => [
+    for (final r in (result as List? ?? const <dynamic>[])) Map<String, dynamic>.from(r as Map),
+  ];
 
   PublishResult _publishResult(Object? result) {
     final r = Map<String, dynamic>.from(result as Map);
@@ -1199,11 +1215,10 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
 
   @override
   Future<List<CommunityPost>> communityFeed({String? communityId, DateTime? before}) async {
-    final result = await _db.rpc('community_feed', params: {
-      'p_community': communityId,
-      'p_before': before?.toUtc().toIso8601String(),
-      'p_limit': 20,
-    });
+    final result = await _db.rpc(
+      'community_feed',
+      params: {'p_community': communityId, 'p_before': before?.toUtc().toIso8601String(), 'p_limit': 20},
+    );
     return _rows(result).map(CommunityPost.fromRow).toList();
   }
 
@@ -1221,7 +1236,8 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   @override
   Future<PublishResult> createPost({required String communityId, required String kind, required String body}) async =>
       _publishResult(
-          await _db.rpc('create_post', params: {'p_community': communityId, 'p_kind': kind, 'p_body': body}));
+        await _db.rpc('create_post', params: {'p_community': communityId, 'p_kind': kind, 'p_body': body}),
+      );
 
   @override
   Future<PublishResult> editPost(String postId, String body) async =>
@@ -1293,23 +1309,26 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
     int? promoPercent,
     int? promoLimit,
   }) async {
-    await _db.rpc('admin_save_event', params: {
-      'p_id': eventId,
-      'p_data': {
-        'title': title,
-        'category': category,
-        'description': description,
-        'city': city,
-        'country_code': countryCode,
-        'starts_at': startsAt.toUtc().toIso8601String(),
-        'ticket_price_gnf': ticketPriceGnf,
-        'capacity': capacity,
-        'poster_url': posterUrl,
-        'promo_code': promoCode,
-        'promo_percent': promoPercent,
-        'promo_limit': promoLimit,
+    await _db.rpc(
+      'admin_save_event',
+      params: {
+        'p_id': eventId,
+        'p_data': {
+          'title': title,
+          'category': category,
+          'description': description,
+          'city': city,
+          'country_code': countryCode,
+          'starts_at': startsAt.toUtc().toIso8601String(),
+          'ticket_price_gnf': ticketPriceGnf,
+          'capacity': capacity,
+          'poster_url': posterUrl,
+          'promo_code': promoCode,
+          'promo_percent': promoPercent,
+          'promo_limit': promoLimit,
+        },
       },
-    });
+    );
   }
 
   @override
@@ -1321,11 +1340,9 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
       _ => 'image/jpeg',
     };
     final path = '$_uid/${DateTime.now().microsecondsSinceEpoch}.$normalized';
-    await _db.storage.from('event-posters').uploadBinary(
-          path,
-          bytes,
-          fileOptions: FileOptions(contentType: contentType, upsert: false),
-        );
+    await _db.storage
+        .from('event-posters')
+        .uploadBinary(path, bytes, fileOptions: FileOptions(contentType: contentType, upsert: false));
     return _db.storage.from('event-posters').getPublicUrl(path);
   }
 
@@ -1334,21 +1351,22 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
 
   @override
   Future<EventQuote> eventQuote(String eventId, int quantity, {String? promoCode}) async {
-    final result = Map<String, dynamic>.from(await _db.rpc('my_event_quote', params: {
-      'p_event': eventId,
-      'p_quantity': quantity,
-      'p_promo_code': promoCode,
-    }) as Map);
+    final result = Map<String, dynamic>.from(
+      await _db.rpc('my_event_quote', params: {'p_event': eventId, 'p_quantity': quantity, 'p_promo_code': promoCode})
+          as Map,
+    );
     return EventQuote.fromRow(result);
   }
 
   @override
   Future<EventReservation> reserveFreeEvent(String eventId, int quantity, {String? promoCode}) async {
-    final result = Map<String, dynamic>.from(await _db.rpc('my_event_reserve_free', params: {
-      'p_event': eventId,
-      'p_quantity': quantity,
-      'p_promo_code': promoCode,
-    }) as Map);
+    final result = Map<String, dynamic>.from(
+      await _db.rpc(
+            'my_event_reserve_free',
+            params: {'p_event': eventId, 'p_quantity': quantity, 'p_promo_code': promoCode},
+          )
+          as Map,
+    );
     return EventReservation.fromRow(result);
   }
 

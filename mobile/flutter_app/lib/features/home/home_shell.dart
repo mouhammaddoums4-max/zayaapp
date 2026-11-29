@@ -10,6 +10,7 @@ import '../../core/motion.dart';
 import '../../core/tab_bar.dart';
 import '../../core/theme.dart';
 import '../../core/zaya_icons.dart';
+import '../../core/widgets.dart';
 import '../app/app_update.dart';
 import '../app/rating_prompt.dart';
 import '../auth/pin_screens.dart';
@@ -127,12 +128,9 @@ class _HomeShellState extends State<HomeShell> with RouteAware, WidgetsBindingOb
     if (notificationId != null && kind != null) {
       try {
         final session = Session.read(context);
-        await NotificationsService.forRepository(session.repo).markRead(NotificationItem(
-          id: notificationId,
-          kind: kind,
-          count: 1,
-          at: DateTime.now(),
-        ));
+        await NotificationsService.forRepository(
+          session.repo,
+        ).markRead(NotificationItem(id: notificationId, kind: kind, count: 1, at: DateTime.now()));
         await session.refreshBadges();
       } catch (_) {
         // La destination reste prioritaire si l'historique est temporairement indisponible.
@@ -145,10 +143,16 @@ class _HomeShellState extends State<HomeShell> with RouteAware, WidgetsBindingOb
     switch (kind) {
       case 'like':
         final navigator = Navigator.of(context);
-        await navigator.push(zRoute<void>(LikesScreen(onDiscover: () {
-          navigator.pop();
-          _select(_exploreTab);
-        })));
+        await navigator.push(
+          zRoute<void>(
+            LikesScreen(
+              onDiscover: () {
+                navigator.pop();
+                _select(_exploreTab);
+              },
+            ),
+          ),
+        );
         return;
       case 'visit':
         await Navigator.of(context).push(zRoute<void>(const ProfileVisitorsScreen()));
@@ -163,10 +167,14 @@ class _HomeShellState extends State<HomeShell> with RouteAware, WidgetsBindingOb
         await Navigator.of(context).push(zRoute<void>(const CommunityScreen()));
         return;
       case 'event':
-        await Navigator.of(context).push(zRoute<void>(Scaffold(
-          appBar: AppBar(title: Text(context.s.eventCategoryAll)),
-          body: const EventsTab(),
-        )));
+        await Navigator.of(context).push(
+          zRoute<void>(
+            Scaffold(
+              appBar: AppBar(title: Text(context.s.eventCategoryAll)),
+              body: const EventsTab(),
+            ),
+          ),
+        );
         return;
       default:
         await Navigator.of(context).push(zRoute<void>(const NotificationsScreen()));
@@ -202,8 +210,9 @@ class _HomeShellState extends State<HomeShell> with RouteAware, WidgetsBindingOb
         _pinPending = true;
         return;
       }
-      await Navigator.of(context)
-          .push(MaterialPageRoute<void>(builder: (_) => const PinSetupScreen(mode: PinSetupMode.create, forced: true)));
+      await Navigator.of(
+        context,
+      ).push(MaterialPageRoute<void>(builder: (_) => const PinSetupScreen(mode: PinSetupMode.create, forced: true)));
     } catch (_) {
       // Serveur sans la connexion par code, ou réseau indisponible : redemandé au prochain lancement.
     }
@@ -244,9 +253,11 @@ class _HomeShellState extends State<HomeShell> with RouteAware, WidgetsBindingOb
       if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
       await prefs.setBool(_mysteryShownKey, true);
       if (!mounted) return;
-      await Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => MysteryBoxScreen(service: service, initial: st),
-      ));
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => MysteryBoxScreen(service: service, initial: st),
+        ),
+      );
     } catch (_) {
       // Sans réseau : proposée au prochain lancement.
     }
@@ -299,24 +310,53 @@ class _HomeShellState extends State<HomeShell> with RouteAware, WidgetsBindingOb
   Widget build(BuildContext context) {
     final session = Session.of(context);
     return Scaffold(
-      body: IndexedStack(index: _index, children: [
-        _lazy(0, const DiscoveryScreen()),
-        _lazy(_exploreTab, ExploreScreen(onDiscover: () => _select(0))),
-        _lazy(
-          _messagesTab,
-          ConversationsScreen(key: ValueKey<String>('messages-$_messagesReload'), onDiscover: () => _select(0)),
-        ),
-        _lazy(_communityTab, const CommunityScreen()),
-        _lazy(4, const ProfileScreen()),
-      ]),
+      body: Column(
+        children: [
+          if (session.me?.isReadOnlyPreview == true)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(12, 8, 12, 0),
+              child: InfoBanner(
+                icon: Icons.hourglass_top,
+                text:
+                    'Aperçu en lecture seule pendant la revue des photos. Les profils approuvés restent consultables ; '
+                    'vos photos sont masquées et les likes, fleurs, publications et autres interactions sont bloqués '
+                    'jusqu’à la validation complète.',
+              ),
+            ),
+          Expanded(
+            child: IndexedStack(
+              index: _index,
+              children: [
+                _lazy(0, const DiscoveryScreen()),
+                _lazy(_exploreTab, ExploreScreen(onDiscover: () => _select(0))),
+                _lazy(
+                  _messagesTab,
+                  ConversationsScreen(key: ValueKey<String>('messages-$_messagesReload'), onDiscover: () => _select(0)),
+                ),
+                _lazy(_communityTab, const CommunityScreen()),
+                _lazy(4, const ProfileScreen()),
+              ],
+            ),
+          ),
+        ],
+      ),
       bottomNavigationBar: ZayaTabBar(
         index: _index,
         onChanged: _select,
         badges: <int, int>{_exploreTab: session.likesBadge, _messagesTab: session.unreadBadge},
         items: [
-          ZTabItem(label: 'Mariage', builder: (on, color) => ZIcon(ZGlyph.ring, filled: on, color: color)),
-          ZTabItem(label: 'Explorer', builder: (on, color) => ZIcon(ZGlyph.hearts, filled: on, color: color)),
-          ZTabItem(label: 'Messages', builder: (on, color) => ZIcon(ZGlyph.chat, filled: on, color: color)),
+          ZTabItem(
+            label: 'Mariage',
+            builder: (on, color) => ZIcon(ZGlyph.ring, filled: on, color: color),
+          ),
+          ZTabItem(
+            label: 'Explorer',
+            builder: (on, color) => ZIcon(ZGlyph.hearts, filled: on, color: color),
+          ),
+          ZTabItem(
+            label: 'Messages',
+            builder: (on, color) => ZIcon(ZGlyph.chat, filled: on, color: color),
+          ),
           const ZTabItem(icon: Icons.groups_outlined, activeIcon: Icons.groups, label: 'Communauté'),
           // Ma photo de profil, entourée d'un trait foncé quand l'onglet est ouvert (à défaut de photo : mon
           // initiale). Taille fixe : l'avatar ne grossit pas, la barre ne bouge pas.
@@ -328,11 +368,7 @@ class _HomeShellState extends State<HomeShell> with RouteAware, WidgetsBindingOb
                 shape: BoxShape.circle,
                 border: Border.all(color: on ? ZColors.ink : Colors.transparent, width: 1.8),
               ),
-              child: RemoteAvatar(
-                name: session.me?.displayName ?? '',
-                photoPath: session.me?.mainPhotoPath,
-                size: 22,
-              ),
+              child: RemoteAvatar(name: session.me?.displayName ?? '', photoPath: session.me?.mainPhotoPath, size: 22),
             ),
           ),
         ],

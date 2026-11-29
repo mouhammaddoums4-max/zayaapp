@@ -9,8 +9,13 @@ import 'models.dart';
 import 'repository.dart';
 
 class _DemoPerson {
-  const _DemoPerson(this.profile,
-      {this.maritalStatus = 'single', this.education, this.heightCm, this.childrenCount = 0});
+  const _DemoPerson(
+    this.profile, {
+    this.maritalStatus = 'single',
+    this.education,
+    this.heightCm,
+    this.childrenCount = 0,
+  });
   final DiscoveryProfile profile;
   final String maritalStatus;
   final String? education;
@@ -318,24 +323,24 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   /// Mêmes clés que `app_config` (lisible par tous) ; aucun numéro WhatsApp de support en démo.
   @override
   Future<Map<String, Object?>> publicConfig() async => const <String, Object?>{
-        'active_languages': ['fr', 'en'],
-        'support_whatsapp': '',
-        // ZAYA 2.0 et demandes du 25/11/2026 (migrations 0067 à 0071) : tout est actif en démo.
-        'feature_match_of_day_enabled': true,
-        'feature_pulse_enabled': true,
-        'feature_invitation_enabled': true,
-        'feature_surprise_enabled': true,
-        'feature_challenge_enabled': true,
-        'feature_questions_enabled': true,
-        'flowers_enabled': true,
-        'flower_compliments_enabled': true,
-        'chat_media_enabled': true,
-        'chat_media_max_size_bytes': 10485760,
-        'flowers_per_day': 3,
-        'pin_login_enabled': true,
-        'max_profile_photos': 6,
-        'min_profile_photos': 3,
-      };
+    'active_languages': ['fr', 'en'],
+    'support_whatsapp': '',
+    // ZAYA 2.0 et demandes du 25/11/2026 (migrations 0067 à 0071) : tout est actif en démo.
+    'feature_match_of_day_enabled': true,
+    'feature_pulse_enabled': true,
+    'feature_invitation_enabled': true,
+    'feature_surprise_enabled': true,
+    'feature_challenge_enabled': true,
+    'feature_questions_enabled': true,
+    'flowers_enabled': true,
+    'flower_compliments_enabled': true,
+    'chat_media_enabled': true,
+    'chat_media_max_size_bytes': 10485760,
+    'flowers_per_day': 3,
+    'pin_login_enabled': true,
+    'max_profile_photos': 6,
+    'min_profile_photos': 3,
+  };
 
   @override
   Future<void> requestOtp(String phone) async {}
@@ -386,7 +391,7 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
         '6543',
         '5432',
         '4321',
-        '3210'
+        '3210',
       }.contains(p);
 
   /// Dernier compte démo, gardé après une déconnexion pour pouvoir s'y reconnecter par code.
@@ -494,74 +499,74 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
 
   @override
   Future<List<City>> cities() async => const <City>[
-        City(1, 'Conakry — Kaloum'),
-        City(2, 'Conakry — Dixinn'),
-        City(3, 'Conakry — Matam'),
-        City(4, 'Conakry — Ratoma'),
-        City(5, 'Conakry — Matoto'),
-        City(11, 'Conakry — Gbessia'),
-        City(12, 'Conakry — Kagb\u00E9len'),
-        City(13, 'Conakry — Lambanyi'),
-        City(14, 'Conakry — Man\u00E9ah'),
-        City(15, 'Conakry — Sanoyah'),
-        City(16, 'Conakry — Sonfonia'),
-        City(17, 'Conakry — Tombolia'),
-        City(18, 'Conakry — Kassa'),
-        City(6, 'Kindia'),
-        City(7, 'Labé'),
-        City(8, 'Kankan'),
-        City(9, 'Boké'),
-        City(10, 'N’Zérékoré'),
-      ];
+    City(1, 'Conakry — Kaloum'),
+    City(2, 'Conakry — Dixinn'),
+    City(3, 'Conakry — Matam'),
+    City(4, 'Conakry — Ratoma'),
+    City(5, 'Conakry — Matoto'),
+    City(11, 'Conakry — Gbessia'),
+    City(12, 'Conakry — Kagb\u00E9len'),
+    City(13, 'Conakry — Lambanyi'),
+    City(14, 'Conakry — Man\u00E9ah'),
+    City(15, 'Conakry — Sanoyah'),
+    City(16, 'Conakry — Sonfonia'),
+    City(17, 'Conakry — Tombolia'),
+    City(18, 'Conakry — Kassa'),
+    City(6, 'Kindia'),
+    City(7, 'Labé'),
+    City(8, 'Kankan'),
+    City(9, 'Boké'),
+    City(10, 'N’Zérékoré'),
+  ];
 
   /// Même référentiel que le seed serveur (supabase/seed/seed.sql).
   @override
   Future<List<Country>> countries() async => const <Country>[
-        Country('GN', 'Guinée', 'Guinea'),
-        Country('SN', 'Sénégal', 'Senegal'),
-        Country('CI', 'Côte d’Ivoire', 'Côte d’Ivoire'),
-        Country('ML', 'Mali', 'Mali'),
-        Country('SL', 'Sierra Leone', 'Sierra Leone'),
-        Country('LR', 'Libéria', 'Liberia'),
-        Country('GW', 'Guinée-Bissau', 'Guinea-Bissau'),
-        Country('GM', 'Gambie', 'Gambia'),
-        Country('FR', 'France', 'France'),
-      ];
+    Country('GN', 'Guinée', 'Guinea'),
+    Country('SN', 'Sénégal', 'Senegal'),
+    Country('CI', 'Côte d’Ivoire', 'Côte d’Ivoire'),
+    Country('ML', 'Mali', 'Mali'),
+    Country('SL', 'Sierra Leone', 'Sierra Leone'),
+    Country('LR', 'Libéria', 'Liberia'),
+    Country('GW', 'Guinée-Bissau', 'Guinea-Bissau'),
+    Country('GM', 'Gambie', 'Gambia'),
+    Country('FR', 'France', 'France'),
+  ];
 
   @override
   Future<List<EducationLevel>> educationLevels() async => const <EducationLevel>[
-        // Mêmes valeurs de départ que le serveur (0052).
-        EducationLevel('none', 'Sans diplôme', labelEn: 'No diploma'),
-        EducationLevel('primary', 'Primaire (CEPE)', labelEn: 'Primary school'),
-        EducationLevel('middle', 'Collège (BEPC)', labelEn: 'Middle school'),
-        EducationLevel('bac', 'Baccalauréat', labelEn: 'High school diploma'),
-        EducationLevel('vocational', 'Formation professionnelle', labelEn: 'Vocational training'),
-        EducationLevel('bac2', 'Bac +2 (BTS, DUT)', labelEn: 'Two-year degree'),
-        EducationLevel('licence', 'Licence (Bac +3)', labelEn: 'Bachelor’s degree'),
-        EducationLevel('master', 'Master (Bac +5)', labelEn: 'Master’s degree'),
-        EducationLevel('doctorate', 'Doctorat', labelEn: 'Doctorate'),
-      ];
+    // Mêmes valeurs de départ que le serveur (0052).
+    EducationLevel('none', 'Sans diplôme', labelEn: 'No diploma'),
+    EducationLevel('primary', 'Primaire (CEPE)', labelEn: 'Primary school'),
+    EducationLevel('middle', 'Collège (BEPC)', labelEn: 'Middle school'),
+    EducationLevel('bac', 'Baccalauréat', labelEn: 'High school diploma'),
+    EducationLevel('vocational', 'Formation professionnelle', labelEn: 'Vocational training'),
+    EducationLevel('bac2', 'Bac +2 (BTS, DUT)', labelEn: 'Two-year degree'),
+    EducationLevel('licence', 'Licence (Bac +3)', labelEn: 'Bachelor’s degree'),
+    EducationLevel('master', 'Master (Bac +5)', labelEn: 'Master’s degree'),
+    EducationLevel('doctorate', 'Doctorat', labelEn: 'Doctorate'),
+  ];
 
   @override
   Future<List<Profession>> professions() async => const <Profession>[
-        Profession(1, 'Administration publique'),
-        Profession(2, 'Agriculture / élevage'),
-        Profession(3, 'Commerce'),
-        Profession(4, 'Artisanat'),
-        Profession(5, 'Bâtiment / BTP'),
-        Profession(6, 'Transport / logistique'),
-        Profession(7, 'Santé'),
-        Profession(8, 'Éducation / enseignement'),
-        Profession(9, 'Informatique / télécoms'),
-        Profession(10, 'Banque / finance'),
-        Profession(11, 'Sécurité'),
-        Profession(12, 'Industrie / mines'),
-        Profession(13, 'Services'),
-        Profession(14, 'Étudiant(e)'),
-        Profession(15, 'Sans emploi'),
-        Profession(16, 'Retraité(e)'),
-        Profession(17, 'Travail domestique / ménager'),
-      ];
+    Profession(1, 'Administration publique'),
+    Profession(2, 'Agriculture / élevage'),
+    Profession(3, 'Commerce'),
+    Profession(4, 'Artisanat'),
+    Profession(5, 'Bâtiment / BTP'),
+    Profession(6, 'Transport / logistique'),
+    Profession(7, 'Santé'),
+    Profession(8, 'Éducation / enseignement'),
+    Profession(9, 'Informatique / télécoms'),
+    Profession(10, 'Banque / finance'),
+    Profession(11, 'Sécurité'),
+    Profession(12, 'Industrie / mines'),
+    Profession(13, 'Services'),
+    Profession(14, 'Étudiant(e)'),
+    Profession(15, 'Sans emploi'),
+    Profession(16, 'Retraité(e)'),
+    Profession(17, 'Travail domestique / ménager'),
+  ];
 
   @override
   Future<MyProfile?> loadMyProfile() async => _profile;
@@ -576,7 +581,11 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
     }
     _gender = d.gender ?? 'homme';
     _prefs = DiscoveryPrefs(
-        ageMin: d.ageMin, ageMax: d.ageMax, confessionMode: d.confessionMode, confessions: [...d.selectedConfessions]);
+      ageMin: d.ageMin,
+      ageMax: d.ageMax,
+      confessionMode: d.confessionMode,
+      confessions: [...d.selectedConfessions],
+    );
     _profile = MyProfile(
       id: _me,
       displayName: d.displayName.trim(),
@@ -611,20 +620,23 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
     final now = DateTime.now();
     _messages[matchId] = <ChatMessage>[
       ChatMessage(
-          id: 'seed-1',
-          senderId: friend.id,
-          body: 'Bonjour ! Heureux de ce match 😊',
-          createdAt: now.subtract(const Duration(hours: 3))),
+        id: 'seed-1',
+        senderId: friend.id,
+        body: 'Bonjour ! Heureux de ce match 😊',
+        createdAt: now.subtract(const Duration(hours: 3)),
+      ),
       ChatMessage(
-          id: 'seed-2',
-          senderId: _me,
-          body: 'Bonjour ${friend.displayName}, moi aussi. Comment se passe ta semaine ?',
-          createdAt: now.subtract(const Duration(hours: 2, minutes: 40))),
+        id: 'seed-2',
+        senderId: _me,
+        body: 'Bonjour ${friend.displayName}, moi aussi. Comment se passe ta semaine ?',
+        createdAt: now.subtract(const Duration(hours: 2, minutes: 40)),
+      ),
       ChatMessage(
-          id: 'seed-3',
-          senderId: friend.id,
-          body: 'Très bien, merci. Si tu veux, voici mon numéro : +224 622 11 22 33',
-          createdAt: now.subtract(const Duration(hours: 2))),
+        id: 'seed-3',
+        senderId: friend.id,
+        body: 'Très bien, merci. Si tu veux, voici mon numéro : +224 622 11 22 33',
+        createdAt: now.subtract(const Duration(hours: 2)),
+      ),
     ];
 
     // Un match terminé par l'autre personne il y a deux jours : historique relisible, plus d'envoi possible.
@@ -634,26 +646,30 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
     final endedId = 'match-$formerId';
     _messages[endedId] = <ChatMessage>[
       ChatMessage(
-          id: 'ended-1',
-          senderId: formerId,
-          body: 'Bonjour, enchanté(e) de faire ta connaissance.',
-          createdAt: now.subtract(const Duration(days: 4))),
+        id: 'ended-1',
+        senderId: formerId,
+        body: 'Bonjour, enchanté(e) de faire ta connaissance.',
+        createdAt: now.subtract(const Duration(days: 4)),
+      ),
       ChatMessage(
-          id: 'ended-2',
-          senderId: _me,
-          body: 'Bonjour ! De même, merci pour ton message.',
-          createdAt: now.subtract(const Duration(days: 4, hours: -1))),
+        id: 'ended-2',
+        senderId: _me,
+        body: 'Bonjour ! De même, merci pour ton message.',
+        createdAt: now.subtract(const Duration(days: 4, hours: -1)),
+      ),
     ];
     _ended
       ..clear()
-      ..add(EndedMatch(
-        matchId: endedId,
-        userId: formerId,
-        displayName: formerName,
-        matchedAt: now.subtract(const Duration(days: 5)),
-        endedAt: now.subtract(const Duration(days: 2)),
-        endedByMe: false,
-      ));
+      ..add(
+        EndedMatch(
+          matchId: endedId,
+          userId: formerId,
+          displayName: formerName,
+          matchedAt: now.subtract(const Duration(days: 5)),
+          endedAt: now.subtract(const Duration(days: 2)),
+          endedByMe: false,
+        ),
+      );
   }
 
   @override
@@ -739,9 +755,8 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
 
   @override
   Future<List<MyPhoto>> myPhotos() async => [
-        for (var i = 0; i < _demoPhotos.length; i++)
-          MyPhoto(id: _demoPhotos[i].id, path: _demoPhotos[i].path, position: i),
-      ];
+    for (var i = 0; i < _demoPhotos.length; i++) MyPhoto(id: _demoPhotos[i].id, path: _demoPhotos[i].path, position: i),
+  ];
 
   void _syncDemoPhotos() {
     final p = _profile;
@@ -765,10 +780,11 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   }
 
   @override
-  Future<String> requestVerification(Uint8List selfie) async {
+  Future<String> completePresenceCheck() async {
     final p = _profile;
     if (p == null || p.photoCount < 3) return 'not_enough_photos';
     // Mode démo : pas de modérateur, la validation est simulée immédiatement.
+    p.presenceCheckedAt = DateTime.now();
     p.verificationStatus = 'approved';
     return 'approved';
   }
@@ -781,16 +797,17 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
 
   @override
   Future<DiscoveryPrefs> loadPreferences() async => DiscoveryPrefs(
-      ageMin: _prefs.ageMin,
-      ageMax: _prefs.ageMax,
-      confessionMode: _prefs.confessionMode,
-      confessions: [..._prefs.confessions],
-      cityIds: [..._prefs.cityIds],
-      languages: [..._prefs.languages],
-      horizons: [..._prefs.horizons],
-      maritalStatuses: [..._prefs.maritalStatuses],
-      educationKeys: [..._prefs.educationKeys],
-      childrenMax: _prefs.childrenMax);
+    ageMin: _prefs.ageMin,
+    ageMax: _prefs.ageMax,
+    confessionMode: _prefs.confessionMode,
+    confessions: [..._prefs.confessions],
+    cityIds: [..._prefs.cityIds],
+    languages: [..._prefs.languages],
+    horizons: [..._prefs.horizons],
+    maritalStatuses: [..._prefs.maritalStatuses],
+    educationKeys: [..._prefs.educationKeys],
+    childrenMax: _prefs.childrenMax,
+  );
 
   @override
   Future<void> savePreferences(DiscoveryPrefs prefs) async {
@@ -915,7 +932,9 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
       final p = _person(userId)!.profile;
       final matchId = 'match-$userId';
       _matches.insert(
-          0, MatchSummary(matchId: matchId, userId: userId, displayName: p.displayName, isVerified: p.isVerified));
+        0,
+        MatchSummary(matchId: matchId, userId: userId, displayName: p.displayName, isVerified: p.isVerified),
+      );
       _messages[matchId] = <ChatMessage>[];
       return LikeResult(LikeStatus.matched, matchId: matchId);
     }
@@ -961,33 +980,33 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
 
   @override
   Future<List<DiscoveryProfile>> sentInterests() async => [
-        for (final id in _likedByMe)
-          if (!_blocked.containsKey(id) && !_matches.any((m) => m.userId == id) && _person(id) != null)
-            _person(id)!.profile,
-      ];
+    for (final id in _likedByMe)
+      if (!_blocked.containsKey(id) && !_matches.any((m) => m.userId == id) && _person(id) != null)
+        _person(id)!.profile,
+  ];
 
   @override
   Future<List<ExploreHistoryEntry>> explorationHistory() async => [
-        for (final id in _seen.toList().reversed.take(100))
-          if (_person(id) != null)
-            ExploreHistoryEntry(
-              profile: _person(id)!.profile,
-              action: _likedByMe.contains(id) ? 'like' : 'pass',
-              swipedAt: DateTime.now().subtract(Duration(minutes: _seen.length - _seen.toList().indexOf(id))),
-            ),
-      ];
+    for (final id in _seen.toList().reversed.take(100))
+      if (_person(id) != null)
+        ExploreHistoryEntry(
+          profile: _person(id)!.profile,
+          action: _likedByMe.contains(id) ? 'like' : 'pass',
+          swipedAt: DateTime.now().subtract(Duration(minutes: _seen.length - _seen.toList().indexOf(id))),
+        ),
+  ];
 
   @override
   Future<List<DiscoveryProfile>> sentLikesActivity() async => [
-        for (final id in _sentLikeHistory)
-          if (!_blocked.containsKey(id) && _person(id) != null) _person(id)!.profile,
-      ];
+    for (final id in _sentLikeHistory)
+      if (!_blocked.containsKey(id) && _person(id) != null) _person(id)!.profile,
+  ];
 
   @override
   Future<List<DiscoveryProfile>> viewedProfiles() async => [
-        for (final id in _viewed.toList().reversed)
-          if (!_blocked.containsKey(id) && _person(id) != null) _person(id)!.profile,
-      ];
+    for (final id in _viewed.toList().reversed)
+      if (!_blocked.containsKey(id) && _person(id) != null) _person(id)!.profile,
+  ];
 
   @override
   Future<List<DiscoveryProfile>> newMembers() async {
@@ -997,9 +1016,9 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
 
   @override
   Future<List<MatchSummary>> matches() async => [
-        for (final m in _matches)
-          if (!_blocked.containsKey(m.userId)) _withLastMessage(m),
-      ];
+    for (final m in _matches)
+      if (!_blocked.containsKey(m.userId)) _withLastMessage(m),
+  ];
 
   MatchSummary _withLastMessage(MatchSummary m) {
     ChatMessage? last;
@@ -1014,8 +1033,8 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
       lastMessage: last?.isAnimatedSticker == true
           ? 'GIF animé'
           : last?.isVoice == true
-              ? 'Note vocale'
-              : last?.body,
+          ? 'Note vocale'
+          : last?.body,
       lastAt: last?.createdAt,
     );
   }
@@ -1024,13 +1043,15 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   Future<void> unmatch(String matchId) async {
     for (final m in _matches.where((m) => m.matchId == matchId)) {
       _ended.insert(
-          0,
-          EndedMatch(
-              matchId: m.matchId,
-              userId: m.userId,
-              displayName: m.displayName,
-              endedAt: DateTime.now(),
-              endedByMe: true));
+        0,
+        EndedMatch(
+          matchId: m.matchId,
+          userId: m.userId,
+          displayName: m.displayName,
+          endedAt: DateTime.now(),
+          endedByMe: true,
+        ),
+      );
     }
     _matches.removeWhere((m) => m.matchId == matchId);
   }
@@ -1040,11 +1061,11 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
 
   @override
   Future<({int active, int limit})> conversationSlots() async => (
-        active: _matches
-            .where((m) => !_blocked.containsKey(m.userId) && (_messages[m.matchId] ?? const <ChatMessage>[]).isNotEmpty)
-            .length,
-        limit: 5,
-      );
+    active: _matches
+        .where((m) => !_blocked.containsKey(m.userId) && (_messages[m.matchId] ?? const <ChatMessage>[]).isNotEmpty)
+        .length,
+    limit: 5,
+  );
 
   @override
   Future<List<RematchRequest>> rematchRequests() async => const <RematchRequest>[];
@@ -1064,9 +1085,9 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
 
   @override
   Future<List<EndedMatch>> endedMatches() async => [
-        for (final e in _ended)
-          if (!_blocked.containsKey(e.userId)) e,
-      ];
+    for (final e in _ended)
+      if (!_blocked.containsKey(e.userId)) e,
+  ];
 
   void _emit(String matchId) =>
       _streams[matchId]?.add(List<ChatMessage>.unmodifiable(_messages[matchId] ?? const <ChatMessage>[]));
@@ -1120,10 +1141,10 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
 
   @override
   Future<List<DiscoveryProfile>> sentFlowers() async => [
-        for (final entry in _flowersSent.entries)
-          if (!_blocked.containsKey(entry.key) && _person(entry.key) != null)
-            _person(entry.key)!.profile.withFlowerNote(entry.value),
-      ];
+    for (final entry in _flowersSent.entries)
+      if (!_blocked.containsKey(entry.key) && _person(entry.key) != null)
+        _person(entry.key)!.profile.withFlowerNote(entry.value),
+  ];
 
   /// Une fleur reçue fictive, pour montrer l'emplacement en démo.
   @override
@@ -1185,13 +1206,18 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
     // Même règle que le serveur (0051) : un lien n'est ni stocké ni transmis.
     if (containsLink(body)) return SendResult.blocked('link');
     final scam = demoScamCategory(body);
-    _messages.putIfAbsent(matchId, () => <ChatMessage>[]).add(ChatMessage(
-        id: 'local-${_seq++}',
-        senderId: _me,
-        body: body.trim(),
-        createdAt: DateTime.now(),
-        replyToId: replyToId,
-        scamCategory: scam));
+    _messages
+        .putIfAbsent(matchId, () => <ChatMessage>[])
+        .add(
+          ChatMessage(
+            id: 'local-${_seq++}',
+            senderId: _me,
+            body: body.trim(),
+            createdAt: DateTime.now(),
+            replyToId: replyToId,
+            scamCategory: scam,
+          ),
+        );
     _emit(matchId);
     return SendResult.sent(warning: scam);
   }
@@ -1203,15 +1229,19 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
     if ((_messages[matchId] ?? const <ChatMessage>[]).isEmpty && slots.active >= slots.limit) {
       return SendResult.activeLimit(slots.limit);
     }
-    _messages.putIfAbsent(matchId, () => <ChatMessage>[]).add(ChatMessage(
-          id: 'local-${_seq++}',
-          senderId: _me,
-          body: 'Note vocale',
-          createdAt: DateTime.now(),
-          kind: 'voice',
-          mediaPath: localFilePath,
-          mediaDurationSeconds: durationSeconds,
-        ));
+    _messages
+        .putIfAbsent(matchId, () => <ChatMessage>[])
+        .add(
+          ChatMessage(
+            id: 'local-${_seq++}',
+            senderId: _me,
+            body: 'Note vocale',
+            createdAt: DateTime.now(),
+            kind: 'voice',
+            mediaPath: localFilePath,
+            mediaDurationSeconds: durationSeconds,
+          ),
+        );
     _emit(matchId);
     return const SendResult.sent();
   }
@@ -1223,16 +1253,20 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
     if ((_messages[matchId] ?? const <ChatMessage>[]).isEmpty && slots.active >= slots.limit) {
       return SendResult.activeLimit(slots.limit);
     }
-    _messages.putIfAbsent(matchId, () => <ChatMessage>[]).add(ChatMessage(
-          id: 'local-${_seq++}',
-          senderId: _me,
-          body: fileName,
-          createdAt: DateTime.now(),
-          kind: 'media',
-          mediaPath: 'local:$localFilePath',
-          mediaMimeType: mimeType,
-          mediaFileName: fileName,
-        ));
+    _messages
+        .putIfAbsent(matchId, () => <ChatMessage>[])
+        .add(
+          ChatMessage(
+            id: 'local-${_seq++}',
+            senderId: _me,
+            body: fileName,
+            createdAt: DateTime.now(),
+            kind: 'media',
+            mediaPath: 'local:$localFilePath',
+            mediaMimeType: mimeType,
+            mediaFileName: fileName,
+          ),
+        );
     _emit(matchId);
     return const SendResult.sent();
   }
@@ -1244,15 +1278,19 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
     if ((_messages[matchId] ?? const <ChatMessage>[]).isEmpty && slots.active >= slots.limit) {
       return SendResult.activeLimit(slots.limit);
     }
-    _messages.putIfAbsent(matchId, () => <ChatMessage>[]).add(ChatMessage(
-          id: 'local-${_seq++}',
-          senderId: _me,
-          body: 'Position partagée',
-          createdAt: DateTime.now(),
-          kind: 'location',
-          locationLatitude: latitude,
-          locationLongitude: longitude,
-        ));
+    _messages
+        .putIfAbsent(matchId, () => <ChatMessage>[])
+        .add(
+          ChatMessage(
+            id: 'local-${_seq++}',
+            senderId: _me,
+            body: 'Position partagée',
+            createdAt: DateTime.now(),
+            kind: 'location',
+            locationLatitude: latitude,
+            locationLongitude: longitude,
+          ),
+        );
     _emit(matchId);
     return const SendResult.sent();
   }
@@ -1275,14 +1313,18 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
     if ((_messages[matchId] ?? const <ChatMessage>[]).isEmpty && slots.active >= slots.limit) {
       return SendResult.activeLimit(slots.limit);
     }
-    _messages.putIfAbsent(matchId, () => <ChatMessage>[]).add(ChatMessage(
-          id: 'local-${_seq++}',
-          senderId: _me,
-          body: 'Animation',
-          createdAt: DateTime.now(),
-          kind: 'sticker',
-          stickerId: stickerId,
-        ));
+    _messages
+        .putIfAbsent(matchId, () => <ChatMessage>[])
+        .add(
+          ChatMessage(
+            id: 'local-${_seq++}',
+            senderId: _me,
+            body: 'Animation',
+            createdAt: DateTime.now(),
+            kind: 'sticker',
+            stickerId: stickerId,
+          ),
+        );
     _emit(matchId);
     return const SendResult.sent();
   }
@@ -1306,12 +1348,13 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
       if (i >= 0) {
         final m = e.value[i];
         e.value[i] = ChatMessage(
-            id: m.id,
-            senderId: m.senderId,
-            body: body.trim(),
-            createdAt: m.createdAt,
-            edited: true,
-            replyToId: m.replyToId);
+          id: m.id,
+          senderId: m.senderId,
+          body: body.trim(),
+          createdAt: m.createdAt,
+          edited: true,
+          replyToId: m.replyToId,
+        );
         _emit(e.key);
       }
     }
@@ -1352,12 +1395,18 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   }
 
   @override
-  Future<List<BlockedUser>> blockedUsers() async =>
-      [for (final e in _blocked.entries) BlockedUser(userId: e.key, displayName: e.value)];
+  Future<List<BlockedUser>> blockedUsers() async => [
+    for (final e in _blocked.entries) BlockedUser(userId: e.key, displayName: e.value),
+  ];
 
   @override
-  Future<void> report(String userId,
-      {required String context, required String reason, String? details, String? matchId}) async {}
+  Future<void> report(
+    String userId, {
+    required String context,
+    required String reason,
+    String? details,
+    String? matchId,
+  }) async {}
 
   @override
   Future<DateTime> requestAccountDeletion() async {
@@ -1405,7 +1454,7 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
             'category': t.category,
             'message': t.message,
             'status': t.status,
-            'created_at': t.createdAt.toIso8601String()
+            'created_at': t.createdAt.toIso8601String(),
           },
       ],
     });
@@ -1418,7 +1467,8 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   @override
   Future<List<LegalDocument>> legalDocuments() async {
     final published = DateTime(2026, 11, 16);
-    const body = 'Texte provisoire affiché en mode démo. La version officielle sera publiée par ZAYA après '
+    const body =
+        'Texte provisoire affiché en mode démo. La version officielle sera publiée par ZAYA après '
         'validation juridique.';
     return [
       for (final kind in ['tos', 'privacy', 'community'])
@@ -1437,14 +1487,15 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
       throw Exception('SUPPORT_RATE_LIMITED');
     }
     _tickets.insert(
-        0,
-        SupportTicket(
-          id: 'ticket-${_seq++}',
-          category: category,
-          message: text.length > 2000 ? text.substring(0, 2000) : text,
-          status: 'open',
-          createdAt: DateTime.now(),
-        ));
+      0,
+      SupportTicket(
+        id: 'ticket-${_seq++}',
+        category: category,
+        message: text.length > 2000 ? text.substring(0, 2000) : text,
+        status: 'open',
+        createdAt: DateTime.now(),
+      ),
+    );
   }
 
   @override
@@ -1535,8 +1586,7 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
     String? promoCode,
     int? promoPercent,
     int? promoLimit,
-  }) async =>
-      throw Exception('FORBIDDEN');
+  }) async => throw Exception('FORBIDDEN');
 
   @override
   Future<String> uploadEventPoster(Uint8List bytes, {required String extension}) async => throw Exception('FORBIDDEN');

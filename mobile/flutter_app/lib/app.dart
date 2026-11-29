@@ -17,6 +17,7 @@ import 'features/app/app_update.dart';
 import 'features/app/rating_prompt.dart';
 import 'features/home/home_shell.dart';
 import 'features/onboarding/welcome_screen.dart';
+import 'features/profile/verification_screen.dart';
 import 'features/security/app_lock.dart';
 import 'features/security/lock_screen.dart';
 
@@ -474,7 +475,11 @@ class _RootGate extends StatelessWidget {
       page = RequiredUpdateScreen(status: session.update);
     } else {
       final me = session.me;
-      if (me == null || me.status == 'draft') {
+      if (me == null) {
+        page = const WelcomeScreen();
+      } else if (me.status == 'draft' && me.verificationStatus != 'not_requested') {
+        page = const VerificationScreen(requiredAtSignup: true);
+      } else if (me.status == 'draft') {
         page = const WelcomeScreen();
       } else if (me.status == 'suspended' || me.status == 'banned' || me.status == 'deleted') {
         page = _RestrictedAccount(status: me.status);
@@ -503,10 +508,7 @@ class _ReturningMemberLoadingState extends State<_ReturningMemberLoading> {
   void initState() {
     super.initState();
     // Hide Android's navigation bar while the returning-member loader is visible.
-    unawaited(SystemChrome.setEnabledSystemUIMode(
-      SystemUiMode.manual,
-      overlays: const [SystemUiOverlay.top],
-    ));
+    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: const [SystemUiOverlay.top]));
   }
 
   @override
@@ -517,19 +519,23 @@ class _ReturningMemberLoadingState extends State<_ReturningMemberLoading> {
 
   @override
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.light.copyWith(
-          statusBarColor: Colors.transparent,
-          systemNavigationBarColor: Colors.white,
-          systemNavigationBarDividerColor: Colors.white,
-          systemNavigationBarIconBrightness: Brightness.dark,
-        ),
-        child: Scaffold(
-          body: SizedBox.expand(
-            child: DecoratedBox(
-              decoration: const BoxDecoration(gradient: ZColors.brandGradient),
-              child: Stack(fit: StackFit.expand, children: [
-                Center(
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+    value: SystemUiOverlayStyle.light.copyWith(
+      statusBarColor: Colors.transparent,
+      systemNavigationBarColor: Colors.white,
+      systemNavigationBarDividerColor: Colors.white,
+      systemNavigationBarIconBrightness: Brightness.dark,
+    ),
+    child: Scaffold(
+      body: SizedBox.expand(
+        child: DecoratedBox(
+          decoration: const BoxDecoration(gradient: ZColors.brandGradient),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
                     Image.asset(
                       'assets/brand/zaya_logo.png',
                       width: 112,
@@ -539,41 +545,45 @@ class _ReturningMemberLoadingState extends State<_ReturningMemberLoading> {
                       excludeFromSemantics: true,
                     ),
                     const SizedBox(height: 5),
-                    Text('Zaya',
-                        style: GoogleFonts.sora(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 1.1,
-                          color: Colors.white,
-                        )),
+                    Text(
+                      'Zaya',
+                      style: GoogleFonts.sora(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 1.1,
+                        color: Colors.white,
+                      ),
+                    ),
                     const SizedBox(height: 22),
                     const SizedBox(
                       width: 22,
                       height: 22,
                       child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                     ),
-                  ]),
+                  ],
                 ),
-                Positioned(
-                  left: 12,
-                  right: 12,
-                  bottom: 18,
-                  child: Text(
-                    'Powered by Nexa Group',
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.inter(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: 0.35,
-                      color: Colors.white.withValues(alpha: 0.8),
-                    ),
+              ),
+              Positioned(
+                left: 12,
+                right: 12,
+                bottom: 18,
+                child: Text(
+                  'Powered by Nexa Group',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.inter(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: 0.35,
+                    color: Colors.white.withValues(alpha: 0.8),
                   ),
                 ),
-              ]),
-            ),
+              ),
+            ],
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// Compte suspendu ou banni : explication claire, recours possible, déconnexion.
@@ -589,36 +599,37 @@ class _RestrictedAccount extends StatelessWidget {
       body: SafeArea(
         child: FillOrScroll(
           padding: const EdgeInsets.all(28),
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            const Icon(Icons.lock_outline, size: 56, color: ZColors.danger),
-            const SizedBox(height: 20),
-            Text(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.lock_outline, size: 56, color: ZColors.danger),
+              const SizedBox(height: 20),
+              Text(
                 suspended
                     ? 'Compte suspendu'
                     : banned
-                        ? 'Compte banni'
-                        : 'Compte fermé',
+                    ? 'Compte banni'
+                    : 'Compte fermé',
                 style: Theme.of(context).textTheme.headlineMedium,
-                textAlign: TextAlign.center),
-            const SizedBox(height: 12),
-            Text(
-              suspended
-                  ? 'Votre compte est temporairement suspendu à la suite d’un examen de modération. '
-                      'Vous pouvez demander un réexamen auprès de l’assistance ZAYA.'
-                  : banned
-                      ? 'Votre compte a été banni après plusieurs violations consécutives des règles de messagerie. '
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                suspended
+                    ? 'Votre compte est temporairement suspendu à la suite d’un examen de modération. '
                           'Vous pouvez demander un réexamen auprès de l’assistance ZAYA.'
-                      : 'Ce compte n’est plus accessible. Si vous pensez qu’il s’agit d’une erreur, '
+                    : banned
+                    ? 'Votre compte a été banni après plusieurs violations consécutives des règles de messagerie. '
+                          'Vous pouvez demander un réexamen auprès de l’assistance ZAYA.'
+                    : 'Ce compte n’est plus accessible. Si vous pensez qu’il s’agit d’une erreur, '
                           'vous pouvez demander un réexamen auprès de l’assistance ZAYA.',
-              style: Theme.of(context).textTheme.bodyLarge,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 28),
-            OutlinedButton(
-              onPressed: () => Session.read(context).signOut(),
-              child: const Text('Se déconnecter'),
-            ),
-          ]),
+                style: Theme.of(context).textTheme.bodyLarge,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 28),
+              OutlinedButton(onPressed: () => Session.read(context).signOut(), child: const Text('Se déconnecter')),
+            ],
+          ),
         ),
       ),
     );

@@ -62,6 +62,11 @@ const marqueurs = {
   '0098_storage_policy_helper_permissions': `position('cfg_bool(''chat_media_enabled'', false)' in pg_get_functiondef('public.can_upload_chat_media()'::regprocedure)) > 0
     and exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects'
       and policyname = 'chat_media_upload_match_member' and position('case' in lower(coalesce(with_check, ''))) > 0)`,
+  '0099_presence_check_required_signup': `to_regprocedure('public.complete_presence_check()') is not null
+    and exists (select 1 from information_schema.columns where table_schema = 'public'
+      and table_name = 'profiles' and column_name = 'presence_checked_at')
+    and position('update profile_photos set moderation' in lower(pg_get_functiondef('public.admin_decide_verification(uuid,verification_status,text)'::regprocedure))) = 0
+    and (select count(*) from pg_trigger where not tgisinternal and tgname like 'preview_guard_%') >= 11`,
 };
 
 const lots = [
@@ -264,6 +269,15 @@ const lots = [
       [`to_regprocedure('public.can_upload_chat_media()') is null`, `La migration 0075 (pieces jointes de messagerie) doit d'abord etre appliquee.`],
     ],
     migrations: ['0098_storage_policy_helper_permissions'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0099_0099.sql',
+    titre: 'migration 0099 (controle de presence automatique a l’inscription, photos toujours moderees)',
+    prealable: [
+      [`to_regprocedure('public.complete_onboarding()') is null or to_regprocedure('public.admin_decide_verification(uuid,verification_status,text)') is null`, `Le socle des profils et de la verification doit d'abord etre applique.`],
+    ],
+    migrations: ['0099_presence_check_required_signup'],
     apres: [],
   },
 ];

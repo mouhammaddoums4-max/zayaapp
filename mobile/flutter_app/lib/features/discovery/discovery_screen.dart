@@ -235,12 +235,17 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
     }
     setState(() => _acting = true);
     // Sans réseau, le profil pourra simplement être proposé à nouveau plus tard.
-    session.repo.pass(profile.id).then((_) {
-      final q = session.feed.quota;
-      if (q != null && q.remaining > 0) session.feed.setRemaining(q.remaining - 1);
-    }, onError: (Object e) {
-      if (e.toString().contains('SWIPE_QUOTA_REACHED')) session.feed.setRemaining(0);
-    });
+    session.repo
+        .pass(profile.id)
+        .then(
+          (_) {
+            final q = session.feed.quota;
+            if (q != null && q.remaining > 0) session.feed.setRemaining(q.remaining - 1);
+          },
+          onError: (Object e) {
+            if (e.toString().contains('SWIPE_QUOTA_REACHED')) session.feed.setRemaining(0);
+          },
+        );
     await _animateTo(_exit(-1));
     if (!mounted) return;
     // Remise au centre et retrait de la carte dans la même image : la suivante prend sa place sans saut.
@@ -269,19 +274,24 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
       builder: (sheetContext) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Row(children: [
-              const Icon(Icons.campaign_outlined, size: 18, color: ZColors.muted),
-              const SizedBox(width: 8),
-              Expanded(child: Text('Sponsorisé', style: Theme.of(sheetContext).textTheme.labelMedium)),
-              IconButton(
-                tooltip: 'Fermer',
-                onPressed: () => Navigator.pop(sheetContext),
-                icon: const Icon(Icons.close_rounded),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.campaign_outlined, size: 18, color: ZColors.muted),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text('Sponsorisé', style: Theme.of(sheetContext).textTheme.labelMedium)),
+                  IconButton(
+                    tooltip: 'Fermer',
+                    onPressed: () => Navigator.pop(sheetContext),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
               ),
-            ]),
-            FeedAdSlot(ads: _marriageAds, slot: slot),
-          ]),
+              FeedAdSlot(ads: _marriageAds, slot: slot),
+            ],
+          ),
         ),
       ),
     );
@@ -371,25 +381,26 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
           builder: (dialogContext, setDialogState) => AlertDialog(
             icon: const Icon(Icons.local_florist_rounded, color: ZColors.premium),
             title: Text(dialogContext.s.flowerComplimentTitle),
-            content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(dialogContext.s.flowerComplimentHint),
-              const SizedBox(height: 12),
-              TextField(
-                controller: controller,
-                autofocus: true,
-                minLines: 2,
-                maxLines: 4,
-                maxLength: 160,
-                textCapitalization: TextCapitalization.sentences,
-                onChanged: (_) => setDialogState(() {}),
-                decoration: const InputDecoration(border: OutlineInputBorder()),
-              ),
-            ]),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(dialogContext.s.flowerComplimentHint),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: controller,
+                  autofocus: true,
+                  minLines: 2,
+                  maxLines: 4,
+                  maxLength: 160,
+                  textCapitalization: TextCapitalization.sentences,
+                  onChanged: (_) => setDialogState(() {}),
+                  decoration: const InputDecoration(border: OutlineInputBorder()),
+                ),
+              ],
+            ),
             actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                child: Text(dialogContext.s.cancel),
-              ),
+              TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(dialogContext.s.cancel)),
               FilledButton.icon(
                 onPressed: controller.text.trim().isEmpty
                     ? null
@@ -412,6 +423,14 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
     // Un geste vif compte même s'il est court (lancer de carte).
     final velocity = details.primaryVelocity ?? 0;
     final flung = velocity.abs() > 900 && dx.abs() > width * 0.08 && velocity.sign == dx.sign;
+    if (Session.read(context).me?.isReadOnlyPreview == true) {
+      if (dx.abs() > width * 0.16 || flung) {
+        _previewNext(profile, dx == 0 ? 1 : dx.sign.toInt());
+      } else {
+        _animateTo(Offset.zero);
+      }
+      return;
+    }
     if (dx > width * 0.28 || (flung && dx > 0)) {
       _like(profile);
     } else if (dx < -width * 0.28 || (flung && dx < 0)) {
@@ -419,6 +438,19 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
     } else {
       _animateTo(Offset.zero);
     }
+  }
+
+  Future<void> _previewNext(DiscoveryProfile profile, int direction) async {
+    if (_acting) return;
+    final session = Session.read(context);
+    setState(() => _acting = true);
+    await _animateTo(_exit(direction == 0 ? 1 : direction));
+    if (!mounted) return;
+    _drag.value = Offset.zero;
+    _readingId.value = null;
+    setState(() => _acting = false);
+    // Aucun like ni passage n'est enregistré côté serveur pendant l'aperçu.
+    session.feed.remove(profile.id);
   }
 
   /// Retour au profil précédent (dernier profil passé, 0016) : il revient de la gauche, à sa place en tête.
@@ -465,25 +497,28 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
       context: context,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(
-            leading: const Icon(Icons.flag_outlined, color: ZColors.danger),
-            title: Text('Signaler ${profile.displayName}'),
-            onTap: () {
-              Navigator.of(sheetContext).pop();
-              showReportSheet(context, userId: profile.id, name: profile.displayName, reportContext: 'profile');
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.block, color: ZColors.danger),
-            title: Text('Bloquer ${profile.displayName}'),
-            onTap: () async {
-              Navigator.of(sheetContext).pop();
-              final feed = Session.read(context).feed;
-              if (await confirmBlock(context, userId: profile.id, name: profile.displayName)) feed.remove(profile.id);
-            },
-          ),
-        ]),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.flag_outlined, color: ZColors.danger),
+              title: Text('Signaler ${profile.displayName}'),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                showReportSheet(context, userId: profile.id, name: profile.displayName, reportContext: 'profile');
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.block, color: ZColors.danger),
+              title: Text('Bloquer ${profile.displayName}'),
+              onTap: () async {
+                Navigator.of(sheetContext).pop();
+                final feed = Session.read(context).feed;
+                if (await confirmBlock(context, userId: profile.id, name: profile.displayName)) feed.remove(profile.id);
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -515,31 +550,33 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
           value: onPhoto ? _statusOnPhoto : zSystemUi,
           child: Scaffold(
             backgroundColor: ZColors.bg,
-            body: Stack(children: [
-              // Fondu entre la recherche (ou un état vide) et les cartes.
-              Positioned.fill(
-                child: AnimatedSwitcher(
-                  duration: ZMotion.of(context, ZMotion.slow),
-                  switchInCurve: ZMotion.emphasized,
-                  layoutBuilder: (current, previous) =>
-                      Stack(fit: StackFit.expand, children: [...previous, if (current != null) current]),
-                  child: cards
-                      ? KeyedSubtree(key: const ValueKey<String>('cards'), child: _cards(context, session))
-                      : KeyedSubtree(key: const ValueKey<String>('state'), child: _state(context, session)),
+            body: Stack(
+              children: [
+                // Fondu entre la recherche (ou un état vide) et les cartes.
+                Positioned.fill(
+                  child: AnimatedSwitcher(
+                    duration: ZMotion.of(context, ZMotion.slow),
+                    switchInCurve: ZMotion.emphasized,
+                    layoutBuilder: (current, previous) =>
+                        Stack(fit: StackFit.expand, children: [...previous, if (current != null) current]),
+                    child: cards
+                        ? KeyedSubtree(key: const ValueKey<String>('cards'), child: _cards(context, session))
+                        : KeyedSubtree(key: const ValueKey<String>('state'), child: _state(context, session)),
+                  ),
                 ),
-              ),
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: _TopBar(
-                  onPhoto: onPhoto,
-                  hidden: reading,
-                  filtersActive: _filtersActive,
-                  onFilters: _openFilters,
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: _TopBar(
+                    onPhoto: onPhoto,
+                    hidden: reading,
+                    filtersActive: _filtersActive,
+                    onFilters: _openFilters,
+                  ),
                 ),
-              ),
-            ]),
+              ],
+            ),
           ),
         );
       },
@@ -551,12 +588,15 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
     final me = session.me;
     if (me == null || me.isVerified) return null;
     final pending = me.verificationStatus == 'pending';
+    final preview = me.isReadOnlyPreview;
     // Sur la photo, une phrase courte : le bouton « Vérifier » dit la suite.
-    final text = pending
-        ? 'Vérification en cours. Votre profil sera visible dès qu’elle sera validée.'
+    final text = preview
+        ? 'Aperçu en lecture seule : vous pouvez consulter ce profil. Les interactions seront activées après validation des photos.'
+        : pending
+        ? 'Terminez le contrôle caméra ; vos photos seront ensuite examinées par l’équipe.'
         : onPhoto
-            ? 'Votre profil n’est pas encore visible des autres membres.'
-            : 'Votre profil n’est pas encore visible des autres membres. Ajoutez 3 photos et faites-le vérifier.';
+        ? 'Votre profil n’est pas encore visible des autres membres.'
+        : 'Votre profil n’est pas encore visible des autres membres. Ajoutez 3 photos et faites-le vérifier.';
     void verify() => Navigator.of(context).push(zRoute<void>(const VerificationScreen()));
     if (!onPhoto) {
       return InfoBanner(
@@ -567,7 +607,10 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
             ? null
             : TextButton(
                 style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero, minimumSize: const Size(0, 32), foregroundColor: const Color(0xFF5C4100)),
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(0, 32),
+                  foregroundColor: const Color(0xFF5C4100),
+                ),
                 onPressed: verify,
                 child: const Text('Vérifier mon profil  →', style: TextStyle(fontWeight: FontWeight.w700)),
               ),
@@ -581,24 +624,34 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
         onTap: pending ? null : verify,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
-          child: Row(children: [
-            const Icon(Icons.verified_outlined, color: Color(0xFFFFD27A), size: 22),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(text,
+          child: Row(
+            children: [
+              const Icon(Icons.verified_outlined, color: Color(0xFFFFD27A), size: 22),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  text,
                   style: GoogleFonts.inter(
-                      fontSize: 12.5, height: 1.35, fontWeight: FontWeight.w600, color: Colors.white)),
-            ),
-            if (!pending) ...[
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(99)),
-                child: Text('Vérifier',
-                    style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700, color: ZColors.ink)),
+                    fontSize: 12.5,
+                    height: 1.35,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
+                ),
               ),
+              if (!pending) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(99)),
+                  child: Text(
+                    'Vérifier',
+                    style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700, color: ZColors.ink),
+                  ),
+                ),
+              ],
             ],
-          ]),
+          ),
         ),
       ),
     );
@@ -608,22 +661,20 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
   Widget _state(BuildContext context, Session session) {
     final top = MediaQuery.paddingOf(context).top + _topBarHeight;
     final banner = _verificationBanner(session, onPhoto: false);
-    return Column(children: [
-      SizedBox(height: top),
-      if (banner != null) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 6), child: banner),
-      Expanded(child: _stateBody(context, session)),
-    ]);
+    return Column(
+      children: [
+        SizedBox(height: top),
+        if (banner != null) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 6), child: banner),
+        Expanded(child: _stateBody(context, session)),
+      ],
+    );
   }
 
   Widget _stateBody(BuildContext context, Session session) {
     final feed = session.feed;
     final me = session.me;
     if (_locationChecking) {
-      return EmptyState(
-        icon: Icons.location_searching_rounded,
-        title: context.s.locationChecking,
-        message: '',
-      );
+      return EmptyState(icon: Icons.location_searching_rounded, title: context.s.locationChecking, message: '');
     }
     if (!_locationEnabled) {
       return EmptyState(
@@ -667,16 +718,20 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
       icon: Icons.search,
       title: 'Plus de profils pour le moment',
       message: 'De nouveaux membres rejoignent ZAYA chaque jour. Élargissez vos préférences ou revenez plus tard.',
-      action: Column(mainAxisSize: MainAxisSize.min, children: [
-        FilledButton(onPressed: _openFilters, child: const Text('Modifier mes préférences')),
-        const SizedBox(height: 8),
-        TextButton(onPressed: feed.load, child: const Text('Actualiser')),
-        TextButton.icon(
-          onPressed: _rewind,
-          icon: const Icon(Icons.replay_rounded, size: 20),
-          label: const Text('Revenir au profil précédent'),
-        ),
-      ]),
+      action: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FilledButton(onPressed: _openFilters, child: const Text('Modifier mes préférences')),
+          const SizedBox(height: 8),
+          TextButton(onPressed: feed.load, child: const Text('Actualiser')),
+          if (me?.isReadOnlyPreview != true)
+            TextButton.icon(
+              onPressed: _rewind,
+              icon: const Icon(Icons.replay_rounded, size: 20),
+              label: const Text('Revenir au profil précédent'),
+            ),
+        ],
+      ),
     );
   }
 
@@ -691,162 +746,182 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Stack(children: [
-        Positioned.fill(
-          // Glissement horizontal : aimer / passer. Le glissement vertical reste à la carte, qui défile pour montrer
-          // la suite du profil ; les deux gestes se départagent selon la direction du doigt.
-          child: GestureDetector(
-            onHorizontalDragUpdate: _acting ? null : (details) => _drag.value += Offset(details.delta.dx, 0),
-            onHorizontalDragEnd: _acting ? null : (details) => _onDragEnd(top, details),
-            child: Stack(children: [
-              // Carte de derrière puis carte du dessus, avec la même structure et une clé par profil :
-              // quand la carte de derrière passe devant, elle est conservée telle quelle (photo déjà
-              // affichée) au lieu d'être reconstruite sur le fond provisoire.
-              for (final profile in [if (next != null) next, top])
-                Positioned.fill(
-                  key: ValueKey<String>(profile.id),
-                  child: ValueListenableBuilder<Offset>(
-                    valueListenable: _drag,
-                    // La carte est dessinée une fois ; pendant le geste, elle est seulement déplacée.
-                    child: RepaintBoundary(
-                      child: _ProfileCard(
-                        profile: profile,
-                        heroTag: 'discover-${profile.id}',
-                        topInset: topInset,
-                        bottomInset: _actionsHeight,
-                        onMore: () => _showCardMenu(profile),
-                        onRead: () => _onCardRead(profile),
-                        onUnlock: _openPremium,
-                        onReadingChanged: (reading) {
-                          if (reading) {
-                            _readingId.value = profile.id;
-                          } else if (_readingId.value == profile.id) {
-                            _readingId.value = null;
-                          }
+      child: Stack(
+        children: [
+          Positioned.fill(
+            // Glissement horizontal : aimer / passer. Le glissement vertical reste à la carte, qui défile pour montrer
+            // la suite du profil ; les deux gestes se départagent selon la direction du doigt.
+            child: GestureDetector(
+              onHorizontalDragUpdate: _acting ? null : (details) => _drag.value += Offset(details.delta.dx, 0),
+              onHorizontalDragEnd: _acting ? null : (details) => _onDragEnd(top, details),
+              child: Stack(
+                children: [
+                  // Carte de derrière puis carte du dessus, avec la même structure et une clé par profil :
+                  // quand la carte de derrière passe devant, elle est conservée telle quelle (photo déjà
+                  // affichée) au lieu d'être reconstruite sur le fond provisoire.
+                  for (final profile in [if (next != null) next, top])
+                    Positioned.fill(
+                      key: ValueKey<String>(profile.id),
+                      child: ValueListenableBuilder<Offset>(
+                        valueListenable: _drag,
+                        // La carte est dessinée une fois ; pendant le geste, elle est seulement déplacée.
+                        child: RepaintBoundary(
+                          child: _ProfileCard(
+                            profile: profile,
+                            heroTag: 'discover-${profile.id}',
+                            topInset: topInset,
+                            bottomInset: _actionsHeight,
+                            onMore: () => _showCardMenu(profile),
+                            onRead: () => _onCardRead(profile),
+                            onUnlock: _openPremium,
+                            onReadingChanged: (reading) {
+                              if (reading) {
+                                _readingId.value = profile.id;
+                              } else if (_readingId.value == profile.id) {
+                                _readingId.value = null;
+                              }
+                            },
+                          ),
+                        ),
+                        builder: (context, drag, card) {
+                          final isTop = profile.id == top.id;
+                          final progress = (drag.dx.abs() / threshold).clamp(0.0, 1.0).toDouble();
+                          final swipe = (drag.dx / threshold).clamp(-1.0, 1.0).toDouble();
+                          final scale = 0.92 + 0.08 * progress;
+                          return Transform(
+                            alignment: Alignment.bottomCenter,
+                            // Dessus : suit le doigt en pivotant autour du bas. Derrière : grandit à mesure que l'autre
+                            // s'éloigne.
+                            transform: isTop
+                                ? (Matrix4.translationValues(drag.dx, drag.dy, 0)..rotateZ(drag.dx / width * 0.22))
+                                : Matrix4.diagonal3Values(scale, scale, 1),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                card!,
+                                // Teinte du bord vers lequel la carte part, puis tampon « J'aime » / « Passer ».
+                                if (isTop && swipe != 0) _SwipeTint(swipe: swipe),
+                                if (isTop && swipe.abs() > 0.1) _SwipeStamp(swipe: swipe, top: topInset + 40),
+                                // Voile sombre plutôt qu'une opacité animée : même rendu, sans recomposer toute la carte
+                                // hors écran à chaque image (coûteux sur les téléphones modestes).
+                                if (!isTop && progress < 1)
+                                  IgnorePointer(
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: Colors.black.withValues(alpha: 0.45 * (1 - progress)),
+                                        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(_cardRadius)),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          );
                         },
                       ),
                     ),
-                    builder: (context, drag, card) {
-                      final isTop = profile.id == top.id;
-                      final progress = (drag.dx.abs() / threshold).clamp(0.0, 1.0).toDouble();
-                      final swipe = (drag.dx / threshold).clamp(-1.0, 1.0).toDouble();
-                      final scale = 0.92 + 0.08 * progress;
-                      return Transform(
-                        alignment: Alignment.bottomCenter,
-                        // Dessus : suit le doigt en pivotant autour du bas. Derrière : grandit à mesure que l'autre
-                        // s'éloigne.
-                        transform: isTop
-                            ? (Matrix4.translationValues(drag.dx, drag.dy, 0)..rotateZ(drag.dx / width * 0.22))
-                            : Matrix4.diagonal3Values(scale, scale, 1),
-                        child: Stack(fit: StackFit.expand, children: [
-                          card!,
-                          // Teinte du bord vers lequel la carte part, puis tampon « J'aime » / « Passer ».
-                          if (isTop && swipe != 0) _SwipeTint(swipe: swipe),
-                          if (isTop && swipe.abs() > 0.1) _SwipeStamp(swipe: swipe, top: topInset + 40),
-                          // Voile sombre plutôt qu'une opacité animée : même rendu, sans recomposer toute la carte
-                          // hors écran à chaque image (coûteux sur les téléphones modestes).
-                          if (!isTop && progress < 1)
-                            IgnorePointer(
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.45 * (1 - progress)),
-                                  borderRadius: const BorderRadius.vertical(bottom: Radius.circular(_cardRadius)),
-                                ),
-                              ),
-                            ),
-                        ]),
-                      );
-                    },
+                ],
+              ),
+            ),
+          ),
+          if (banner != null)
+            Positioned(
+              top: topInset + 14,
+              left: 12,
+              right: 12,
+              child: ValueListenableBuilder<String?>(
+                valueListenable: _readingId,
+                builder: (context, readingId, child) => IgnorePointer(
+                  ignoring: readingId == top.id,
+                  child: AnimatedOpacity(
+                    opacity: readingId == top.id ? 0 : 1,
+                    duration: ZMotion.of(context, ZMotion.fast),
+                    child: child,
                   ),
                 ),
-            ]),
-          ),
-        ),
-        if (banner != null)
+                child: banner,
+              ),
+            ),
+          // Pendant la lecture, un fondu clair sous les boutons : le texte du profil ne passe pas sous eux brutalement.
           Positioned(
-            top: topInset + 14,
-            left: 12,
-            right: 12,
-            child: ValueListenableBuilder<String?>(
-              valueListenable: _readingId,
-              builder: (context, readingId, child) => IgnorePointer(
-                ignoring: readingId == top.id,
-                child: AnimatedOpacity(
-                    opacity: readingId == top.id ? 0 : 1, duration: ZMotion.of(context, ZMotion.fast), child: child),
-              ),
-              child: banner,
-            ),
-          ),
-        // Pendant la lecture, un fondu clair sous les boutons : le texte du profil ne passe pas sous eux brutalement.
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          height: _actionsHeight + 50,
-          child: IgnorePointer(
-            child: AnimatedOpacity(
-              opacity: _isReading(session) ? 1 : 0,
-              duration: ZMotion.of(context, ZMotion.medium),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: const BorderRadius.vertical(bottom: Radius.circular(_cardRadius)),
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: const [0, 0.55],
-                    colors: [ZColors.bg.withValues(alpha: 0), ZColors.bg],
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: _actionsHeight + 50,
+            child: IgnorePointer(
+              child: AnimatedOpacity(
+                opacity: _isReading(session) ? 1 : 0,
+                duration: ZMotion.of(context, ZMotion.medium),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: const BorderRadius.vertical(bottom: Radius.circular(_cardRadius)),
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: const [0, 0.55],
+                      colors: [ZColors.bg.withValues(alpha: 0), ZColors.bg],
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-        // Boutons d'action, fixes au bas de la carte : ils restent sous le pouce pendant la lecture du profil.
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 16,
-          child: ValueListenableBuilder<Offset>(
-            valueListenable: _drag,
-            builder: (context, drag, _) {
-              final swipe = (drag.dx / threshold).clamp(-1.0, 1.0).toDouble();
-              final toLike = math.max(0.0, swipe);
-              final toPass = math.max(0.0, -swipe);
-              return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                SwipeActionButton(
-                  action: SwipeAction.rewind,
-                  label: 'Revenir au profil précédent',
-                  dim: swipe.abs(),
-                  onTap: _rewind,
-                ),
-                const SizedBox(width: 16),
-                SwipeActionButton(
-                  action: SwipeAction.pass,
-                  label: 'Passer',
-                  highlight: toPass,
-                  dim: toLike,
-                  onTap: () => _pass(top),
-                ),
-                const SizedBox(width: 20),
-                SwipeActionButton(
-                  action: SwipeAction.like,
-                  label: 'Aimer',
-                  highlight: toLike,
-                  dim: toPass,
-                  onTap: () => _like(top),
-                ),
-                const SizedBox(width: 16),
-                SwipeActionButton(
-                  action: SwipeAction.flower,
-                  label: 'Envoyer une fleur (Premium)',
-                  dim: swipe.abs(),
-                  onTap: () => _flower(top),
-                ),
-              ]);
-            },
+          // Boutons d'action, fixes au bas de la carte : ils restent sous le pouce pendant la lecture du profil.
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 16,
+            child: ValueListenableBuilder<Offset>(
+              valueListenable: _drag,
+              builder: (context, drag, _) {
+                final swipe = (drag.dx / threshold).clamp(-1.0, 1.0).toDouble();
+                final toLike = math.max(0.0, swipe);
+                final toPass = math.max(0.0, -swipe);
+                if (session.me?.isReadOnlyPreview == true) {
+                  return FilledButton.icon(
+                    onPressed: _acting ? null : () => _previewNext(top, 1),
+                    icon: const Icon(Icons.arrow_forward_rounded),
+                    label: const Text('Profil suivant'),
+                  );
+                }
+                return Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    SwipeActionButton(
+                      action: SwipeAction.rewind,
+                      label: 'Revenir au profil précédent',
+                      dim: swipe.abs(),
+                      onTap: _rewind,
+                    ),
+                    const SizedBox(width: 16),
+                    SwipeActionButton(
+                      action: SwipeAction.pass,
+                      label: 'Passer',
+                      highlight: toPass,
+                      dim: toLike,
+                      onTap: () => _pass(top),
+                    ),
+                    const SizedBox(width: 20),
+                    SwipeActionButton(
+                      action: SwipeAction.like,
+                      label: 'Aimer',
+                      highlight: toLike,
+                      dim: toPass,
+                      onTap: () => _like(top),
+                    ),
+                    const SizedBox(width: 16),
+                    SwipeActionButton(
+                      action: SwipeAction.flower,
+                      label: 'Envoyer une fleur (Premium)',
+                      dim: swipe.abs(),
+                      onTap: () => _flower(top),
+                    ),
+                  ],
+                );
+              },
+            ),
           ),
-        ),
-      ]),
+        ],
+      ),
     );
   }
 }
@@ -854,12 +929,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
 /// En-tête de l'onglet, posé sur la photo : filtres, titre, Boost (flamme animée), notifications.
 /// En blanc sur la photo, en encre sur fond clair ; il s'efface pendant la lecture d'un profil.
 class _TopBar extends StatelessWidget {
-  const _TopBar({
-    required this.onPhoto,
-    required this.hidden,
-    required this.filtersActive,
-    required this.onFilters,
-  });
+  const _TopBar({required this.onPhoto, required this.hidden, required this.filtersActive, required this.onFilters});
   final bool onPhoto;
   final bool hidden;
   final bool filtersActive;
@@ -881,65 +951,73 @@ class _TopBar extends StatelessWidget {
             bottom: false,
             child: SizedBox(
               height: _topBarHeight,
-              child: Row(children: [
-                const SizedBox(width: 4),
-                IconButton(
-                  icon: Badge(
-                    isLabelVisible: filtersActive,
-                    smallSize: 9,
-                    backgroundColor: ZColors.primary,
-                    child: Icon(Icons.tune_rounded, color: fg, shadows: onPhoto ? _iconShadow : null),
+              child: Row(
+                children: [
+                  const SizedBox(width: 4),
+                  IconButton(
+                    icon: Badge(
+                      isLabelVisible: filtersActive,
+                      smallSize: 9,
+                      backgroundColor: ZColors.primary,
+                      child: Icon(Icons.tune_rounded, color: fg, shadows: onPhoto ? _iconShadow : null),
+                    ),
+                    tooltip: filtersActive ? 'Préférences de découverte (filtres actifs)' : 'Préférences de découverte',
+                    onPressed: onFilters,
                   ),
-                  tooltip: filtersActive ? 'Préférences de découverte (filtres actifs)' : 'Préférences de découverte',
-                  onPressed: onFilters,
-                ),
-                const SizedBox(width: 2),
-                // Titre de l'onglet, dans une pastille de verre fumé quand il est posé sur la photo.
-                AnimatedContainer(
-                  duration: ZMotion.of(context, ZMotion.medium),
-                  padding: EdgeInsets.symmetric(horizontal: onPhoto ? 16 : 4, vertical: 7),
-                  decoration: BoxDecoration(
-                    color: onPhoto ? Colors.black.withValues(alpha: 0.32) : Colors.transparent,
-                    borderRadius: BorderRadius.circular(99),
+                  const SizedBox(width: 2),
+                  // Titre de l'onglet, dans une pastille de verre fumé quand il est posé sur la photo.
+                  AnimatedContainer(
+                    duration: ZMotion.of(context, ZMotion.medium),
+                    padding: EdgeInsets.symmetric(horizontal: onPhoto ? 16 : 4, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: onPhoto ? Colors.black.withValues(alpha: 0.32) : Colors.transparent,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: Text(
+                      'Mariage',
+                      style: GoogleFonts.sora(fontSize: onPhoto ? 14 : 16, fontWeight: FontWeight.w700, color: fg),
+                    ),
                   ),
-                  child: Text('Mariage',
-                      style: GoogleFonts.sora(fontSize: onPhoto ? 14 : 16, fontWeight: FontWeight.w700, color: fg)),
-                ),
-                const Spacer(),
-                IconTheme.merge(
-                  data: IconThemeData(color: fg),
-                  child: const BoostButton(),
-                ),
-                IconButton(
-                  icon: Stack(clipBehavior: Clip.none, children: [
-                    Icon(Icons.notifications_none_rounded, color: fg, shadows: onPhoto ? _iconShadow : null),
-                    if (Session.of(context).unreadNotificationsBadge > 0)
-                      Positioned(
-                        right: -8,
-                        top: -6,
-                        child: Container(
-                          constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: ZColors.danger,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: Colors.white, width: 1.2),
+                  const Spacer(),
+                  if (Session.of(context).me?.isReadOnlyPreview != true)
+                    IconTheme.merge(
+                      data: IconThemeData(color: fg),
+                      child: const BoostButton(),
+                    ),
+                  IconButton(
+                    icon: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Icon(Icons.notifications_none_rounded, color: fg, shadows: onPhoto ? _iconShadow : null),
+                        if (Session.of(context).unreadNotificationsBadge > 0)
+                          Positioned(
+                            right: -8,
+                            top: -6,
+                            child: Container(
+                              constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: ZColors.danger,
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(color: Colors.white, width: 1.2),
+                              ),
+                              child: Text(
+                                Session.of(context).unreadNotificationsBadge > 99
+                                    ? '99+'
+                                    : '${Session.of(context).unreadNotificationsBadge}',
+                                style: GoogleFonts.inter(fontSize: 9, fontWeight: FontWeight.w700, color: Colors.white),
+                              ),
+                            ),
                           ),
-                          child: Text(
-                            Session.of(context).unreadNotificationsBadge > 99
-                                ? '99+'
-                                : '${Session.of(context).unreadNotificationsBadge}',
-                            style: GoogleFonts.inter(fontSize: 9, fontWeight: FontWeight.w700, color: Colors.white),
-                          ),
-                        ),
-                      ),
-                  ]),
-                  tooltip: 'Notifications',
-                  onPressed: () => Navigator.of(context).push(zRoute<void>(const NotificationsScreen())),
-                ),
-                const SizedBox(width: 4),
-              ]),
+                      ],
+                    ),
+                    tooltip: 'Notifications',
+                    onPressed: () => Navigator.of(context).push(zRoute<void>(const NotificationsScreen())),
+                  ),
+                  const SizedBox(width: 4),
+                ],
+              ),
             ),
           ),
         ),
@@ -952,8 +1030,13 @@ class _TopBar extends StatelessWidget {
 
 /// Vol de la photo entre la carte et la fiche : les coins s'arrondissent ou s'aplatissent progressivement
 /// (de 28 à 0 à l'ouverture, l'inverse au retour) au lieu de changer d'un coup au début ou à la fin du vol.
-Widget _cardPhotoShuttle(BuildContext flightContext, Animation<double> animation, HeroFlightDirection direction,
-    BuildContext fromHeroContext, BuildContext toHeroContext) {
+Widget _cardPhotoShuttle(
+  BuildContext flightContext,
+  Animation<double> animation,
+  HeroFlightDirection direction,
+  BuildContext fromHeroContext,
+  BuildContext toHeroContext,
+) {
   final hero = toHeroContext.widget as Hero;
   return AnimatedBuilder(
     animation: animation,
@@ -1023,13 +1106,16 @@ class _SwipeStamp extends StatelessWidget {
                   border: Border.all(color: color, width: 4),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Text(like ? 'J’AIME' : 'PASSER',
-                    style: GoogleFonts.sora(
-                        fontSize: 34,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.5,
-                        color: color,
-                        shadows: const [Shadow(color: Color(0x40000000), blurRadius: 8)])),
+                child: Text(
+                  like ? 'J’AIME' : 'PASSER',
+                  style: GoogleFonts.sora(
+                    fontSize: 34,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.5,
+                    color: color,
+                    shadows: const [Shadow(color: Color(0x40000000), blurRadius: 8)],
+                  ),
+                ),
               ),
             ),
           ),
@@ -1157,103 +1243,114 @@ class _ProfileCardState extends State<_ProfileCard> with SingleTickerProviderSta
     final detail = _detail;
     final me = Session.of(context).me;
     final badges = profileCoverBadges(me, detail?.base ?? p);
-    final photo = Stack(fit: StackFit.expand, children: [
-      ProfilePhotoPager(
-        name: p.displayName,
-        photos: detail?.photos ?? const <ProfilePhoto>[],
-        fallbackPath: p.photoPath,
-        heroTag: widget.heroTag,
-        heroShuttle: _cardPhotoShuttle,
-        onUnlock: widget.onUnlock,
-        onEdge: _onEdge,
-        topInset: widget.topInset + 2,
-      ),
-      // Voile en haut, pour la lisibilité de l'en-tête.
-      IgnorePointer(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              stops: [0, math.min(0.4, (widget.topInset + 60) / math.max(_height, 1))],
-              colors: const [Color(0x8C000000), Color(0x00000000)],
-            ),
-          ),
+    final photo = Stack(
+      fit: StackFit.expand,
+      children: [
+        ProfilePhotoPager(
+          name: p.displayName,
+          photos: detail?.photos ?? const <ProfilePhoto>[],
+          fallbackPath: p.photoPath,
+          heroTag: widget.heroTag,
+          heroShuttle: _cardPhotoShuttle,
+          onUnlock: widget.onUnlock,
+          onEdge: _onEdge,
+          topInset: widget.topInset + 2,
         ),
-      ),
-      // Voile en bas (nom, informations, boutons) : il s'efface pendant la lecture, pour laisser voir la photo.
-      IgnorePointer(
-        child: AnimatedOpacity(
-          opacity: _reading ? 0 : 1,
-          duration: ZMotion.of(context, ZMotion.medium),
-          child: const DecoratedBox(
+        // Voile en haut, pour la lisibilité de l'en-tête.
+        IgnorePointer(
+          child: DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                stops: [0.5, 0.74, 1],
-                colors: [Color(0x00140A18), Color(0x8C140A18), Color(0xF2140A18)],
+                stops: [0, math.min(0.4, (widget.topInset + 60) / math.max(_height, 1))],
+                colors: const [Color(0x8C000000), Color(0x00000000)],
               ),
             ),
           ),
         ),
-      ),
-    ]);
-    return Stack(fit: StackFit.expand, children: [
-      AnimatedBuilder(
-        animation: _bump,
-        child: photo,
-        builder: (context, child) {
-          if (!_bump.isAnimating) return child!;
-          final angle = 0.07 * _bumpDirection * math.sin(math.pi * _bump.value);
-          return Transform(
-            alignment: Alignment.center,
-            transform: Matrix4.identity()
-              ..setEntry(3, 2, 0.0012)
-              ..rotateY(angle),
-            child: child,
-          );
-        },
-      ),
-      // Nom, informations et flèche : remplacés par l'en-tête de lecture quand on fait défiler la carte.
-      Positioned(
-        left: 20,
-        right: 14,
-        bottom: widget.bottomInset + 8,
-        child: IgnorePointer(
-          ignoring: _reading,
+        // Voile en bas (nom, informations, boutons) : il s'efface pendant la lecture, pour laisser voir la photo.
+        IgnorePointer(
           child: AnimatedOpacity(
             opacity: _reading ? 0 : 1,
-            duration: ZMotion.of(context, ZMotion.fast),
-            child: _coverInfo(p, badges),
+            duration: ZMotion.of(context, ZMotion.medium),
+            child: const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: [0.5, 0.74, 1],
+                  colors: [Color(0x00140A18), Color(0x8C140A18), Color(0xF2140A18)],
+                ),
+              ),
+            ),
           ),
         ),
-      ),
-    ]);
+      ],
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        AnimatedBuilder(
+          animation: _bump,
+          child: photo,
+          builder: (context, child) {
+            if (!_bump.isAnimating) return child!;
+            final angle = 0.07 * _bumpDirection * math.sin(math.pi * _bump.value);
+            return Transform(
+              alignment: Alignment.center,
+              transform: Matrix4.identity()
+                ..setEntry(3, 2, 0.0012)
+                ..rotateY(angle),
+              child: child,
+            );
+          },
+        ),
+        // Nom, informations et flèche : remplacés par l'en-tête de lecture quand on fait défiler la carte.
+        Positioned(
+          left: 20,
+          right: 14,
+          bottom: widget.bottomInset + 8,
+          child: IgnorePointer(
+            ignoring: _reading,
+            child: AnimatedOpacity(
+              opacity: _reading ? 0 : 1,
+              duration: ZMotion.of(context, ZMotion.fast),
+              child: _coverInfo(p, badges),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _coverInfo(DiscoveryProfile p, List<Widget> badges) => Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(
-            child: IgnorePointer(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                if (badges.isNotEmpty) ...[
-                  Wrap(spacing: 6, runSpacing: 6, children: badges),
-                  const SizedBox(height: 10),
-                ],
-                Row(children: [
-                  Flexible(child: ProfileNameAge(name: p.displayName, age: p.age)),
+    crossAxisAlignment: CrossAxisAlignment.end,
+    children: [
+      Expanded(
+        child: IgnorePointer(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (badges.isNotEmpty) ...[Wrap(spacing: 6, runSpacing: 6, children: badges), const SizedBox(height: 10)],
+              Row(
+                children: [
+                  Flexible(
+                    child: ProfileNameAge(name: p.displayName, age: p.age),
+                  ),
                   if (p.isVerified) ...[const SizedBox(width: 8), const VerifiedBadge(size: 26)],
-                ]),
-                ProfileCoverLines(profile: p),
-              ]),
-            ),
+                ],
+              ),
+              ProfileCoverLines(profile: p),
+            ],
           ),
-          const SizedBox(width: 10),
-          _RoundArrow(up: true, tooltip: 'Voir tout le profil', onTap: _expand),
-        ],
-      );
+        ),
+      ),
+      const SizedBox(width: 10),
+      _RoundArrow(up: true, tooltip: 'Voir tout le profil', onTap: _expand),
+    ],
+  );
 
   /// En-tête de lecture : prénom, âge, options et flèche pour revenir à la photo.
   Widget _readingHeader(DiscoveryProfile p) {
@@ -1273,21 +1370,27 @@ class _ProfileCardState extends State<_ProfileCard> with SingleTickerProviderSta
               color: ZColors.bg,
               border: Border(bottom: BorderSide(color: ZColors.line)),
             ),
-            child: Row(children: [
-              Expanded(
-                child: Row(children: [
-                  Flexible(child: ProfileNameAge(name: p.displayName, age: p.age, size: 26, color: ZColors.ink)),
-                  if (p.isVerified) ...[const SizedBox(width: 6), const VerifiedBadge(size: 22)],
-                ]),
-              ),
-              if (widget.onMore != null)
-                IconButton(
-                  icon: const Icon(Icons.more_horiz_rounded, color: ZColors.ink),
-                  tooltip: 'Signaler ou bloquer',
-                  onPressed: widget.onMore,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: ProfileNameAge(name: p.displayName, age: p.age, size: 26, color: ZColors.ink),
+                      ),
+                      if (p.isVerified) ...[const SizedBox(width: 6), const VerifiedBadge(size: 22)],
+                    ],
+                  ),
                 ),
-              _RoundArrow(up: false, tooltip: 'Revenir à la photo', onTap: _collapse),
-            ]),
+                if (widget.onMore != null)
+                  IconButton(
+                    icon: const Icon(Icons.more_horiz_rounded, color: ZColors.ink),
+                    tooltip: 'Signaler ou bloquer',
+                    onPressed: widget.onMore,
+                  ),
+                _RoundArrow(up: false, tooltip: 'Revenir à la photo', onTap: _collapse),
+              ],
+            ),
           ),
         ),
       ),
@@ -1301,43 +1404,49 @@ class _ProfileCardState extends State<_ProfileCard> with SingleTickerProviderSta
       borderRadius: const BorderRadius.vertical(bottom: Radius.circular(_cardRadius)),
       child: ColoredBox(
         color: ZColors.bg,
-        child: LayoutBuilder(builder: (context, constraints) {
-          _height = constraints.maxHeight;
-          return Stack(children: [
-            CustomScrollView(
-              controller: _scroll,
-              physics: const ClampingScrollPhysics(),
-              slivers: [
-                SliverToBoxAdapter(child: SizedBox(height: constraints.maxHeight, child: _cover(p))),
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
-                  sliver: SliverToBoxAdapter(
-                    child: ProfileInfoSections(
-                      base: _detail?.base ?? p,
-                      detail: _detail,
-                      error: _error,
-                      onRetry: _load,
-                      animate: false,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            _height = constraints.maxHeight;
+            return Stack(
+              children: [
+                CustomScrollView(
+                  controller: _scroll,
+                  physics: const ClampingScrollPhysics(),
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: SizedBox(height: constraints.maxHeight, child: _cover(p)),
                     ),
-                  ),
-                ),
-                if (widget.onMore != null)
-                  SliverToBoxAdapter(
-                    child: Center(
-                      child: TextButton.icon(
-                        style: TextButton.styleFrom(foregroundColor: ZColors.muted),
-                        onPressed: widget.onMore,
-                        icon: const Icon(Icons.flag_outlined, size: 18),
-                        label: Text('Signaler ou bloquer ${p.displayName}'),
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
+                      sliver: SliverToBoxAdapter(
+                        child: ProfileInfoSections(
+                          base: _detail?.base ?? p,
+                          detail: _detail,
+                          error: _error,
+                          onRetry: _load,
+                          animate: false,
+                        ),
                       ),
                     ),
-                  ),
-                SliverToBoxAdapter(child: SizedBox(height: widget.bottomInset + 20)),
+                    if (widget.onMore != null)
+                      SliverToBoxAdapter(
+                        child: Center(
+                          child: TextButton.icon(
+                            style: TextButton.styleFrom(foregroundColor: ZColors.muted),
+                            onPressed: widget.onMore,
+                            icon: const Icon(Icons.flag_outlined, size: 18),
+                            label: Text('Signaler ou bloquer ${p.displayName}'),
+                          ),
+                        ),
+                      ),
+                    SliverToBoxAdapter(child: SizedBox(height: widget.bottomInset + 20)),
+                  ],
+                ),
+                Positioned(top: 0, left: 0, right: 0, child: _readingHeader(p)),
               ],
-            ),
-            Positioned(top: 0, left: 0, right: 0, child: _readingHeader(p)),
-          ]);
-        }),
+            );
+          },
+        ),
       ),
     );
   }
@@ -1352,30 +1461,29 @@ class _RoundArrow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-        // Nœud à part : sans cela, le lecteur d'écran fusionne la flèche avec le prénom voisin.
-        container: true,
-        button: true,
-        label: tooltip,
-        excludeSemantics: true,
+    // Nœud à part : sans cela, le lecteur d'écran fusionne la flèche avec le prénom voisin.
+    container: true,
+    button: true,
+    label: tooltip,
+    excludeSemantics: true,
+    onTap: onTap,
+    child: Tooltip(
+      message: tooltip,
+      child: PressScale(
+        pressedScale: 0.88,
         onTap: onTap,
-        child: Tooltip(
-          message: tooltip,
-          child: PressScale(
-            pressedScale: 0.88,
-            onTap: onTap,
-            child: Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(
-                color: const Color(0xFF1B1020).withValues(alpha: 0.88),
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-                boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 10, offset: Offset(0, 4))],
-              ),
-              child:
-                  Icon(up ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded, color: Colors.white, size: 24),
-            ),
+        child: Container(
+          width: 46,
+          height: 46,
+          decoration: BoxDecoration(
+            color: const Color(0xFF1B1020).withValues(alpha: 0.88),
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+            boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 10, offset: Offset(0, 4))],
           ),
+          child: Icon(up ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded, color: Colors.white, size: 24),
         ),
-      );
+      ),
+    ),
+  );
 }

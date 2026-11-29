@@ -69,30 +69,29 @@ class OnlineDot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-        label: 'En ligne',
-        child: Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            color: ZColors.online,
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.white, width: size * 0.18),
-          ),
-        ),
-      );
+    label: 'En ligne',
+    child: Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: ZColors.online,
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white, width: size * 0.18),
+      ),
+    ),
+  );
 }
 
-/// Badge bleu « Profil vérifié » — distinct du badge Premium (V6.4 §41).
+/// Badge de contrôle de présence caméra — distinct du badge Premium.
 class VerifiedBadge extends StatelessWidget {
   const VerifiedBadge({super.key, this.size = 20});
   final double size;
 
   @override
   Widget build(BuildContext context) => Tooltip(
-        message:
-            'Profil vérifié : contrôle photo/selfie réussi. Ce badge ne garantit pas les intentions de la personne.',
-        child: Icon(Icons.verified, color: ZColors.verified, size: size, semanticLabel: 'Profil vérifié'),
-      );
+    message: 'Présence confirmée par un contrôle caméra. Ce badge ne vérifie pas l’identité civile.',
+    child: Icon(Icons.verified, color: ZColors.verified, size: size, semanticLabel: 'Présence confirmée'),
+  );
 }
 
 class PremiumBadge extends StatelessWidget {
@@ -100,21 +99,33 @@ class PremiumBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(color: ZColors.premium, borderRadius: BorderRadius.circular(99)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.workspace_premium, size: 13, color: Colors.white),
-          const SizedBox(width: 3),
-          Text('Premium', style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white)),
-        ]),
-      );
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(color: ZColors.premium, borderRadius: BorderRadius.circular(99)),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.workspace_premium, size: 13, color: Colors.white),
+        const SizedBox(width: 3),
+        Text(
+          'Premium',
+          style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white),
+        ),
+      ],
+    ),
+  );
 }
 
 /// Bouton d'action principal : rose de marque plein, en pilule (le seul grand aplat rose d'un écran).
 /// [dark] : variante encre, pour une action principale sur un écran sobre ou une carte déjà colorée.
 class GradientButton extends StatelessWidget {
-  const GradientButton(
-      {super.key, required this.label, required this.onPressed, this.icon, this.busy = false, this.dark = false});
+  const GradientButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.icon,
+    this.busy = false,
+    this.dark = false,
+  });
   final String label;
   final VoidCallback? onPressed;
   final IconData? icon;
@@ -149,15 +160,20 @@ class GradientButton extends StatelessWidget {
                   )
                 : Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      if (icon != null) ...[Icon(icon, color: foreground, size: 20), const SizedBox(width: 8)],
-                      Flexible(
-                        child: Text(label,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (icon != null) ...[Icon(icon, color: foreground, size: 20), const SizedBox(width: 8)],
+                        Flexible(
+                          child: Text(
+                            label,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w600, color: foreground)),
-                      ),
-                    ]),
+                            style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w600, color: foreground),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
           ),
         ),
@@ -184,55 +200,66 @@ class ChoiceTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Semantics(
-          button: true,
-          selected: selected,
-          child: AnimatedContainer(
-            duration: ZMotion.of(context, ZMotion.fast),
-            decoration: BoxDecoration(
-              color: selected ? ZColors.primarySoft : Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: selected ? ZColors.ink : ZColors.line, width: selected ? 1.6 : 1),
-            ),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: onTap,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                  child: Row(children: [
-                    if (icon != null) ...[
-                      Icon(icon, size: 22, color: selected ? ZColors.primaryDark : ZColors.muted),
-                      const SizedBox(width: 12),
-                    ],
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(label,
-                            style: GoogleFonts.inter(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                                color: selected ? ZColors.primaryDark : ZColors.ink)),
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Semantics(
+      button: true,
+      selected: selected,
+      child: AnimatedContainer(
+        duration: ZMotion.of(context, ZMotion.fast),
+        decoration: BoxDecoration(
+          color: selected ? ZColors.primarySoft : Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: selected ? ZColors.ink : ZColors.line, width: selected ? 1.6 : 1),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Row(
+                children: [
+                  if (icon != null) ...[
+                    Icon(icon, size: 22, color: selected ? ZColors.primaryDark : ZColors.muted),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          label,
+                          style: GoogleFonts.inter(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: selected ? ZColors.primaryDark : ZColors.ink,
+                          ),
+                        ),
                         if (subtitle != null) ...[
                           const SizedBox(height: 2),
                           Text(subtitle!, style: Theme.of(context).textTheme.bodyMedium),
                         ],
-                      ]),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    AnimatedSwitcher(
-                      duration: ZMotion.of(context, ZMotion.fast),
-                      child: Icon(selected ? Icons.check_circle_rounded : Icons.circle_outlined,
-                          key: ValueKey<bool>(selected), color: selected ? ZColors.ink : const Color(0xFFCFCFD6)),
+                  ),
+                  const SizedBox(width: 8),
+                  AnimatedSwitcher(
+                    duration: ZMotion.of(context, ZMotion.fast),
+                    child: Icon(
+                      selected ? Icons.check_circle_rounded : Icons.circle_outlined,
+                      key: ValueKey<bool>(selected),
+                      color: selected ? ZColors.ink : const Color(0xFFCFCFD6),
                     ),
-                  ]),
-                ),
+                  ),
+                ],
               ),
             ),
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// Champ de sélection qui ouvre une liste en bas d'écran (adapté au pouce, sans menu déroulant).
@@ -288,7 +315,10 @@ class ZPickerField<T> extends StatelessWidget {
         decoration: InputDecoration(labelText: label, suffixIcon: const Icon(Icons.expand_more)),
         child: current == null
             ? null
-            : Text(current, style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w500, color: ZColors.ink)),
+            : Text(
+                current,
+                style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w500, color: ZColors.ink),
+              ),
       ),
     );
   }
@@ -313,14 +343,19 @@ class ZTag extends StatelessWidget {
         borderRadius: BorderRadius.circular(99),
         border: highlighted && !onDark ? Border.all(color: ZColors.ink, width: 1.2) : null,
       ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        if (icon != null) ...[Icon(icon, size: 15, color: foreground), const SizedBox(width: 6)],
-        Flexible(
-          child: Text(label,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[Icon(icon, size: 15, color: foreground), const SizedBox(width: 6)],
+          Flexible(
+            child: Text(
+              label,
               overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: foreground)),
-        ),
-      ]),
+              style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: foreground),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -338,8 +373,10 @@ class ProfileAvatar extends StatelessWidget {
     final placeholder = DecoratedBox(
       decoration: const BoxDecoration(gradient: ZColors.placeholderGradient),
       child: Center(
-        child: Text(initial,
-            style: GoogleFonts.sora(fontSize: size * 0.4, fontWeight: FontWeight.w700, color: ZColors.muted)),
+        child: Text(
+          initial,
+          style: GoogleFonts.sora(fontSize: size * 0.4, fontWeight: FontWeight.w700, color: ZColors.muted),
+        ),
       ),
     );
     final photo = url;
@@ -350,7 +387,13 @@ class ProfileAvatar extends StatelessWidget {
         child: photo == null
             ? placeholder
             : ZayaNetworkImage(
-                url: photo, width: size, height: size, fit: BoxFit.cover, fade: false, placeholder: placeholder),
+                url: photo,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+                fade: false,
+                placeholder: placeholder,
+              ),
       ),
     );
   }
@@ -363,12 +406,14 @@ class SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
-        child: Row(children: [
-          Expanded(child: Text(text, style: Theme.of(context).textTheme.titleMedium)),
-          if (trailing != null) trailing!,
-        ]),
-      );
+    padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
+    child: Row(
+      children: [
+        Expanded(child: Text(text, style: Theme.of(context).textTheme.titleMedium)),
+        if (trailing != null) trailing!,
+      ],
+    ),
+  );
 }
 
 /// Occupe toute la hauteur disponible quand le contenu tient à l'écran (les `Spacer` répartissent
@@ -380,21 +425,28 @@ class FillOrScroll extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, constraints) => SingleChildScrollView(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight),
-            child: IntrinsicHeight(child: Padding(padding: padding, child: child)),
-          ),
+    builder: (context, constraints) => SingleChildScrollView(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: constraints.maxHeight),
+        child: IntrinsicHeight(
+          child: Padding(padding: padding, child: child),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// Message contextuel. Ton « info » : simple note discrète (petite icône et texte gris, sans encadré) — les grands
 /// bandeaux explicatifs ont été retirés à la demande du propriétaire (26/11/2026) : les membres connaissent déjà
 /// ces usages. Avertissement, erreur et succès gardent un encadré doux et compact.
 class InfoBanner extends StatelessWidget {
-  const InfoBanner(
-      {super.key, required this.text, this.icon = Icons.info_outline, this.tone = BannerTone.info, this.action});
+  const InfoBanner({
+    super.key,
+    required this.text,
+    this.icon = Icons.info_outline,
+    this.tone = BannerTone.info,
+    this.action,
+  });
   final String text;
   final IconData icon;
   final BannerTone tone;
@@ -405,16 +457,25 @@ class InfoBanner extends StatelessWidget {
     if (tone == BannerTone.info) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(padding: const EdgeInsets.only(top: 1), child: Icon(icon, color: ZColors.subtle, size: 16)),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(text, style: GoogleFonts.inter(fontSize: 12.5, color: ZColors.muted, height: 1.4)),
-              if (action != null) action!,
-            ]),
-          ),
-        ]),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: Icon(icon, color: ZColors.subtle, size: 16),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(text, style: GoogleFonts.inter(fontSize: 12.5, color: ZColors.muted, height: 1.4)),
+                  if (action != null) action!,
+                ],
+              ),
+            ),
+          ],
+        ),
       );
     }
     final (background, foreground) = switch (tone) {
@@ -426,17 +487,28 @@ class InfoBanner extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(12)),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Padding(padding: const EdgeInsets.only(top: 1), child: Icon(icon, color: foreground, size: 18)),
-        const SizedBox(width: 9),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(text,
-                style: GoogleFonts.inter(fontSize: 13, color: foreground, height: 1.4, fontWeight: FontWeight.w500)),
-            if (action != null) action!,
-          ]),
-        ),
-      ]),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(icon, color: foreground, size: 18),
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  text,
+                  style: GoogleFonts.inter(fontSize: 13, color: foreground, height: 1.4, fontWeight: FontWeight.w500),
+                ),
+                if (action != null) action!,
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -452,40 +524,47 @@ class EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(32),
-          child: FadeSlideIn(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Container(
-                width: 76,
-                height: 76,
-                decoration: const BoxDecoration(color: ZColors.fill, shape: BoxShape.circle),
-                child: Icon(icon, size: 34, color: ZColors.ink2),
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(32),
+      child: FadeSlideIn(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 76,
+              height: 76,
+              decoration: const BoxDecoration(color: ZColors.fill, shape: BoxShape.circle),
+              child: Icon(icon, size: 34, color: ZColors.ink2),
+            ),
+            const SizedBox(height: 18),
+            Text(title, style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
+            if (message.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                message,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 14.5),
+                textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 18),
-              Text(title, style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
-              if (message.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text(message,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 14.5),
-                    textAlign: TextAlign.center),
-              ],
-              if (action != null) ...[const SizedBox(height: 20), action!],
-            ]),
-          ),
+            ],
+            if (action != null) ...[const SizedBox(height: 20), action!],
+          ],
         ),
-      );
+      ),
+    ),
+  );
 }
 
 void showZayaSnack(BuildContext context, String message, {bool error = false}) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(
-      content: Text(message),
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: error ? ZColors.danger : ZColors.ink,
-      duration: const Duration(milliseconds: 2800),
-    ));
+    ..showSnackBar(
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: error ? ZColors.danger : ZColors.ink,
+        duration: const Duration(milliseconds: 2800),
+      ),
+    );
 }
 
 /// Messages compréhensibles pour les erreurs connues du serveur ; jamais de détail technique affiché.
@@ -503,16 +582,29 @@ const _knownErrors = <String, String>{
   'EDIT_WINDOW_EXPIRED': 'Le délai pour modifier ce message est dépassé.',
   'UNSEND_NOT_ALLOWED': 'Le délai pour annuler ce message est dépassé.',
   'BIOMETRIC_CONSENT_REQUIRED': 'Votre accord est nécessaire pour la vérification par selfie.',
-  'SELFIE_CONSENT_FORBIDDEN': 'Le serveur refuse l’enregistrement de votre accord. La règle d’accès à la table des consentements doit être vérifiée.',
+  'PRESENCE_CONSENT_FORBIDDEN':
+      'Le serveur refuse l’enregistrement de votre accord. Réessayez ou contactez l’assistance.',
+  'PRESENCE_CONSENT_FAILED': 'Votre accord n’a pas pu être enregistré. Réessayez dans un instant.',
+  'PRESENCE_CHECK_FORBIDDEN':
+      'Le serveur refuse de terminer le contrôle de présence. La fonction doit être vérifiée sur Supabase.',
+  'PRESENCE_CHECK_FAILED': 'Le contrôle n’a pas pu être enregistré. Réessayez dans un instant.',
+  'PRESENCE_NETWORK': 'Connexion au serveur interrompue. Vérifiez votre réseau puis réessayez.',
+  'PRESENCE_TIMEOUT': 'Le serveur met trop de temps à répondre. Réessayez avec une connexion plus stable.',
+  'SELFIE_CONSENT_FORBIDDEN':
+      'Le serveur refuse l’enregistrement de votre accord. La règle d’accès à la table des consentements doit être vérifiée.',
   'SELFIE_CONSENT_FAILED': 'Votre accord n’a pas pu être enregistré. Réessayez dans un instant.',
-  'SELFIE_REQUEST_FORBIDDEN': 'Le serveur refuse la création de la demande. La fonction de vérification doit être vérifiée sur Supabase.',
-  'SELFIE_REQUEST_FAILED': 'Le selfie a été déposé, mais la demande de vérification n’a pas pu être créée. Réessayez ou contactez l’assistance.',
+  'SELFIE_REQUEST_FORBIDDEN':
+      'Le serveur refuse la création de la demande. La fonction de vérification doit être vérifiée sur Supabase.',
+  'SELFIE_REQUEST_FAILED':
+      'Le selfie a été déposé, mais la demande de vérification n’a pas pu être créée. Réessayez ou contactez l’assistance.',
   'SELFIE_NETWORK': 'Connexion au serveur interrompue. Vérifiez votre réseau puis réessayez.',
   'SELFIE_TIMEOUT': 'Le serveur met trop de temps à répondre. Réessayez avec une connexion plus stable.',
-  'SELFIE_UPLOAD_FAILED': 'Le dépôt du selfie a échoué sans code serveur. Relancez l’envoi; si cela continue, envoyez-nous le journal d’assistance.',
+  'SELFIE_UPLOAD_FAILED':
+      'Le dépôt du selfie a échoué sans code serveur. Relancez l’envoi; si cela continue, envoyez-nous le journal d’assistance.',
   'SELFIE_STORAGE_400': 'Supabase a refusé le fichier selfie (400). Vérifiez le format JPEG.',
   'SELFIE_STORAGE_401': 'La session a expiré avant le dépôt du selfie. Reconnectez-vous puis réessayez.',
-  'SELFIE_STORAGE_403': 'Supabase refuse l’accès au bucket de vérification (403). La règle Storage du serveur doit être contrôlée.',
+  'SELFIE_STORAGE_403':
+      'Supabase refuse l’accès au bucket de vérification (403). La règle Storage du serveur doit être contrôlée.',
   'SELFIE_STORAGE_404': 'Le bucket privé « verification » est absent du projet Supabase.',
   'SELFIE_STORAGE_409': 'Un fichier portant ce nom existe déjà. Reprenez le selfie et réessayez.',
   'SELFIE_STORAGE_413': 'Le selfie dépasse la taille autorisée par le stockage. Reprenez-le puis réessayez.',

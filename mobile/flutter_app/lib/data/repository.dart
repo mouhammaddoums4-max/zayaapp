@@ -90,8 +90,8 @@ abstract class ZayaRepository {
   /// Fait de cette photo ma photo principale (premier rang).
   Future<void> setMainPhoto(String photoId);
 
-  /// Retourne `pending` si la demande est enregistrée, `not_enough_photos` sinon.
-  Future<String> requestVerification(Uint8List selfie);
+  /// Confirme le test de présence exécuté localement par ML Kit, sans envoyer de vidéo ni de selfie.
+  Future<String> completePresenceCheck();
 
   /// URL temporaire d'une photo ; `blurred` : version floutée fabriquée par le serveur (bucket profile-photos-blur).
   Future<String?> photoUrl(String? path, {bool blurred = false});
@@ -215,8 +215,13 @@ abstract class ZayaRepository {
   Future<void> block(String userId);
   Future<void> unblock(String userId);
   Future<List<BlockedUser>> blockedUsers();
-  Future<void> report(String userId,
-      {required String context, required String reason, String? details, String? matchId});
+  Future<void> report(
+    String userId, {
+    required String context,
+    required String reason,
+    String? details,
+    String? matchId,
+  });
 
   // ── Données personnelles
   /// Demande la suppression du compte ; retourne la date d'effet (délai de rétractation).

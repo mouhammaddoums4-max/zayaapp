@@ -124,8 +124,12 @@ class ProfilePhotoPagerState extends State<ProfilePhotoPager> {
     if (i == 0 && tag != null) image = Hero(tag: tag, flightShuttleBuilder: widget.heroShuttle, child: image);
     if (p == null || !p.isBlurred) return image;
     return Stack(
-        fit: StackFit.expand,
-        children: [image, _BlurredNotice(name: widget.name, photo: p, onUnlock: widget.onUnlock)]);
+      fit: StackFit.expand,
+      children: [
+        image,
+        _BlurredNotice(name: widget.name, photo: p, onUnlock: widget.onUnlock),
+      ],
+    );
   }
 
   @override
@@ -153,46 +157,53 @@ class ProfilePhotoPagerState extends State<ProfilePhotoPager> {
 
     return Semantics(
       label: count > 1 ? 'Photo ${index + 1} sur $count de ${widget.name}' : 'Photo de ${widget.name}',
-      child: Stack(fit: StackFit.expand, children: [
-        pages,
-        // Zones de toucher : un tiers à gauche pour revenir, le reste pour avancer (avec une seule photo, seulement
-        // pour le rebond de la carte).
-        if (count > 1 || widget.onEdge != null)
-          Positioned.fill(
-            child: Row(children: [
-              Expanded(
-                child: GestureDetector(behavior: HitTestBehavior.translucent, onTap: () => _go(-1, count)),
-              ),
-              Expanded(
-                flex: 2,
-                child: GestureDetector(behavior: HitTestBehavior.translucent, onTap: () => _go(1, count)),
-              ),
-            ]),
-          ),
-        if (count > 1)
-          Positioned(
-            top: widget.topInset,
-            left: 12,
-            right: 12,
-            child: IgnorePointer(
-              child: Row(children: [
-                for (var i = 0; i < count; i++)
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          pages,
+          // Zones de toucher : un tiers à gauche pour revenir, le reste pour avancer (avec une seule photo, seulement
+          // pour le rebond de la carte).
+          if (count > 1 || widget.onEdge != null)
+            Positioned.fill(
+              child: Row(
+                children: [
                   Expanded(
-                    child: AnimatedContainer(
-                      duration: ZMotion.of(context, ZMotion.fast),
-                      height: 3.5,
-                      margin: const EdgeInsets.symmetric(horizontal: 2),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: i == index ? 0.95 : 0.4),
-                        borderRadius: BorderRadius.circular(99),
-                        boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 3)],
-                      ),
-                    ),
+                    child: GestureDetector(behavior: HitTestBehavior.translucent, onTap: () => _go(-1, count)),
                   ),
-              ]),
+                  Expanded(
+                    flex: 2,
+                    child: GestureDetector(behavior: HitTestBehavior.translucent, onTap: () => _go(1, count)),
+                  ),
+                ],
+              ),
             ),
-          ),
-      ]),
+          if (count > 1)
+            Positioned(
+              top: widget.topInset,
+              left: 12,
+              right: 12,
+              child: IgnorePointer(
+                child: Row(
+                  children: [
+                    for (var i = 0; i < count; i++)
+                      Expanded(
+                        child: AnimatedContainer(
+                          duration: ZMotion.of(context, ZMotion.fast),
+                          height: 3.5,
+                          margin: const EdgeInsets.symmetric(horizontal: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: i == index ? 0.95 : 0.4),
+                            borderRadius: BorderRadius.circular(99),
+                            boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 3)],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -211,38 +222,41 @@ class _BlurredNotice extends StatelessWidget {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(28),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.35), shape: BoxShape.circle),
-            child: const Icon(Icons.lock_outline, color: Colors.white, size: 28),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            premium ? 'Photo visible nette avec ZAYA Premium' : '$name a choisi de flouter cette photo',
-            textAlign: TextAlign.center,
-            style: GoogleFonts.inter(
-              color: Colors.white,
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              shadows: const [Shadow(color: Color(0x66000000), blurRadius: 6)],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.35), shape: BoxShape.circle),
+              child: const Icon(Icons.lock_outline, color: Colors.white, size: 28),
             ),
-          ),
-          if (premium && onUnlock != null) ...[
-            const SizedBox(height: 12),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: ZColors.premium,
-                foregroundColor: Colors.white,
-                minimumSize: const Size(0, 42),
-                padding: const EdgeInsets.symmetric(horizontal: 18),
+            const SizedBox(height: 10),
+            Text(
+              premium ? 'Photo visible nette avec ZAYA Premium' : '$name a choisi de flouter cette photo',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.inter(
+                color: Colors.white,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                shadows: const [Shadow(color: Color(0x66000000), blurRadius: 6)],
               ),
-              onPressed: onUnlock,
-              child: const Text('Découvrir Premium'),
             ),
+            if (premium && onUnlock != null) ...[
+              const SizedBox(height: 12),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: ZColors.premium,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(0, 42),
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                ),
+                onPressed: onUnlock,
+                child: const Text('Découvrir Premium'),
+              ),
+            ],
           ],
-        ]),
+        ),
       ),
     );
   }
@@ -258,20 +272,23 @@ class ProfileNameAge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text.rich(
-        TextSpan(children: [
+    TextSpan(
+      children: [
+        TextSpan(
+          text: name,
+          style: GoogleFonts.sora(fontSize: size, fontWeight: FontWeight.w700, color: color, height: 1.1),
+        ),
+        if (age != null)
           TextSpan(
-              text: name,
-              style: GoogleFonts.sora(fontSize: size, fontWeight: FontWeight.w700, color: color, height: 1.1)),
-          if (age != null)
-            TextSpan(
-                text: ' $age',
-                style:
-                    GoogleFonts.inter(fontSize: size * 0.92, fontWeight: FontWeight.w400, color: color, height: 1.1)),
-        ]),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        semanticsLabel: age == null ? name : '$name, $age ans',
-      );
+            text: ' $age',
+            style: GoogleFonts.inter(fontSize: size * 0.92, fontWeight: FontWeight.w400, color: color, height: 1.1),
+          ),
+      ],
+    ),
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    semanticsLabel: age == null ? name : '$name, $age ans',
+  );
 }
 
 /// Lignes d'informations sous le nom, sur la photo : ville, puis profession.
@@ -285,8 +302,8 @@ class ProfileCoverLines extends StatelessWidget {
     final countryName = profile.countryName?.trim().isNotEmpty == true
         ? profile.countryName!.trim()
         : countryCode == 'GN'
-            ? context.s.countryGuinea
-            : countryCode;
+        ? context.s.countryGuinea
+        : countryCode;
     final flag = countryFlag(countryCode);
     final cityLabel = profile.city == null ? null : '${profile.city}, $countryName $flag';
     final distance = approximateCityDistanceKm(Session.of(context).me?.city, profile.city);
@@ -296,26 +313,35 @@ class ProfileCoverLines extends StatelessWidget {
         (Icons.near_me_outlined, distance < 5 ? context.s.distanceUnder5Km : context.s.distanceApproximateKm(distance)),
       if (profile.profession != null) (Icons.work_outline_rounded, profile.profession!),
     ];
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      for (final (icon, text) in lines)
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Row(children: [
-            Icon(icon, size: 20, color: Colors.white.withValues(alpha: 0.92)),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(text,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.inter(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (icon, text) in lines)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Row(
+              children: [
+                Icon(icon, size: 20, color: Colors.white.withValues(alpha: 0.92)),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(
                       fontSize: 16.5,
                       fontWeight: FontWeight.w600,
                       color: Colors.white.withValues(alpha: 0.95),
-                      shadows: const [Shadow(color: Color(0x55000000), blurRadius: 8)])),
+                      shadows: const [Shadow(color: Color(0x55000000), blurRadius: 8)],
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ]),
-        ),
-    ]);
+          ),
+      ],
+    );
   }
 }
 
@@ -328,26 +354,32 @@ class ProfileCoverBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.fromLTRB(10, 6, 12, 6),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.94),
-          borderRadius: BorderRadius.circular(99),
-          boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 10, offset: Offset(0, 3))],
+    padding: const EdgeInsets.fromLTRB(10, 6, 12, 6),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: 0.94),
+      borderRadius: BorderRadius.circular(99),
+      boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 10, offset: Offset(0, 3))],
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 16, color: color),
+        const SizedBox(width: 5),
+        Text(
+          text,
+          style: GoogleFonts.inter(fontSize: 13.5, fontWeight: FontWeight.w700, color: ZColors.ink),
         ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 16, color: color),
-          const SizedBox(width: 5),
-          Text(text, style: GoogleFonts.inter(fontSize: 13.5, fontWeight: FontWeight.w700, color: ZColors.ink)),
-        ]),
-      );
+      ],
+    ),
+  );
 }
 
 /// Pastilles d'un profil posées sur sa photo, tirées de données réelles (Premium). Les points communs ne sont plus
 /// affichés (demande du propriétaire).
 List<Widget> profileCoverBadges(MyProfile? me, DiscoveryProfile p) => [
-      if (p.isPremium)
-        const ProfileCoverBadge(icon: Icons.workspace_premium_rounded, text: 'Premium', color: ZColors.premium),
-    ];
+  if (p.isPremium)
+    const ProfileCoverBadge(icon: Icons.workspace_premium_rounded, text: 'Premium', color: ZColors.premium),
+];
 
 /// Informations d'un profil sous ses photos, dans les limites de ce que son propriétaire a choisi de montrer, en
 /// encadrés lisibles d'un coup d'œil : projet de mariage, présentation, l'essentiel, langues, centres d'intérêt,
@@ -376,23 +408,29 @@ class ProfileInfoSections extends StatelessWidget {
     void add(Widget section) => sections.add(animate ? FadeSlideIn(index: sections.length, child: section) : section);
 
     if (base.horizon != null && horizonLabels[base.horizon] != null) {
-      add(MarriageIntentTimeline(
-        displayName: base.displayName,
-        horizon: base.horizon!,
-        getToKnowTiming: detail?.marriageGetToKnowTiming,
-        familyInvolvement: detail?.marriageFamilyInvolvement,
-        planTiming: detail?.marriagePlanTiming,
-        note: detail?.marriageIntentionNote,
-      ));
+      add(
+        MarriageIntentTimeline(
+          displayName: base.displayName,
+          horizon: base.horizon!,
+          getToKnowTiming: detail?.marriageGetToKnowTiming,
+          familyInvolvement: detail?.marriageFamilyInvolvement,
+          planTiming: detail?.marriagePlanTiming,
+          note: detail?.marriageIntentionNote,
+        ),
+      );
     }
 
     if (base.bio != null && base.bio!.trim().isNotEmpty) {
-      add(_InfoBox(
-        icon: Icons.format_quote_rounded,
-        title: 'À propos de moi',
-        child: Text(base.bio!.trim(),
-            style: GoogleFonts.inter(fontSize: 17, fontWeight: FontWeight.w500, color: ZColors.ink, height: 1.45)),
-      ));
+      add(
+        _InfoBox(
+          icon: Icons.format_quote_rounded,
+          title: 'À propos de moi',
+          child: Text(
+            base.bio!.trim(),
+            style: GoogleFonts.inter(fontSize: 17, fontWeight: FontWeight.w500, color: ZColors.ink, height: 1.45),
+          ),
+        ),
+      );
     }
 
     final facts = <(IconData, String)>[
@@ -410,84 +448,100 @@ class ProfileInfoSections extends StatelessWidget {
     if (detail == null && error == null) {
       add(const Padding(padding: EdgeInsets.only(bottom: 12), child: Skeleton(height: 150, radius: 24)));
     } else if (facts.isNotEmpty) {
-      add(_InfoBox(
-        icon: Icons.badge_outlined,
-        title: 'L’essentiel',
-        child: Column(children: [for (final (icon, text) in facts) _FactLine(icon: icon, text: text)]),
-      ));
+      add(
+        _InfoBox(
+          icon: Icons.badge_outlined,
+          title: 'L’essentiel',
+          child: Column(
+            children: [for (final (icon, text) in facts) _FactLine(icon: icon, text: text)],
+          ),
+        ),
+      );
     }
 
     if (base.languages.isNotEmpty) {
-      add(_InfoBox(
-        icon: Icons.translate_rounded,
-        title: 'Langues parlées',
-        child: Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final l in base.languages) ZTag(l),
-        ]),
-      ));
+      add(
+        _InfoBox(
+          icon: Icons.translate_rounded,
+          title: 'Langues parlées',
+          child: Wrap(spacing: 8, runSpacing: 8, children: [for (final l in base.languages) ZTag(l)]),
+        ),
+      );
     }
     if (base.interests.isNotEmpty) {
-      add(_InfoBox(
-        icon: Icons.interests_outlined,
-        title: 'Centres d’intérêt',
-        child: Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final i in base.interests) ZTag(i),
-        ]),
-      ));
+      add(
+        _InfoBox(
+          icon: Icons.interests_outlined,
+          title: 'Centres d’intérêt',
+          child: Wrap(spacing: 8, runSpacing: 8, children: [for (final i in base.interests) ZTag(i)]),
+        ),
+      );
     }
 
     if (detail != null && detail.hiddenPhotoCount > 0) {
-      add(Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: InfoBanner(
-          icon: Icons.lock_outline,
-          text: detail.hiddenPhotoCount == 1
-              ? '1 photo est privée. Elle n’est visible que si ${base.displayName} vous y autorise.'
-              : '${detail.hiddenPhotoCount} photos sont privées. Elles ne sont visibles que si ${base.displayName} vous y autorise.',
+      add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: InfoBanner(
+            icon: Icons.lock_outline,
+            text: detail.hiddenPhotoCount == 1
+                ? '1 photo est privée. Elle n’est visible que si ${base.displayName} vous y autorise.'
+                : '${detail.hiddenPhotoCount} photos sont privées. Elles ne sont visibles que si ${base.displayName} vous y autorise.',
+          ),
         ),
-      ));
+      );
     }
 
-    add(_InfoBox(
-      icon: Icons.verified_user_outlined,
-      title: 'Vérifications',
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _FactLine(
-          icon: base.isVerified ? Icons.verified : Icons.radio_button_unchecked,
-          iconColor: base.isVerified ? ZColors.verified : ZColors.muted,
-          text: base.isVerified ? 'Profil vérifié (photo et selfie)' : 'Profil non vérifié',
+    add(
+      _InfoBox(
+        icon: Icons.verified_user_outlined,
+        title: 'Vérifications',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _FactLine(
+              icon: base.isVerified ? Icons.verified : Icons.radio_button_unchecked,
+              iconColor: base.isVerified ? ZColors.verified : ZColors.muted,
+              text: base.isVerified ? 'Présence confirmée (contrôle caméra)' : 'Présence non confirmée',
+            ),
+            if (detail != null)
+              _FactLine(
+                icon: detail.isPhoneVerified ? Icons.verified : Icons.radio_button_unchecked,
+                iconColor: detail.isPhoneVerified ? ZColors.success : ZColors.muted,
+                text: detail.isPhoneVerified ? 'Téléphone vérifié' : 'Téléphone non vérifié',
+              ),
+            const SizedBox(height: 10),
+            Text(
+              'Ces badges indiquent uniquement les contrôles réalisés. Ils ne garantissent ni l’honnêteté ni les intentions d’une personne.',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ],
         ),
-        if (detail != null)
-          _FactLine(
-            icon: detail.isPhoneVerified ? Icons.verified : Icons.radio_button_unchecked,
-            iconColor: detail.isPhoneVerified ? ZColors.success : ZColors.muted,
-            text: detail.isPhoneVerified ? 'Téléphone vérifié' : 'Téléphone non vérifié',
-          ),
-        const SizedBox(height: 10),
-        Text(
-          'Ces badges indiquent uniquement les contrôles réalisés. Ils ne garantissent ni l’honnêteté ni les intentions d’une personne.',
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
-      ]),
-    ));
+      ),
+    );
 
     if (error != null && detail == null) {
-      add(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const InfoBanner(text: 'Certaines informations n’ont pas pu être chargées.', tone: BannerTone.warning),
-        if (onRetry != null) ...[
-          const SizedBox(height: 8),
-          OutlinedButton(onPressed: onRetry, child: const Text('Réessayer')),
-        ],
-      ]));
+      add(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const InfoBanner(text: 'Certaines informations n’ont pas pu être chargées.', tone: BannerTone.warning),
+            if (onRetry != null) ...[
+              const SizedBox(height: 8),
+              OutlinedButton(onPressed: onRetry, child: const Text('Réessayer')),
+            ],
+          ],
+        ),
+      );
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: sections);
   }
 
   static String _children(int count) => switch (count) {
-        0 => 'Sans enfant',
-        1 => '1 enfant',
-        _ => '$count enfants',
-      };
+    0 => 'Sans enfant',
+    1 => '1 enfant',
+    _ => '$count enfants',
+  };
 }
 
 /// Calendrier d'intention de mariage affiché dans le profil, construit à partir du délai choisi par le membre.
@@ -519,21 +573,25 @@ class MarriageIntentTimeline extends StatelessWidget {
     if (!hasIntent) return const SizedBox.shrink();
 
     Widget detailChip(IconData icon, String text) => Container(
-          constraints: const BoxConstraints(maxWidth: 210),
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-          decoration:
-              BoxDecoration(color: Colors.white.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(99)),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 14, color: Colors.white),
-            const SizedBox(width: 5),
-            Flexible(
-              child: Text(text,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.inter(fontSize: 11.5, fontWeight: FontWeight.w600, color: Colors.white)),
+      constraints: const BoxConstraints(maxWidth: 210),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(99)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: Colors.white),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.inter(fontSize: 11.5, fontWeight: FontWeight.w600, color: Colors.white),
             ),
-          ]),
-        );
+          ),
+        ],
+      ),
+    );
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -543,64 +601,89 @@ class MarriageIntentTimeline extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         boxShadow: const [BoxShadow(color: Color(0x22E63572), blurRadius: 14, offset: Offset(0, 5))],
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Expanded(
-            child: Text(
-              '${context.s.marriageIntentTitle} · $displayName',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.inter(fontSize: 15.5, fontWeight: FontWeight.w700, color: Colors.white, height: 1.2),
-            ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${context.s.marriageIntentTitle} · $displayName',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                    height: 1.2,
+                  ),
+                ),
+              ),
+              if (onEdit != null) ...[
+                const SizedBox(width: 4),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+                  padding: EdgeInsets.zero,
+                  tooltip: context.s.marriageIntentEdit,
+                  onPressed: onEdit,
+                  icon: const Icon(Icons.edit_outlined, color: Colors.white, size: 19),
+                ),
+              ],
+            ],
           ),
-          if (onEdit != null) ...[
-            const SizedBox(width: 4),
-            IconButton(
-              visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-              padding: EdgeInsets.zero,
-              tooltip: context.s.marriageIntentEdit,
-              onPressed: onEdit,
-              icon: const Icon(Icons.edit_outlined, color: Colors.white, size: 19),
+          if (getToKnowTiming != null || familyInvolvement != null) ...[
+            const SizedBox(height: 3),
+            Wrap(
+              spacing: 6,
+              runSpacing: 5,
+              children: [
+                if (getToKnowTiming != null)
+                  detailChip(
+                    Icons.forum_outlined,
+                    '${context.s.marriageIntentGetToKnowLabel} · ${context.s.marriageIntentOption('know', getToKnowTiming!)}',
+                  ),
+                if (familyInvolvement != null)
+                  detailChip(
+                    Icons.groups_2_outlined,
+                    '${context.s.marriageIntentFamilyLabel} · ${context.s.marriageIntentOption('family', familyInvolvement!)}',
+                  ),
+              ],
             ),
           ],
-        ]),
-        if (getToKnowTiming != null || familyInvolvement != null) ...[
-          const SizedBox(height: 3),
-          Wrap(spacing: 6, runSpacing: 5, children: [
-            if (getToKnowTiming != null)
-              detailChip(Icons.forum_outlined,
-                  '${context.s.marriageIntentGetToKnowLabel} · ${context.s.marriageIntentOption('know', getToKnowTiming!)}'),
-            if (familyInvolvement != null)
-              detailChip(Icons.groups_2_outlined,
-                  '${context.s.marriageIntentFamilyLabel} · ${context.s.marriageIntentOption('family', familyInvolvement!)}'),
-          ]),
-        ],
-        const SizedBox(height: 5),
-        Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-          _IntentMilestone(icon: Icons.favorite_rounded, label: context.s.marriageIntentMatch),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 15),
-              child: Container(height: 2.5, color: Colors.white.withValues(alpha: 0.8)),
+          const SizedBox(height: 5),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              _IntentMilestone(icon: Icons.favorite_rounded, label: context.s.marriageIntentMatch),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 15),
+                  child: Container(height: 2.5, color: Colors.white.withValues(alpha: 0.8)),
+                ),
+              ),
+              _IntentMilestone(icon: Icons.diamond_outlined, label: context.s.marriageIntentMarriage),
+            ],
+          ),
+          if (timing != null)
+            Align(
+              alignment: Alignment.centerRight,
+              child: Text(
+                timing,
+                style: GoogleFonts.inter(fontSize: 12.5, fontWeight: FontWeight.w700, color: Colors.white),
+              ),
             ),
-          ),
-          _IntentMilestone(icon: Icons.diamond_outlined, label: context.s.marriageIntentMarriage),
-        ]),
-        if (timing != null)
-          Align(
-            alignment: Alignment.centerRight,
-            child: Text(timing,
-                style: GoogleFonts.inter(fontSize: 12.5, fontWeight: FontWeight.w700, color: Colors.white)),
-          ),
-        if ((note ?? '').trim().isNotEmpty) ...[
-          const SizedBox(height: 6),
-          Text(note!.trim(),
+          if ((note ?? '').trim().isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              note!.trim(),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.inter(fontSize: 12, height: 1.25, color: Colors.white.withValues(alpha: 0.96))),
+              style: GoogleFonts.inter(fontSize: 12, height: 1.25, color: Colors.white.withValues(alpha: 0.96)),
+            ),
+          ],
         ],
-      ]),
+      ),
     );
   }
 }
@@ -612,17 +695,23 @@ class _IntentMilestone extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, children: [
-        Container(
-          width: 27,
-          height: 27,
-          decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), shape: BoxShape.circle),
-          alignment: Alignment.center,
-          child: Icon(icon, size: 15, color: Colors.white),
-        ),
-        const SizedBox(height: 2),
-        Text(label, style: GoogleFonts.inter(fontSize: 10.5, fontWeight: FontWeight.w700, color: Colors.white)),
-      ]);
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: 27,
+        height: 27,
+        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), shape: BoxShape.circle),
+        alignment: Alignment.center,
+        child: Icon(icon, size: 15, color: Colors.white),
+      ),
+      const SizedBox(height: 2),
+      Text(
+        label,
+        style: GoogleFonts.inter(fontSize: 10.5, fontWeight: FontWeight.w700, color: Colors.white),
+      ),
+    ],
+  );
 }
 
 /// Encadré d'informations : une petite icône et un intitulé discret, puis le contenu, en grand.
@@ -634,27 +723,34 @@ class _InfoBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: ZColors.line),
-          boxShadow: const [BoxShadow(color: Color(0x0A1B1020), blurRadius: 14, offset: Offset(0, 4))],
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
+    margin: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(24),
+      border: Border.all(color: ZColors.line),
+      boxShadow: const [BoxShadow(color: Color(0x0A1B1020), blurRadius: 14, offset: Offset(0, 4))],
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
             Icon(icon, size: 20, color: ZColors.muted),
             const SizedBox(width: 10),
             Expanded(
-              child: Text(title,
-                  style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w700, color: ZColors.muted)),
+              child: Text(
+                title,
+                style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w700, color: ZColors.muted),
+              ),
             ),
-          ]),
-          const SizedBox(height: 12),
-          child,
-        ]),
-      );
+          ],
+        ),
+        const SizedBox(height: 12),
+        child,
+      ],
+    ),
+  );
 }
 
 /// Ligne « icône + texte » d'un encadré (l'essentiel, vérifications).
@@ -666,15 +762,22 @@ class _FactLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(padding: const EdgeInsets.only(top: 1), child: Icon(icon, size: 22, color: iconColor)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(text,
-                style:
-                    GoogleFonts.inter(fontSize: 16.5, fontWeight: FontWeight.w500, color: ZColors.ink, height: 1.35)),
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Icon(icon, size: 22, color: iconColor),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            text,
+            style: GoogleFonts.inter(fontSize: 16.5, fontWeight: FontWeight.w500, color: ZColors.ink, height: 1.35),
           ),
-        ]),
-      );
+        ),
+      ],
+    ),
+  );
 }

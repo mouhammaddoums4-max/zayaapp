@@ -401,7 +401,6 @@ abstract class ZStrings {
   String get signupDoneBody;
   List<String> get photoTips;
   String get signupDoneAddPhotos;
-  String get signupDoneLater;
   String otpResendIn(int seconds);
   String get otpResend;
   String get otpResent;

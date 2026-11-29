@@ -141,28 +141,28 @@ class OnboardingDraft {
   int step = 0;
 
   Map<String, dynamic> toJson() => {
-        'adultConfirmed': adultConfirmed,
-        'displayName': displayName,
-        'birthDate': birthDate?.toIso8601String(),
-        'gender': gender,
-        'cityId': cityId,
-        'horizon': horizon,
-        'maritalStatus': maritalStatus,
-        'nationalityCode': nationalityCode,
-        'professionId': professionId,
-        'professionOther': professionOther,
-        'educationKey': educationKey,
-        'childrenCount': childrenCount,
-        'confession': confession,
-        'confessionConsent': confessionConsent,
-        'confessionMode': confessionMode,
-        'selectedConfessions': selectedConfessions,
-        'ageMin': ageMin,
-        'ageMax': ageMax,
-        'bio': bio,
-        'phone': phone,
-        'step': step,
-      };
+    'adultConfirmed': adultConfirmed,
+    'displayName': displayName,
+    'birthDate': birthDate?.toIso8601String(),
+    'gender': gender,
+    'cityId': cityId,
+    'horizon': horizon,
+    'maritalStatus': maritalStatus,
+    'nationalityCode': nationalityCode,
+    'professionId': professionId,
+    'professionOther': professionOther,
+    'educationKey': educationKey,
+    'childrenCount': childrenCount,
+    'confession': confession,
+    'confessionConsent': confessionConsent,
+    'confessionMode': confessionMode,
+    'selectedConfessions': selectedConfessions,
+    'ageMin': ageMin,
+    'ageMax': ageMax,
+    'bio': bio,
+    'phone': phone,
+    'step': step,
+  };
 
   static OnboardingDraft fromJson(Map<String, dynamic> j) => OnboardingDraft()
     ..adultConfirmed = j['adultConfirmed'] == true
@@ -206,6 +206,7 @@ class MyProfile {
     required this.verificationStatus,
     this.isPhoneVerified = false,
     this.isPremium = false,
+    this.presenceCheckedAt,
     this.age,
     this.city,
     this.bio,
@@ -248,6 +249,7 @@ class MyProfile {
   String verificationStatus; // not_requested | pending | more_info_required | approved | rejected | redo
   bool isPhoneVerified;
   bool isPremium;
+  DateTime? presenceCheckedAt;
   int? age;
   String? city;
   String? bio;
@@ -262,6 +264,7 @@ class MyProfile {
   DateTime? deletionScheduledFor;
 
   bool get isVerified => verificationStatus == 'approved';
+  bool get isReadOnlyPreview => status == 'active' && presenceCheckedAt != null && !isVerified;
 
   /// Complétude du profil (0 à 1), calculée sur les champs réellement renseignés.
   double get completeness {
@@ -322,88 +325,88 @@ class DiscoveryProfile {
   final DateTime? lastActiveAt;
 
   DiscoveryProfile withFlowerNote(String? note) => DiscoveryProfile(
-        id: id,
-        displayName: displayName,
-        age: age,
-        city: city,
-        countryCode: countryCode,
-        countryName: countryName,
-        distanceKm: distanceKm,
-        bio: bio,
-        horizon: horizon,
-        profession: profession,
-        languages: languages,
-        interests: interests,
-        isVerified: isVerified,
-        isPremium: isPremium,
-        photoPath: photoPath,
-        flowerNote: note,
-        isNewMember: isNewMember,
-        lastActiveAt: lastActiveAt,
-      );
+    id: id,
+    displayName: displayName,
+    age: age,
+    city: city,
+    countryCode: countryCode,
+    countryName: countryName,
+    distanceKm: distanceKm,
+    bio: bio,
+    horizon: horizon,
+    profession: profession,
+    languages: languages,
+    interests: interests,
+    isVerified: isVerified,
+    isPremium: isPremium,
+    photoPath: photoPath,
+    flowerNote: note,
+    isNewMember: isNewMember,
+    lastActiveAt: lastActiveAt,
+  );
 
   DiscoveryProfile withNewMemberFlag(bool value) => DiscoveryProfile(
-        id: id,
-        displayName: displayName,
-        age: age,
-        city: city,
-        countryCode: countryCode,
-        countryName: countryName,
-        distanceKm: distanceKm,
-        bio: bio,
-        horizon: horizon,
-        profession: profession,
-        languages: languages,
-        interests: interests,
-        isVerified: isVerified,
-        isPremium: isPremium,
-        photoPath: photoPath,
-        flowerNote: flowerNote,
-        isNewMember: value,
-        lastActiveAt: lastActiveAt,
-      );
+    id: id,
+    displayName: displayName,
+    age: age,
+    city: city,
+    countryCode: countryCode,
+    countryName: countryName,
+    distanceKm: distanceKm,
+    bio: bio,
+    horizon: horizon,
+    profession: profession,
+    languages: languages,
+    interests: interests,
+    isVerified: isVerified,
+    isPremium: isPremium,
+    photoPath: photoPath,
+    flowerNote: flowerNote,
+    isNewMember: value,
+    lastActiveAt: lastActiveAt,
+  );
 
   DiscoveryProfile withLastActiveAt(DateTime? value) => DiscoveryProfile(
-        id: id,
-        displayName: displayName,
-        age: age,
-        city: city,
-        countryCode: countryCode,
-        countryName: countryName,
-        distanceKm: distanceKm,
-        bio: bio,
-        horizon: horizon,
-        profession: profession,
-        languages: languages,
-        interests: interests,
-        isVerified: isVerified,
-        isPremium: isPremium,
-        photoPath: photoPath,
-        flowerNote: flowerNote,
-        isNewMember: isNewMember,
-        lastActiveAt: value,
-      );
+    id: id,
+    displayName: displayName,
+    age: age,
+    city: city,
+    countryCode: countryCode,
+    countryName: countryName,
+    distanceKm: distanceKm,
+    bio: bio,
+    horizon: horizon,
+    profession: profession,
+    languages: languages,
+    interests: interests,
+    isVerified: isVerified,
+    isPremium: isPremium,
+    photoPath: photoPath,
+    flowerNote: flowerNote,
+    isNewMember: isNewMember,
+    lastActiveAt: value,
+  );
 
   static DiscoveryProfile fromRow(Map<String, dynamic> r) => DiscoveryProfile(
-        id: (r['id'] ?? r['user_id']) as String,
-        displayName: (r['display_name'] as String?) ?? '',
-        age: (r['age'] as num?)?.toInt() ?? 18,
-        city: r['city'] as String?,
-        countryCode: r['country_code'] as String?,
-        countryName: r['country_name'] as String?,
-        distanceKm: (r['distance_km'] as num?)?.toInt(),
-        bio: r['bio'] as String?,
-        horizon: r['marriage_horizon'] as String?,
-        profession: r['profession'] as String?,
-        languages: List<String>.from(r['languages'] as List? ?? const <String>[]),
-        interests: List<String>.from(r['interests'] as List? ?? const <String>[]),
-        isVerified: r['is_verified'] == true,
-        isPremium: r['is_premium'] == true,
-        photoPath: r['photo_path'] as String?,
-        flowerNote: r['flower_note'] as String?,
-        isNewMember: r['is_new_member'] == true,
-        lastActiveAt: r['last_active_at'] == null ? null : DateTime.tryParse(r['last_active_at'] as String),
-      );
+    id: (r['id'] ?? r['user_id']) as String,
+    displayName: (r['display_name'] as String?) ?? '',
+    age: (r['age'] as num?)?.toInt() ?? 18,
+    city: r['city'] as String?,
+    countryCode: r['country_code'] as String?,
+    countryName: r['country_name'] as String?,
+    distanceKm: (r['distance_km'] as num?)?.toInt(),
+    bio: r['bio'] as String?,
+    horizon: r['marriage_horizon'] as String?,
+    profession: r['profession'] as String?,
+    languages: List<String>.from(r['languages'] as List? ?? const <String>[]),
+    interests: List<String>.from(r['interests'] as List? ?? const <String>[]),
+    isVerified: r['is_verified'] == true,
+    isPremium: r['is_premium'] == true,
+    photoPath: r['photo_path'] as String?,
+    flowerNote: r['flower_note'] as String?,
+    isNewMember: r['is_new_member'] == true,
+    lastActiveAt: r['last_active_at'] == null ? null : DateTime.tryParse(r['last_active_at'] as String),
+  );
 }
 
 /// Photo d'un profil consulté. Ce que le visiteur peut voir est décidé par le serveur (migration 0009, photo_access) :
@@ -414,10 +417,8 @@ class ProfileVisitor {
   final DiscoveryProfile profile;
   final DateTime viewedAt;
 
-  factory ProfileVisitor.fromRow(Map<String, dynamic> row) => ProfileVisitor(
-        profile: DiscoveryProfile.fromRow(row),
-        viewedAt: DateTime.parse(row['viewed_at'] as String),
-      );
+  factory ProfileVisitor.fromRow(Map<String, dynamic> row) =>
+      ProfileVisitor(profile: DiscoveryProfile.fromRow(row), viewedAt: DateTime.parse(row['viewed_at'] as String));
 }
 
 /// Profil consulté ou traité dans l'onglet Mariage, tel que renvoyé par l'historique privé du membre.
@@ -429,10 +430,10 @@ class ExploreHistoryEntry {
   final DateTime swipedAt;
 
   factory ExploreHistoryEntry.fromRow(Map<String, dynamic> row) => ExploreHistoryEntry(
-        profile: DiscoveryProfile.fromRow(row),
-        action: row['action'] as String? ?? 'pass',
-        swipedAt: DateTime.parse(row['swiped_at'] as String),
-      );
+    profile: DiscoveryProfile.fromRow(row),
+    action: row['action'] as String? ?? 'pass',
+    swipedAt: DateTime.parse(row['swiped_at'] as String),
+  );
 }
 
 /// Événement publié par l'administration dans l'onglet Explorer.
@@ -466,24 +467,28 @@ class ZayaEvent {
   final String? posterUrl;
 
   factory ZayaEvent.fromRow(Map<String, dynamic> row) => ZayaEvent(
-        id: row['event_id'] as String,
-        title: row['title'] as String,
-        category: row['category'] as String? ?? 'concert',
-        description: row['description'] as String,
-        city: row['city'] as String,
-        countryCode: row['country_code'] as String,
-        countryName: row['country_name'] as String,
-        startsAt: DateTime.parse(row['starts_at'] as String),
-        ticketPriceGnf: (row['ticket_price_gnf'] as num?)?.toInt() ?? 0,
-        capacity: (row['capacity'] as num?)?.toInt() ?? 0,
-        remainingSeats: (row['remaining_seats'] as num?)?.toInt() ?? 0,
-        posterUrl: row['poster_url'] as String?,
-      );
+    id: row['event_id'] as String,
+    title: row['title'] as String,
+    category: row['category'] as String? ?? 'concert',
+    description: row['description'] as String,
+    city: row['city'] as String,
+    countryCode: row['country_code'] as String,
+    countryName: row['country_name'] as String,
+    startsAt: DateTime.parse(row['starts_at'] as String),
+    ticketPriceGnf: (row['ticket_price_gnf'] as num?)?.toInt() ?? 0,
+    capacity: (row['capacity'] as num?)?.toInt() ?? 0,
+    remainingSeats: (row['remaining_seats'] as num?)?.toInt() ?? 0,
+    posterUrl: row['poster_url'] as String?,
+  );
 }
 
 class EventQuote {
-  const EventQuote(
-      {required this.subtotalGnf, required this.discountGnf, required this.totalGnf, this.promoValid = false});
+  const EventQuote({
+    required this.subtotalGnf,
+    required this.discountGnf,
+    required this.totalGnf,
+    this.promoValid = false,
+  });
 
   final int subtotalGnf;
   final int discountGnf;
@@ -491,11 +496,11 @@ class EventQuote {
   final bool promoValid;
 
   factory EventQuote.fromRow(Map<String, dynamic> row) => EventQuote(
-        subtotalGnf: (row['subtotal_gnf'] as num).toInt(),
-        discountGnf: (row['discount_gnf'] as num).toInt(),
-        totalGnf: (row['total_gnf'] as num).toInt(),
-        promoValid: row['promo_valid'] == true,
-      );
+    subtotalGnf: (row['subtotal_gnf'] as num).toInt(),
+    discountGnf: (row['discount_gnf'] as num).toInt(),
+    totalGnf: (row['total_gnf'] as num).toInt(),
+    promoValid: row['promo_valid'] == true,
+  );
 }
 
 class EventReservation {
@@ -504,10 +509,8 @@ class EventReservation {
   final String reference;
   final int quantity;
 
-  factory EventReservation.fromRow(Map<String, dynamic> row) => EventReservation(
-        reference: row['reference'] as String,
-        quantity: (row['quantity'] as num).toInt(),
-      );
+  factory EventReservation.fromRow(Map<String, dynamic> row) =>
+      EventReservation(reference: row['reference'] as String, quantity: (row['quantity'] as num).toInt());
 }
 
 class ProfilePhoto {
@@ -654,12 +657,12 @@ class DiscoveryPrefs {
     List<String>? maritalStatuses,
     List<String>? educationKeys,
     this.childrenMax,
-  })  : confessions = confessions ?? <String>[],
-        cityIds = cityIds ?? <int>[],
-        languages = languages ?? <String>[],
-        horizons = horizons ?? <String>[],
-        maritalStatuses = maritalStatuses ?? <String>[],
-        educationKeys = educationKeys ?? <String>[];
+  }) : confessions = confessions ?? <String>[],
+       cityIds = cityIds ?? <int>[],
+       languages = languages ?? <String>[],
+       horizons = horizons ?? <String>[],
+       maritalStatuses = maritalStatuses ?? <String>[],
+       educationKeys = educationKeys ?? <String>[];
 
   int ageMin;
   int ageMax;
@@ -752,16 +755,16 @@ class MatchSummary {
   final DateTime? lastActiveAt;
 
   MatchSummary withLastActiveAt(DateTime? value) => MatchSummary(
-        matchId: matchId,
-        userId: userId,
-        displayName: displayName,
-        photoPath: photoPath,
-        isVerified: isVerified,
-        lastMessage: lastMessage,
-        lastAt: lastAt,
-        unread: unread,
-        lastActiveAt: value,
-      );
+    matchId: matchId,
+    userId: userId,
+    displayName: displayName,
+    photoPath: photoPath,
+    isVerified: isVerified,
+    lastMessage: lastMessage,
+    lastAt: lastAt,
+    unread: unread,
+    lastActiveAt: value,
+  );
 }
 
 /// Match terminé (CDC §32) : plus de nouveaux messages, historique relisible, signalement possible.
@@ -786,14 +789,14 @@ class EndedMatch {
   final bool accountClosed;
 
   static EndedMatch fromRow(Map<String, dynamic> r) => EndedMatch(
-        matchId: r['match_id'] as String,
-        userId: r['user_id'] as String,
-        displayName: r['display_name'] as String?,
-        matchedAt: r['matched_at'] == null ? null : DateTime.parse(r['matched_at'] as String),
-        endedAt: DateTime.parse(r['ended_at'] as String),
-        endedByMe: r['ended_by_me'] == true,
-        accountClosed: r['account_closed'] == true,
-      );
+    matchId: r['match_id'] as String,
+    userId: r['user_id'] as String,
+    displayName: r['display_name'] as String?,
+    matchedAt: r['matched_at'] == null ? null : DateTime.parse(r['matched_at'] as String),
+    endedAt: DateTime.parse(r['ended_at'] as String),
+    endedByMe: r['ended_by_me'] == true,
+    accountClosed: r['account_closed'] == true,
+  );
 }
 
 /// Document légal versionné (`legal_documents`) : conditions, confidentialité, règles communautaires.
@@ -815,13 +818,13 @@ class AuthDeviceSession {
   final String? city;
 
   static AuthDeviceSession fromRow(Map<String, dynamic> row) => AuthDeviceSession(
-        id: row['session_id'] as String,
-        startedAt: DateTime.parse(row['started_at'] as String),
-        lastActiveAt: DateTime.parse(row['last_active_at'] as String),
-        isCurrent: row['is_current'] == true,
-        deviceLabel: row['device_label'] as String?,
-        city: row['city'] as String?,
-      );
+    id: row['session_id'] as String,
+    startedAt: DateTime.parse(row['started_at'] as String),
+    lastActiveAt: DateTime.parse(row['last_active_at'] as String),
+    isCurrent: row['is_current'] == true,
+    deviceLabel: row['device_label'] as String?,
+    city: row['city'] as String?,
+  );
 }
 
 class LegalDocument {
@@ -843,12 +846,12 @@ class LegalDocument {
   bool get isDraft => version.toLowerCase().startsWith('v0');
 
   static LegalDocument fromRow(Map<String, dynamic> r) => LegalDocument(
-        kind: r['kind'] as String,
-        version: r['version'] as String,
-        lang: r['lang'] as String? ?? 'fr',
-        content: r['content'] as String,
-        publishedAt: DateTime.parse(r['published_at'] as String),
-      );
+    kind: r['kind'] as String,
+    version: r['version'] as String,
+    lang: r['lang'] as String? ?? 'fr',
+    content: r['content'] as String,
+    publishedAt: DateTime.parse(r['published_at'] as String),
+  );
 }
 
 /// Sujets d'une demande à l'assistance (mêmes valeurs que la contrainte serveur de `support_tickets`).
@@ -875,14 +878,14 @@ class SupportTicket {
   final DateTime? repliedAt;
 
   static SupportTicket fromRow(Map<String, dynamic> r) => SupportTicket(
-        id: r['id'] as String,
-        category: r['category'] as String,
-        message: r['message'] as String,
-        status: r['status'] as String,
-        reply: r['reply'] as String?,
-        createdAt: DateTime.parse(r['created_at'] as String),
-        repliedAt: r['replied_at'] == null ? null : DateTime.parse(r['replied_at'] as String),
-      );
+    id: r['id'] as String,
+    category: r['category'] as String,
+    message: r['message'] as String,
+    status: r['status'] as String,
+    reply: r['reply'] as String?,
+    createdAt: DateTime.parse(r['created_at'] as String),
+    repliedAt: r['replied_at'] == null ? null : DateTime.parse(r['replied_at'] as String),
+  );
 }
 
 class ChatMessage {
@@ -988,12 +991,12 @@ class ProfilePhotoReview {
   final DateTime createdAt;
 
   factory ProfilePhotoReview.fromRow(Map<String, dynamic> row) => ProfilePhotoReview(
-        id: row['photo_id'] as String,
-        userId: row['user_id'] as String,
-        displayName: row['display_name'] as String? ?? '',
-        path: row['storage_path'] as String,
-        createdAt: DateTime.parse(row['created_at'] as String),
-      );
+    id: row['photo_id'] as String,
+    userId: row['user_id'] as String,
+    displayName: row['display_name'] as String? ?? '',
+    path: row['storage_path'] as String,
+    createdAt: DateTime.parse(row['created_at'] as String),
+  );
 }
 
 /// Avertissements affichés sous un message signalé par le contrôle anti-arnaque.
@@ -1007,21 +1010,23 @@ const Map<String, String> scamWarnings = {
 /// Même détection que le serveur (0067), utilisée seulement par le mode démo.
 String? demoScamCategory(String body) {
   final t = body.toLowerCase();
-  if (RegExp(r'orange\s*money|mtn\s*(money|momo)|mobile\s*money|\bmomo\b|western\s*union|moneygram|paypal|moov\s*money')
-      .hasMatch(t)) {
+  if (RegExp(
+    r'orange\s*money|mtn\s*(money|momo)|mobile\s*money|\bmomo\b|western\s*union|moneygram|paypal|moov\s*money',
+  ).hasMatch(t)) {
     return 'mobile_money';
   }
   if (RegExp(
-          r'\b(iban|rib)\b|num[ée]ro\s+de\s+compte|compte\s+bancaire|bank\s+account|carte\s+bancaire|code\s+(pin|secret)')
-      .hasMatch(t)) {
+    r'\b(iban|rib)\b|num[ée]ro\s+de\s+compte|compte\s+bancaire|bank\s+account|carte\s+bancaire|code\s+(pin|secret)',
+  ).hasMatch(t)) {
     return 'bank_details';
   }
   if (RegExp(r'carte\s+cadeau|gift\s*card|bitcoin|crypto|investissement|investir').hasMatch(t)) {
     return 'investment';
   }
-  if (RegExp(r'(envoie|envoyer|envoi|transf[èe]re|transf[ée]rer|donne|donner|pr[êe]te|pr[êe]ter|besoin|send|lend)\s'
-          r'.{0,40}\b(argent|sous|fric|cfa|gnf|fcfa|francs?|dollars?|euros?|money|cash)\b')
-      .hasMatch(t)) {
+  if (RegExp(
+    r'(envoie|envoyer|envoi|transf[èe]re|transf[ée]rer|donne|donner|pr[êe]te|pr[êe]ter|besoin|send|lend)\s'
+    r'.{0,40}\b(argent|sous|fric|cfa|gnf|fcfa|francs?|dollars?|euros?|money|cash)\b',
+  ).hasMatch(t)) {
     return 'money_request';
   }
   if (RegExp(r"\bargent\b.{0,30}(urgent|svp|stp|s'il|s’il)").hasMatch(t)) {
@@ -1044,19 +1049,11 @@ class MessageReaction {
 /// Résultat d'un envoi : `blockedCategory` non nul = message refusé par le filtre avant transmission.
 class SendResult {
   /// [warning] : catégorie d'arnaque détectée (le message est envoyé, mais les deux personnes sont prévenues).
-  const SendResult.sent({this.warning})
-      : blockedCategory = null,
-        activeLimit = null;
-  const SendResult.blocked(String category)
-      : blockedCategory = category,
-        activeLimit = null,
-        warning = null;
+  const SendResult.sent({this.warning}) : blockedCategory = null, activeLimit = null;
+  const SendResult.blocked(String category) : blockedCategory = category, activeLimit = null, warning = null;
 
   /// Premier message refusé : toutes les places de conversation sont prises (migration 0040).
-  const SendResult.activeLimit(int limit)
-      : blockedCategory = null,
-        activeLimit = limit,
-        warning = null;
+  const SendResult.activeLimit(int limit) : blockedCategory = null, activeLimit = limit, warning = null;
   final String? warning;
   final String? blockedCategory;
   final int? activeLimit;
@@ -1074,12 +1071,7 @@ class RematchRequest {
 }
 
 class PremiumGrant {
-  const PremiumGrant({
-    required this.source,
-    required this.status,
-    required this.startsAt,
-    required this.endsAt,
-  });
+  const PremiumGrant({required this.source, required this.status, required this.startsAt, required this.endsAt});
   final String source; // purchase | admin_grant | partner
   final String status; // active | revoked | cancelled | pending
   final DateTime startsAt;
@@ -1099,10 +1091,10 @@ class PremiumGrant {
 
   /// Un abonnement offert n'est jamais présenté comme un paiement (V6.4 §40.1).
   String get sourceLabel => switch (source) {
-        'purchase' => 'Achat',
-        'partner' => 'Avantage partenaire',
-        _ => 'Offert par ZAYA',
-      };
+    'purchase' => 'Achat',
+    'partner' => 'Avantage partenaire',
+    _ => 'Offert par ZAYA',
+  };
 }
 
 class PaymentTx {
@@ -1193,11 +1185,7 @@ String formatRelative(DateTime time, {DateTime? now}) {
 
 // ───────────────────────────── Communauté (CDC V2.3 §2, V6.0 §26)
 
-const postKindLabels = <String, String>{
-  'question': 'Question',
-  'advice': 'Conseil',
-  'experience': 'Expérience',
-};
+const postKindLabels = <String, String>{'question': 'Question', 'advice': 'Conseil', 'experience': 'Expérience'};
 
 const communityNotifLabels = <String, String>{
   'all': 'Toutes les publications',
@@ -1228,26 +1216,26 @@ class Community {
   final String? notifLevel;
 
   Community copyWith({bool? joined, int? memberCount, String? notifLevel}) => Community(
-        id: id,
-        slug: slug,
-        name: name,
-        description: description,
-        icon: icon,
-        memberCount: memberCount ?? this.memberCount,
-        joined: joined ?? this.joined,
-        notifLevel: notifLevel ?? this.notifLevel,
-      );
+    id: id,
+    slug: slug,
+    name: name,
+    description: description,
+    icon: icon,
+    memberCount: memberCount ?? this.memberCount,
+    joined: joined ?? this.joined,
+    notifLevel: notifLevel ?? this.notifLevel,
+  );
 
   static Community fromRow(Map<String, dynamic> r) => Community(
-        id: r['community_id'] as String,
-        slug: r['slug'] as String,
-        name: r['name'] as String,
-        description: (r['description'] as String?) ?? '',
-        icon: (r['icon'] as String?) ?? 'groups',
-        memberCount: (r['member_count'] as num?)?.toInt() ?? 0,
-        joined: r['joined'] == true,
-        notifLevel: r['notif_level'] as String?,
-      );
+    id: r['community_id'] as String,
+    slug: r['slug'] as String,
+    name: r['name'] as String,
+    description: (r['description'] as String?) ?? '',
+    icon: (r['icon'] as String?) ?? 'groups',
+    memberCount: (r['member_count'] as num?)?.toInt() ?? 0,
+    joined: r['joined'] == true,
+    notifLevel: r['notif_level'] as String?,
+  );
 }
 
 /// Publication telle que la voit le membre connecté : l'auteur n'est identifié que par son nom
@@ -1297,44 +1285,43 @@ class CommunityPost {
     int? commentCount,
     bool? reacted,
     bool? saved,
-  }) =>
-      CommunityPost(
-        id: id,
-        communityId: communityId,
-        communityName: communityName,
-        authorId: authorId,
-        authorName: authorName,
-        authorVerified: authorVerified,
-        kind: kind,
-        body: body ?? this.body,
-        commentsEnabled: commentsEnabled ?? this.commentsEnabled,
-        createdAt: createdAt,
-        edited: edited ?? this.edited,
-        reactionCount: reactionCount ?? this.reactionCount,
-        commentCount: commentCount ?? this.commentCount,
-        reacted: reacted ?? this.reacted,
-        saved: saved ?? this.saved,
-        isMine: isMine,
-      );
+  }) => CommunityPost(
+    id: id,
+    communityId: communityId,
+    communityName: communityName,
+    authorId: authorId,
+    authorName: authorName,
+    authorVerified: authorVerified,
+    kind: kind,
+    body: body ?? this.body,
+    commentsEnabled: commentsEnabled ?? this.commentsEnabled,
+    createdAt: createdAt,
+    edited: edited ?? this.edited,
+    reactionCount: reactionCount ?? this.reactionCount,
+    commentCount: commentCount ?? this.commentCount,
+    reacted: reacted ?? this.reacted,
+    saved: saved ?? this.saved,
+    isMine: isMine,
+  );
 
   static CommunityPost fromRow(Map<String, dynamic> r) => CommunityPost(
-        id: r['post_id'] as String,
-        communityId: r['community_id'] as String,
-        communityName: (r['community_name'] as String?) ?? '',
-        authorId: r['author_id'] as String,
-        authorName: (r['author_name'] as String?) ?? 'Membre',
-        authorVerified: r['author_verified'] == true,
-        kind: (r['kind'] as String?) ?? 'question',
-        body: (r['body'] as String?) ?? '',
-        commentsEnabled: r['comments_enabled'] != false,
-        createdAt: DateTime.parse(r['created_at'] as String),
-        edited: r['edited'] == true,
-        reactionCount: (r['reaction_count'] as num?)?.toInt() ?? 0,
-        commentCount: (r['comment_count'] as num?)?.toInt() ?? 0,
-        reacted: r['reacted'] == true,
-        saved: r['saved'] == true,
-        isMine: r['is_mine'] == true,
-      );
+    id: r['post_id'] as String,
+    communityId: r['community_id'] as String,
+    communityName: (r['community_name'] as String?) ?? '',
+    authorId: r['author_id'] as String,
+    authorName: (r['author_name'] as String?) ?? 'Membre',
+    authorVerified: r['author_verified'] == true,
+    kind: (r['kind'] as String?) ?? 'question',
+    body: (r['body'] as String?) ?? '',
+    commentsEnabled: r['comments_enabled'] != false,
+    createdAt: DateTime.parse(r['created_at'] as String),
+    edited: r['edited'] == true,
+    reactionCount: (r['reaction_count'] as num?)?.toInt() ?? 0,
+    commentCount: (r['comment_count'] as num?)?.toInt() ?? 0,
+    reacted: r['reacted'] == true,
+    saved: r['saved'] == true,
+    isMine: r['is_mine'] == true,
+  );
 }
 
 class PostComment {
@@ -1359,23 +1346,21 @@ class PostComment {
   final bool isMine;
 
   static PostComment fromRow(Map<String, dynamic> r) => PostComment(
-        id: r['comment_id'] as String,
-        authorId: r['author_id'] as String,
-        authorName: (r['author_name'] as String?) ?? 'Membre',
-        authorVerified: r['author_verified'] == true,
-        body: (r['body'] as String?) ?? '',
-        createdAt: DateTime.parse(r['created_at'] as String),
-        edited: r['edited'] == true,
-        isMine: r['is_mine'] == true,
-      );
+    id: r['comment_id'] as String,
+    authorId: r['author_id'] as String,
+    authorName: (r['author_name'] as String?) ?? 'Membre',
+    authorVerified: r['author_verified'] == true,
+    body: (r['body'] as String?) ?? '',
+    createdAt: DateTime.parse(r['created_at'] as String),
+    edited: r['edited'] == true,
+    isMine: r['is_mine'] == true,
+  );
 }
 
 /// Résultat d'une publication ou d'un commentaire : `blockedCategory` non nul = refusé avant publication.
 class PublishResult {
   const PublishResult.published(String this.id) : blockedCategory = null;
-  const PublishResult.blocked(String category)
-      : id = null,
-        blockedCategory = category;
+  const PublishResult.blocked(String category) : id = null, blockedCategory = category;
 
   final String? id;
   final String? blockedCategory;

@@ -8,14 +8,16 @@ import 'package:zaya/data/models.dart';
 Future<DemoRepository> signedUp({String gender = 'femme'}) async {
   final repo = DemoRepository();
   await repo.verifyOtp('+224622112233', DemoRepository.demoOtp);
-  await repo.saveOnboarding(OnboardingDraft()
-    ..displayName = 'Awa'
-    ..birthDate = DateTime(1998, 5, 10)
-    ..gender = gender
-    ..cityId = 4
-    ..horizon = 'soon'
-    ..ageMin = 18
-    ..ageMax = 60);
+  await repo.saveOnboarding(
+    OnboardingDraft()
+      ..displayName = 'Awa'
+      ..birthDate = DateTime(1998, 5, 10)
+      ..gender = gender
+      ..cityId = 4
+      ..horizon = 'soon'
+      ..ageMin = 18
+      ..ageMax = 60,
+  );
   return repo;
 }
 
@@ -156,11 +158,11 @@ void main() {
   test('vérification : impossible avant 3 photos', () async {
     final repo = await signedUp();
     final bytes = Uint8List(0);
-    expect(await repo.requestVerification(bytes), 'not_enough_photos');
+    expect(await repo.completePresenceCheck(), 'not_enough_photos');
     for (var i = 0; i < 3; i++) {
       await repo.addPhoto(bytes);
     }
-    expect(await repo.requestVerification(bytes), 'approved');
+    expect(await repo.completePresenceCheck(), 'approved');
     expect((await repo.loadMyProfile())!.isVerified, isTrue);
   });
 
@@ -194,7 +196,7 @@ void main() {
       for (var i = 0; i < 3; i++) {
         await repo.addPhoto(Uint8List(0));
       }
-      await repo.requestVerification(Uint8List(0));
+      await repo.completePresenceCheck();
       return repo;
     }
 
@@ -216,9 +218,14 @@ void main() {
       final repo = await signedUp();
       final prep = (await repo.communities()).first;
       final post = (await repo.communityFeed()).first;
-      expect(() => repo.createPost(communityId: prep.id, kind: 'question', body: 'Bonjour'),
-          throwsA(predicate((e) => '$e'.contains('VERIFICATION_REQUIRED'))));
-      expect(() => repo.addComment(post.id, 'Merci'), throwsA(predicate((e) => '$e'.contains('VERIFICATION_REQUIRED'))));
+      expect(
+        () => repo.createPost(communityId: prep.id, kind: 'question', body: 'Bonjour'),
+        throwsA(predicate((e) => '$e'.contains('VERIFICATION_REQUIRED'))),
+      );
+      expect(
+        () => repo.addComment(post.id, 'Merci'),
+        throwsA(predicate((e) => '$e'.contains('VERIFICATION_REQUIRED'))),
+      );
       expect(await repo.reactToPost(post.id, true), post.reactionCount + 1);
     });
 
@@ -232,7 +239,11 @@ void main() {
       expect(email.blockedCategory, 'contact_details');
       final money = await repo.createPost(communityId: prep.id, kind: 'advice', body: "Envoie-moi de l'argent");
       expect(money.blockedCategory, 'money_request');
-      final amount = await repo.createPost(communityId: prep.id, kind: 'question', body: 'Une dot de 5 000 000 GNF, est-ce courant ?');
+      final amount = await repo.createPost(
+        communityId: prep.id,
+        kind: 'question',
+        body: 'Une dot de 5 000 000 GNF, est-ce courant ?',
+      );
       expect(amount.isBlocked, isFalse, reason: 'un montant n’est pas un numéro de téléphone');
       expect(before, 5);
       // Publier fait suivre la communauté : « Pour vous » ne montre plus que celle-ci
@@ -249,8 +260,10 @@ void main() {
       for (var i = 0; i < 5; i++) {
         expect((await repo.createPost(communityId: prep.id, kind: 'question', body: 'Question $i')).isBlocked, isFalse);
       }
-      expect(() => repo.createPost(communityId: prep.id, kind: 'question', body: 'Une de trop'),
-          throwsA(predicate((e) => '$e'.contains('RATE_LIMITED'))));
+      expect(
+        () => repo.createPost(communityId: prep.id, kind: 'question', body: 'Une de trop'),
+        throwsA(predicate((e) => '$e'.contains('RATE_LIMITED'))),
+      );
     });
 
     test('modifier, désactiver les commentaires, supprimer : seulement ses propres publications', () async {
@@ -299,7 +312,10 @@ void main() {
     test('notifications d’une communauté : réservées aux membres', () async {
       final repo = await signedUp();
       final c = (await repo.communities()).first;
-      expect(() => repo.setCommunityNotifications(c.id, 'none'), throwsA(predicate((e) => '$e'.contains('NOT_A_MEMBER'))));
+      expect(
+        () => repo.setCommunityNotifications(c.id, 'none'),
+        throwsA(predicate((e) => '$e'.contains('NOT_A_MEMBER'))),
+      );
       await repo.joinCommunity(c.id);
       await repo.setCommunityNotifications(c.id, 'none');
       expect((await repo.communities()).firstWhere((x) => x.id == c.id).notifLevel, 'none');

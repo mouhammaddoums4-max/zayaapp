@@ -99,9 +99,8 @@ class ZStringsEn extends ZStrings {
   String get profileVerificationBenefitsTitle => 'Why verify my profile?';
   @override
   String get profileVerificationBenefitsBody =>
-      'Once approved, your profile can be shown to compatible people in Marriage and receive likes. The verified '
-      'badge helps other members feel confident. You can see the number of likes received; seeing who liked you '
-      'depends on your subscription. Your photos are reviewed before publication.';
+      'The camera check confirms your presence during a live test, but does not verify your civil identity. '
+      'Your profile can appear in Marriage after at least three photos are approved by moderation.';
   @override
   String get verificationCameraTitle => 'Live presence check';
   @override
@@ -447,7 +446,7 @@ class ZStringsEn extends ZStrings {
   String get notifPremium => 'Your Premium status changed.';
   @override
   String get notifVerifiedProfile =>
-      'Your profile has been verified and approved. It can now appear to compatible members.';
+      'Your presence was confirmed by the camera check. Your photos remain subject to moderation.';
   @override
   String get notifRead => 'Read';
   @override
@@ -834,11 +833,12 @@ class ZStringsEn extends ZStrings {
 
   // ── End of sign-up and sign-in code
   @override
-  String get signupDoneTitle => 'Your profile is created';
+  String get signupDoneTitle => 'One last required step';
   @override
   String get signupDoneBody =>
-      'It will be shown to other members once the ZAYA team has verified it: add your '
-      'photos, then take a check selfie. The selfie never appears on your profile.';
+      'Add at least three photos, then confirm your live presence with the camera. '
+      'The check runs on your phone: no video, face measurements, or selfie photo is sent. '
+      'Your profile photos stay hidden until they are approved by moderation.';
   @override
   List<String> get photoTips => const [
     'Your face clearly visible, no sunglasses',
@@ -847,9 +847,7 @@ class ZStringsEn extends ZStrings {
     'Nothing suggestive, and no contact details in photos',
   ];
   @override
-  String get signupDoneAddPhotos => 'Add my photos';
-  @override
-  String get signupDoneLater => 'Later';
+  String get signupDoneAddPhotos => 'Continue verification';
   @override
   String otpResendIn(int seconds) => 'You can request a new code in $seconds s';
   @override
