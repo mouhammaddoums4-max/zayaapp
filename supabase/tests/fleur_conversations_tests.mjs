@@ -2,6 +2,7 @@
 
 export async function fleurConversationsTests({ db, test, assert, as, rpc, fails, U, seedMember }) {
   console.log('\nFleur Premium, suppression de conversations, en ligne (0070)');
+  const compliment = 'Ton sourire me donne envie de te connaitre.';
   const id = (n) => `00000000-0000-0000-0000-00000070${String(n).padStart(4, '0')}`;
   const P = id(1), F = id(2), G = id(3), H = id(4), X = id(5);
   await seedMember(P, 'Premium', 'homme', '1990-01-01', null);
@@ -12,10 +13,10 @@ export async function fleurConversationsTests({ db, test, assert, as, rpc, fails
   await rpc(U.admin, 'admin_grant_premium', [P, '2026-01-01T00:00:00Z', '2099-01-01T00:00:00Z', 'Test', 'compte de test']);
 
   await test('Fleur : réservée à Premium ; envoyée une fois ; visible par la destinataire, même sans Premium', async () => {
-    await fails(rpc(X, 'send_flower', [F]), /PREMIUM_REQUIRED/);
-    const r = await rpc(P, 'send_flower', [F]);
+    await fails(rpc(X, 'send_flower', [F, compliment]), /PREMIUM_REQUIRED/);
+    const r = await rpc(P, 'send_flower', [F, compliment]);
     assert(r.status === 'liked' && r.flower === true, JSON.stringify(r));
-    assert((await rpc(P, 'send_flower', [F])).status === 'already_sent');
+    assert((await rpc(P, 'send_flower', [F, compliment])).status === 'already_sent');
     const recues = (await as(F, `select * from received_flowers()`)).rows;
     assert(recues.length === 1 && recues[0].user_id === P && recues[0].display_name === 'Premium', JSON.stringify(recues));
     assert((await as(G, `select * from received_flowers()`)).rows.length === 0, 'rien chez une autre personne');
@@ -24,21 +25,21 @@ export async function fleurConversationsTests({ db, test, assert, as, rpc, fails
   await test('Fleur : limite du jour ; bloquée = invisible ; fonction coupable par l’interrupteur', async () => {
     await db.query(`update app_config set value = '2' where key = 'flowers_per_day'`);
     try {
-      assert((await rpc(P, 'send_flower', [G])).flower === true);
-      await fails(rpc(P, 'send_flower', [H]), /FLOWER_LIMIT/);
+      assert((await rpc(P, 'send_flower', [G, compliment])).flower === true);
+      await fails(rpc(P, 'send_flower', [H, compliment]), /FLOWER_LIMIT/);
     } finally {
       await db.query(`update app_config set value = '3' where key = 'flowers_per_day'`);
     }
     await db.query(`insert into blocks (blocker, blocked) values ($1, $2)`, [G, P]);
     assert((await as(G, `select * from received_flowers()`)).rows.length === 0, 'expéditeur bloqué : fleur masquée');
     await db.query(`update app_config set value = 'false' where key = 'flowers_enabled'`);
-    await fails(rpc(P, 'send_flower', [H]), /FEATURE_DISABLED/);
+    await fails(rpc(P, 'send_flower', [H, compliment]), /FEATURE_DISABLED/);
     await db.query(`update app_config set value = 'true' where key = 'flowers_enabled'`);
   });
 
   await test('Fleur réciproque : un match se crée comme pour un « J’aime »', async () => {
     await rpc(H, 'send_like', [P]);
-    const r = await rpc(P, 'send_flower', [H]);
+    const r = await rpc(P, 'send_flower', [H, compliment]);
     assert(r.status === 'matched' && r.flower === true, JSON.stringify(r));
   });
 

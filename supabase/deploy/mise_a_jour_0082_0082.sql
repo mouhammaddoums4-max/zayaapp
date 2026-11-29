@@ -9,7 +9,7 @@ begin;
 
 do $zaya$
 begin
-  if to_regclass('public.staff_roles') is null then raise exception 'Le schema de base de ZAYA doit d'abord etre applique.'; end if;
+  if to_regclass('public.staff_roles') is null then raise exception 'Le schema de base de ZAYA doit d''abord etre applique.'; end if;
 end $zaya$;
 
 -- ═════════════════════════════ 0082_evenements_admin.sql

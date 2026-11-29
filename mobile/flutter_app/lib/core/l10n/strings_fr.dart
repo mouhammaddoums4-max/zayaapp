@@ -20,6 +20,8 @@ class ZStringsFr extends ZStrings {
   @override
   String get signOut => 'Se déconnecter';
   @override
+  String get signOutFailed => 'La déconnexion a échoué. Réessayez.';
+  @override
   String get signOutConfirmTitle => 'Se déconnecter ?';
   @override
   String get signOutConfirmBody => 'Vous pourrez vous reconnecter à tout moment avec votre numéro de téléphone.';
@@ -44,11 +46,74 @@ class ZStringsFr extends ZStrings {
   @override
   String get welcomeConsentSuffix => '.';
   @override
+  String get marriageIntentTitle => 'Intentions en matière de mariage';
+  @override
+  String get marriageIntentDescription => 'Partagez votre rythme et vos attentes pour avancer avec clarté.';
+  @override
+  String get marriageIntentGetToKnow => 'J’aimerais apprendre à connaître quelqu’un pendant';
+  @override
+  String get marriageIntentFamily => 'J’aimerais impliquer ma famille';
+  @override
+  String get marriageIntentPlan => 'J’aimerais me marier d’ici';
+  @override
+  String get marriageIntentAbout => 'Partagez vos intentions en matière de mariage';
+  @override
+  String get marriageIntentSave => 'Mettre à jour';
+  @override
+  String get marriageIntentEdit => 'Modifier';
+  @override
+  String get marriageIntentMatch => 'Match';
+  @override
+  String get marriageIntentMarriage => 'Mariage';
+  @override
+  String get marriageIntentEmpty => 'Aucune intention renseignée';
+  @override
+  String get marriageIntentClear => 'Effacer mes intentions';
+  @override
+  String get marriageIntentChange => 'Choisissez une option pour chaque étape.';
+  @override
+  String get marriageIntentTimelineLabel => 'Mariage';
+  @override
+  String get marriageIntentFamilyLabel => 'Famille';
+  @override
+  String get marriageIntentGetToKnowLabel => 'Se connaître';
+  @override
+  String marriageIntentOption(String group, String key) => switch ('$group:$key') {
+        'know:1_2_months' => '1 à 2 mois',
+        'know:3_4_months' => '3 à 4 mois',
+        'know:4_12_months' => '4 à 12 mois',
+        'know:1_2_years' => '1 à 2 ans',
+        'family:immediately' => 'Immédiatement',
+        'family:together' => 'À définir ensemble',
+        'family:later' => 'Plus tard',
+        'plan:1_2_months' => '1 à 2 mois',
+        'plan:3_4_months' => '3 à 4 mois',
+        'plan:4_12_months' => '4 à 12 mois',
+        'plan:1_2_years' => '1 à 2 ans',
+        'plan:3_4_years' => '3 à 4 ans',
+        'plan:over_4_years' => 'Plus de 4 ans',
+        'plan:together' => 'À définir ensemble',
+        _ => key,
+      };
+  @override
   String genderLabel(String gender) => switch (gender) {
         'femme' => 'Femme',
         'homme' => 'Homme',
         _ => 'Non renseigné',
       };
+
+  @override
+  String lastActiveLabel(DateTime lastActiveAt) {
+    final minutes = DateTime.now().difference(lastActiveAt.toLocal()).inMinutes;
+    if (minutes < 1) return 'À l’instant';
+    if (minutes < 60) return 'Il y a $minutes min';
+    final hours = minutes ~/ 60;
+    if (hours < 24) return 'Il y a $hours h';
+    final days = hours ~/ 24;
+    if (days < 7) return 'Il y a $days j';
+    final weeks = days ~/ 7;
+    return 'Il y a $weeks sem.';
+  }
 
   // ── Réglages
   @override
@@ -199,6 +264,20 @@ class ZStringsFr extends ZStrings {
   @override
   String get profileVisitorsPremiumButton => 'Découvrir Premium';
   @override
+  String get profilePhotoModerationTitle => 'Photos à vérifier';
+  @override
+  String get profilePhotoModerationEmpty => 'Aucune photo en attente de validation.';
+  @override
+  String get profilePhotoModerationSubtitle => 'Validez chaque photo avant sa publication';
+  @override
+  String get profilePhotoApprove => 'Valider';
+  @override
+  String get profilePhotoReject => 'Refuser';
+  @override
+  String get profilePhotoRejectReason => 'Motif du refus';
+  @override
+  String get profilePhotoSubmitted => 'Photo reçue. Elle sera visible après validation par la modération.';
+  @override
   String profileVisitorViewedAt(String date) => 'A visité votre profil · $date';
   @override
   String get profileEdit => 'Modifier';
@@ -243,7 +322,7 @@ class ZStringsFr extends ZStrings {
   @override
   String get flowerComplimentAction => 'Envoyer la fleur';
   @override
-  String flowerComplimentSentTo(String name) => 'Fleur et compliment envoyés à $name.';
+  String flowerComplimentSentTo(String name) => 'Envoyé à $name.';
   @override
   String get flowerComplimentReceivedTitle => 'Fleurs et compliments reçus';
   @override
@@ -276,6 +355,71 @@ class ZStringsFr extends ZStrings {
   String notifVisit(int count) => count == 1 ? 'Quelqu’un a visité votre profil.' : '$count nouvelles visites.';
   @override
   String get notifPremium => 'Votre statut Premium a changé.';
+  @override
+  String get notifRead => 'Lue';
+  @override
+  String get notifUnread => 'Non lue';
+  @override
+  String get notifMarkAllRead => 'Tout marquer comme lu';
+  @override
+  String get notifAdminPublish => 'Publier une notification';
+  @override
+  String get notifAdminPublishDone => 'Notification publiée.';
+  @override
+  String get notifAdminArchive => 'Archiver';
+  @override
+  String get notifAdminArchived => 'Notification archivée.';
+  @override
+  String get notifSystemTitleField => 'Titre';
+  @override
+  String get notifSystemBodyField => 'Message';
+  @override
+  String get notifSystemLinkField => 'Lien facultatif (https:// ou zaya://)';
+  @override
+  String get notifKindPromotion => 'Promotion';
+  @override
+  String get notifKindAdvertisement => 'Publicité';
+  @override
+  String get notifKindAnnouncement => 'Annonce';
+  @override
+  String get notifKindMaintenance => 'Information système';
+  @override
+  String get notifKindEvent => 'Événement';
+  @override
+  String get notifPublishSystemAction => 'Publier';
+  @override
+  String get notifPermissionTitle => 'Chaque notification manquée est une occasion manquée';
+  @override
+  String get notifPermissionBody =>
+      'Activez les notifications pour ne manquer ni nouveau message, ni match, ni information importante.';
+  @override
+  String get notifPermissionAction => 'Autoriser les notifications';
+  @override
+  String get notifSettingsTitle => 'Préférences de notification';
+  @override
+  String get notifSettingsDescription =>
+      'Choisissez les alertes push que vous souhaitez recevoir. Vos notifications restent visibles dans l’application.';
+  @override
+  String get notifPushEnabled => 'Notifications push';
+  @override
+  String get notifPushDisabledHint => 'Les notifications sont désactivées dans les réglages du téléphone.';
+  @override
+  String get notifCategoryMessages => 'Nouveaux messages';
+  @override
+  String get notifCategoryMatches => 'Nouveaux matchs';
+  @override
+  String get notifCategoryLikes => 'Likes reçus';
+  @override
+  String get notifCategoryVisits => 'Visites de profil';
+  @override
+  String get notifCategoryPremium => 'Compte et Premium';
+  @override
+  @override
+  String get notifPreferencesSaved => 'Préférences enregistrées.';
+  @override
+  String get notifPreferencesFailed => 'Impossible d’enregistrer les préférences. Réessayez.';
+  @override
+  String get notifSystemLinkInvalid => 'Le lien doit commencer par https:// ou zaya://.';
   @override
   String inviteMessage(String url) =>
       'Je t’invite à découvrir ZAYA, l’application de rencontres sérieuses en vue du mariage : $url';
@@ -804,31 +948,74 @@ class ZStringsFr extends ZStrings {
 
   // ── Explorer
   @override
-  String get exploreTabLikes => 'Vos likes';
+  String get exploreTabForYou => 'Pour toi';
   @override
   String get exploreTabEvents => 'Événements';
   @override
-  String get exploreTabHistory => 'Historique';
+  String get exploreForYouIntro => 'Retrouvez ici les profils et les nouvelles qui comptent pour vous.';
   @override
-  String get exploreSentLikesTitle => 'Likes envoyés';
+  String get exploreVisitedTitle => 'Profils visités';
   @override
-  String get exploreReceivedLikesEmptyTitle => 'Voir les likes reçus';
+  String get exploreVisitedEmpty => 'Les profils que vous ouvrez apparaîtront ici.';
   @override
-  String get exploreReceivedLikesOne => '1 personne a aimé votre profil';
+  String get exploreLikedTitle => 'Profils aimés';
   @override
-  String exploreReceivedLikesMany(int count) => '$count personnes ont aimé votre profil';
+  String get exploreLikedEmpty => 'Les profils que vous aimez apparaîtront ici.';
+  @override
+  String get exploreReceivedLikesTitle => 'Likes reçus';
+  @override
+  String get exploreReceivedLikesEmpty => 'Les personnes qui aiment votre profil apparaîtront ici.';
+  @override
+  String get exploreReceivedLikesPremiumBody =>
+      'Les identités des personnes qui vous aiment sont réservées à ZAYA Premium.';
+  @override
+  String get exploreReceivedLikesPremiumAction => 'Voir les likes';
+  @override
+  String exploreReceivedLikesCount(int count) => count == 1 ? '1 like' : '$count likes';
+  @override
+  String get exploreNearbyTitle => 'Près de toi';
+  @override
+  String get exploreNearbyEmpty => 'Les profils de ta ville apparaîtront ici.';
+  @override
+  String get exploreReadyToMarryTitle => 'Prêts à se marier';
+  @override
+  String get exploreReadyToMarryEmpty => 'Les profils avec un projet de mariage proche apparaîtront ici.';
+  @override
+  String get exploreVerifiedTitle => 'Profils vérifiés';
+  @override
+  String get exploreVerifiedEmpty => 'Les profils vérifiés compatibles apparaîtront ici.';
+  @override
+  String get exploreSeeMore => 'Voir plus';
+  @override
+  String get receivedLikeBadge => 'Like reçu';
+  @override
+  String get exploreComplimentSuggestionsTitle => 'Envoyer un compliment';
+  @override
+  String get exploreComplimentSuggestionsEmpty => 'Aucun nouveau profil compatible à complimenter pour le moment.';
+  @override
+  String get exploreComplimentAction => 'Complimenter';
+  @override
+  String exploreComplimentAlreadySent(String name) => 'Votre intérêt pour $name a déjà été envoyé.';
+  @override
+  String get exploreNewMembersTitle => 'Nouveaux membres';
+  @override
+  String get exploreNewMembersEmpty => 'Les nouvelles inscriptions compatibles apparaîtront ici.';
+  @override
+  String get exploreActivityUnavailable => 'Cette rubrique est momentanément indisponible.';
+  @override
+  String get exploreDiscoverProfilesAction => 'Découvrir des profils';
+  @override
+  String get exploreBoostTitle => 'Donnez plus de visibilité à votre profil';
+  @override
+  String get exploreBoostBody => 'Le Boost met votre profil en avant auprès de personnes compatibles.';
+  @override
+  String get exploreBoostAction => 'Découvrir le Boost';
+  @override
+  String get profileNewMemberBadge => 'Vient de s’inscrire';
   @override
   String get exploreEventsEmptyTitle => 'Aucun événement pour le moment';
   @override
   String get exploreEventsEmptyBody => 'Les événements publiés dans vos communautés apparaîtront ici.';
-  @override
-  String get exploreHistoryEmptyTitle => 'Votre historique est vide';
-  @override
-  String get exploreHistoryEmptyBody => 'Les profils que vous consultez dans Mariage apparaîtront ici.';
-  @override
-  String get exploreHistoryLiked => 'Vous avez aimé ce profil';
-  @override
-  String get exploreHistoryPassed => 'Profil consulté';
   @override
   String get countryGuinea => 'Guinée';
   @override
@@ -962,6 +1149,10 @@ class ZStringsFr extends ZStrings {
   String get prefsChildren => 'Enfants';
   @override
   String get prefsChildrenAny => 'Peu importe';
+  @override
+  String get prefsResetFilters => 'Réinitialiser les filtres';
+  @override
+  String get prefsFiltersReset => 'Filtres réinitialisés. Enregistrez pour appliquer.';
   @override
   String prefsChildrenAtMost(int count) => count == 0 ? 'Sans enfant' : '$count au plus';
 }

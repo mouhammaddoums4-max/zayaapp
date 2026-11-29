@@ -67,6 +67,24 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
     }
   }
 
+  void _resetFilters() {
+    final prefs = _prefs;
+    if (prefs == null || _saving) return;
+    setState(() {
+      prefs.ageMin = 18;
+      prefs.ageMax = 60;
+      prefs.confessionMode = 'no_filter';
+      prefs.confessions.clear();
+      prefs.cityIds.clear();
+      prefs.languages.clear();
+      prefs.horizons.clear();
+      prefs.maritalStatuses.clear();
+      prefs.educationKeys.clear();
+      prefs.childrenMax = null;
+    });
+    showZayaSnack(context, context.s.prefsFiltersReset);
+  }
+
   /// Un filtre réservé (CDC §4.4) : l'offre Premium s'ouvre au moment où le membre essaie de s'en servir.
   Future<void> _offerPremium() async {
     await Navigator.of(context).push(zRoute<void>(const PremiumScreen()));
@@ -224,7 +242,18 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
     final prefs = _prefs;
     final premium = Session.of(context).me?.isPremium ?? false;
     return Scaffold(
-      appBar: AppBar(title: const Text('Préférences de découverte')),
+      appBar: AppBar(
+        title: const Text('Préférences de découverte'),
+        actions: [
+          if (prefs != null)
+            IconButton(
+              tooltip: context.s.prefsResetFilters,
+              onPressed: _saving ? null : _resetFilters,
+              icon: const Icon(Icons.restart_alt_rounded),
+            ),
+          const SizedBox(width: 4),
+        ],
+      ),
       body: SafeArea(
         child: prefs == null
             ? (_error == null

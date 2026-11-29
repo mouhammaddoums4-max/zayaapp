@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app.dart';
+import '../../core/l10n/l10n.dart';
 import '../../core/motion.dart';
 import '../../core/tab_bar.dart';
 import '../../core/theme.dart';
@@ -15,15 +16,21 @@ import '../auth/pin_screens.dart';
 import '../chat/conversations_screen.dart';
 import '../chat/chat_screen.dart';
 import '../community/community_screen.dart';
+import '../events/event_screens.dart';
 import '../discovery/discovery_screen.dart';
 import '../discovery/explore_screen.dart';
 import '../discovery/profile_widgets.dart';
 import '../mystery/mystery_box_screen.dart';
 import '../mystery/mystery_box_service.dart';
 import '../profile/profile_screen.dart';
+import '../profile/profile_visitors_screen.dart';
+import '../likes/likes_screen.dart';
+import '../notifications/notifications_screen.dart';
+import '../notifications/notifications_service.dart';
+import '../premium/premium_screens.dart';
 
 /// Navigation principale : Découvrir · Explorer · Messages · Communauté · Profil (décision C16).
-/// Les likes reçus sont en tête d'Explorer. Le changement d'onglet est instantané, comme dans les grandes
+/// Les likes reçus sont en tête de Messages, dans « Nouveaux matchs ». Le changement d'onglet est instantané, comme dans les grandes
 /// applications (l'ancien fondu faisait clignoter l'écran) ; l'état de chaque onglet est conservé.
 /// Retour dans l'application après une absence : tout est actualisé et l'onglet Mariage s'affiche (demande du
 /// propriétaire, 26/11/2026), sauf si un écran est ouvert par-dessus (une conversation, par exemple).
@@ -94,14 +101,72 @@ class _HomeShellState extends State<HomeShell> with RouteAware, WidgetsBindingOb
       if (call.method == 'openChat' && call.arguments is Map) {
         final id = (call.arguments as Map)['match_id'];
         if (id is String) await _openChatFromBubble(id);
+      } else if (call.method == 'openNotification' && call.arguments is Map) {
+        await _openNotificationFromPush(Map<String, dynamic>.from(call.arguments as Map));
       }
     });
     try {
-      final pending = await _chatBubbleChannel.invokeMapMethod<String, dynamic>('getPendingChat');
-      final id = pending?['match_id'];
-      if (id is String) await _openChatFromBubble(id);
+      final notification = await _chatBubbleChannel.invokeMapMethod<String, dynamic>('getPendingNotification');
+      if (notification != null) await _openNotificationFromPush(notification);
+      if (notification == null) {
+        final legacyBubble = await _chatBubbleChannel.invokeMapMethod<String, dynamic>('getPendingChat');
+        final id = legacyBubble?['match_id'];
+        if (id is String) await _openChatFromBubble(id);
+      }
     } catch (_) {
       // Les versions sans prise en charge des bulles restent sur les notifications Android classiques.
+    }
+  }
+
+  Future<void> _openNotificationFromPush(Map<String, dynamic> payload) async {
+    if (!mounted) return;
+    final kind = payload['kind'] as String?;
+    final matchId = payload['match_id'] as String?;
+    final notificationId = payload['notification_id'] as String?;
+    if (notificationId != null && kind != null) {
+      try {
+        final session = Session.read(context);
+        await NotificationsService.forRepository(session.repo).markRead(NotificationItem(
+          id: notificationId,
+          kind: kind,
+          count: 1,
+          at: DateTime.now(),
+        ));
+        await session.refreshBadges();
+      } catch (_) {
+        // La destination reste prioritaire si l'historique est temporairement indisponible.
+      }
+    }
+    if ((kind == 'message' || kind == 'match') && matchId != null) {
+      await _openChatFromBubble(matchId);
+      return;
+    }
+    switch (kind) {
+      case 'like':
+        final navigator = Navigator.of(context);
+        await navigator.push(zRoute<void>(LikesScreen(onDiscover: () {
+          navigator.pop();
+          _select(_exploreTab);
+        })));
+        return;
+      case 'visit':
+        await Navigator.of(context).push(zRoute<void>(const ProfileVisitorsScreen()));
+        return;
+      case 'premium':
+        await Navigator.of(context).push(zRoute<void>(const PremiumScreen()));
+        return;
+      case 'community':
+        await Navigator.of(context).push(zRoute<void>(const CommunityScreen()));
+        return;
+      case 'event':
+        await Navigator.of(context).push(zRoute<void>(Scaffold(
+          appBar: AppBar(title: Text(context.s.eventCategoryAll)),
+          body: const EventsTab(),
+        )));
+        return;
+      default:
+        await Navigator.of(context).push(zRoute<void>(const NotificationsScreen()));
+        return;
     }
   }
 

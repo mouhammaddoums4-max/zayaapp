@@ -3,13 +3,18 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app.dart';
+import '../../core/geo_distance.dart';
+import '../../core/l10n/l10n.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/models.dart';
 import '../discovery/profile_widgets.dart';
+import '../discovery/profile_sections.dart' show MarriageIntentTimeline;
+import '../zaya2/zaya2_api.dart' show MarriageQuestion, Zaya2Api, tr;
 import '../zaya2/questions_screen.dart';
 import 'edit_profile_screen.dart';
+import 'marriage_intentions_screen.dart';
 import 'verification_screen.dart';
 
 /// Mon profil, en deux onglets : « Modifier » (mes photos, la complétude, mes informations) et « Aperçu » (ce que
@@ -61,7 +66,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> with SingleTickerProv
       setState(() => _busy = true);
       await session.repo.addPhoto(await file.readAsBytes());
       if (!mounted) return;
-      showZayaSnack(context, 'Photo ajoutée. Elle est visible tout de suite et sera vérifiée par la modération.');
+      showZayaSnack(context, context.s.profilePhotoSubmitted);
       await _reload();
     } catch (e) {
       if (mounted) showZayaSnack(context, friendlyError(e), error: true);
@@ -189,7 +194,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> with SingleTickerProv
           final photos = snap.data ?? const <MyPhoto>[];
           final loading = snap.connectionState != ConnectionState.done;
           return TabBarView(controller: _tabs, children: [
-            _Preview(me: me, photos: photos),
+            _Preview(me: me, photos: photos, onIntent: () => _push(const MarriageIntentionsScreen())),
             _EditTab(
               me: me,
               photos: photos,
@@ -200,6 +205,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> with SingleTickerProv
               onPhoto: (p, i) => _photoActions(p, i == 0, photos.length),
               onTips: _photoTips,
               onInfo: () => _push(const EditProfileScreen()),
+              onIntent: () => _push(const MarriageIntentionsScreen()),
               onQuestions: () => _push(const QuestionsScreen()),
               onVerify: () => _push(const VerificationScreen()),
             ),
@@ -221,6 +227,7 @@ class _EditTab extends StatelessWidget {
     required this.onPhoto,
     required this.onTips,
     required this.onInfo,
+    required this.onIntent,
     required this.onQuestions,
     required this.onVerify,
   });
@@ -233,6 +240,7 @@ class _EditTab extends StatelessWidget {
   final void Function(MyPhoto photo, int index) onPhoto;
   final VoidCallback onTips;
   final VoidCallback onInfo;
+  final VoidCallback onIntent;
   final VoidCallback onQuestions;
   final VoidCallback onVerify;
 
@@ -297,6 +305,11 @@ class _EditTab extends StatelessWidget {
         title: 'Mes informations',
         subtitle: 'Présentation, projet de mariage, langues, centres d’intérêt',
         onTap: onInfo,
+      ),
+      _Row(
+        title: context.s.marriageIntentTitle,
+        subtitle: context.s.marriageIntentDescription,
+        onTap: onIntent,
       ),
       _Row(
         title: 'Mieux se connaître',
@@ -462,9 +475,10 @@ class _Row extends StatelessWidget {
 
 /// Aperçu : mon profil tel que les autres membres le voient (photos à faire défiler, informations publiques).
 class _Preview extends StatefulWidget {
-  const _Preview({required this.me, required this.photos});
+  const _Preview({required this.me, required this.photos, required this.onIntent});
   final MyProfile me;
   final List<MyPhoto> photos;
+  final VoidCallback onIntent;
 
   @override
   State<_Preview> createState() => _PreviewState();
@@ -472,19 +486,76 @@ class _Preview extends StatefulWidget {
 
 class _PreviewState extends State<_Preview> {
   int _page = 0;
+  ProfileDetail? _detail;
+  List<MarriageQuestion> _visibleAnswers = const <MarriageQuestion>[];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPreviewDetails();
+  }
+
+  @override
+  void didUpdateWidget(covariant _Preview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.me != widget.me) _loadPreviewDetails();
+  }
+
+  Future<void> _loadPreviewDetails() async {
+    final session = Session.read(context);
+    ProfileDetail? detail;
+    var answers = const <MarriageQuestion>[];
+    try {
+      detail = await session.repo.profileDetail(widget.me.id, recordView: false);
+    } catch (_) {
+      // Les informations déjà chargées dans le profil restent affichées si la fiche détaillée est indisponible.
+    }
+    if (session.publicConfigCache['feature_questions_enabled'] == true) {
+      try {
+        final (status, questions) = await Zaya2Api.of(context).questions();
+        if (status == 'ready') {
+          answers = questions
+              .where((question) =>
+                  question.answer?.trim().isNotEmpty == true &&
+                  (question.visibility == 'matches' || question.visibility == 'verified'))
+              .toList();
+        }
+      } catch (_) {
+        // Les réponses restent facultatives si la fonction n'est pas activée sur le serveur.
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _detail = detail;
+      _visibleAnswers = answers;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final me = widget.me;
+    final detail = _detail;
+    final profile = detail?.base;
+    final city = profile?.city ?? me.city;
+    final flag = countryFlag(profile?.countryCode);
     final visible = [
       for (final p in widget.photos)
         if (!p.rejected) p
     ];
     final chips = <(IconData, String)>[
-      if (me.horizon != null && horizonLabels[me.horizon] != null) (Icons.favorite_border, horizonLabels[me.horizon]!),
-      if (me.maritalStatus != null && maritalLabels[me.maritalStatus] != null)
-        (Icons.diamond_outlined, maritalLabels[me.maritalStatus]!),
-      for (final l in me.languages) (Icons.translate_rounded, l),
+      if ((detail?.maritalStatus ?? me.maritalStatus) != null &&
+          maritalLabels[detail?.maritalStatus ?? me.maritalStatus] != null)
+        (Icons.diamond_outlined, maritalLabels[detail?.maritalStatus ?? me.maritalStatus]!),
+      if (profile?.profession?.trim().isNotEmpty == true) (Icons.work_outline_rounded, profile!.profession!),
+      if (detail?.education?.trim().isNotEmpty == true) (Icons.school_outlined, detail!.education!),
+      if (detail?.heightCm != null) (Icons.height_rounded, '${detail!.heightCm} cm'),
+      if (detail?.childrenCount != null)
+        (
+          Icons.child_care_outlined,
+          detail!.childrenCount == 0 ? context.s.childrenNone : context.s.childrenCount(detail.childrenCount!)
+        ),
+      for (final l in profile?.languages.isNotEmpty == true ? profile!.languages : me.languages)
+        (Icons.translate_rounded, l),
     ];
     return ListView(padding: EdgeInsets.zero, children: [
       SizedBox(
@@ -540,8 +611,8 @@ class _PreviewState extends State<_Preview> {
                   ),
                 Text(me.age == null ? me.displayName : '${me.displayName}, ${me.age}',
                     style: GoogleFonts.sora(fontSize: 30, fontWeight: FontWeight.w700, color: Colors.white)),
-                if (me.city != null)
-                  Text(me.city!.toUpperCase(),
+                if (city != null || flag.isNotEmpty)
+                  Text([if (city != null) city.toUpperCase(), if (flag.isNotEmpty) flag].join('  '),
                       style: GoogleFonts.inter(
                           fontSize: 14, letterSpacing: 1.2, fontWeight: FontWeight.w700, color: Colors.white)),
               ]),
@@ -570,6 +641,39 @@ class _PreviewState extends State<_Preview> {
               ),
           ]),
         ),
+      if (profile?.interests.isNotEmpty == true || me.interests.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Centres d’intérêt', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final interest in profile?.interests.isNotEmpty == true ? profile!.interests : me.interests)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(color: const Color(0xFFF0F0F3), borderRadius: BorderRadius.circular(99)),
+                  child: Text(interest,
+                      style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600, color: ZColors.ink)),
+                ),
+            ]),
+          ]),
+        ),
+      if (me.horizon != null ||
+          detail?.marriageGetToKnowTiming != null ||
+          detail?.marriageFamilyInvolvement != null ||
+          (detail?.marriageIntentionNote ?? '').trim().isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          child: MarriageIntentTimeline(
+            displayName: me.displayName,
+            horizon: me.horizon ?? 'no_date',
+            getToKnowTiming: detail?.marriageGetToKnowTiming ?? me.marriageGetToKnowTiming,
+            familyInvolvement: detail?.marriageFamilyInvolvement ?? me.marriageFamilyInvolvement,
+            planTiming: detail?.marriagePlanTiming ?? me.marriagePlanTiming,
+            note: detail?.marriageIntentionNote ?? me.marriageIntentionNote,
+            onEdit: widget.onIntent,
+          ),
+        ),
       if (me.bio != null && me.bio!.trim().isNotEmpty)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
@@ -577,6 +681,32 @@ class _PreviewState extends State<_Preview> {
             Text('À propos de moi', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 6),
             Text(me.bio!, style: Theme.of(context).textTheme.bodyLarge),
+          ]),
+        ),
+      if (_visibleAnswers.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Mieux se connaître', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            for (final question in _visibleAnswers)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(color: const Color(0xFFF0F0F3), borderRadius: BorderRadius.circular(16)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(tr(context, question.textFr, question.textEn),
+                      style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600, color: ZColors.muted)),
+                  const SizedBox(height: 6),
+                  Text(question.answer!, style: Theme.of(context).textTheme.bodyLarge),
+                  const SizedBox(height: 6),
+                  Text(
+                    question.visibility == 'verified' ? 'Visible aux membres vérifiés' : 'Visible à mes matchs',
+                    style: GoogleFonts.inter(fontSize: 11, color: ZColors.muted),
+                  ),
+                ]),
+              ),
           ]),
         ),
       const SizedBox(height: 32),

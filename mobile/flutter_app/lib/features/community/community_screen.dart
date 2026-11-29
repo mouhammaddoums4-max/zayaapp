@@ -222,8 +222,23 @@ class _CommunityScreenState extends State<CommunityScreen> {
           : SafeArea(
               top: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-                child: GradientButton(label: 'Publier', icon: Icons.edit_outlined, onPressed: _compose),
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: ZColors.brandGradient,
+                      shape: BoxShape.circle,
+                      boxShadow: const [BoxShadow(color: Color(0x33E63572), blurRadius: 12, offset: Offset(0, 4))],
+                    ),
+                    child: IconButton(
+                      tooltip: 'Publier',
+                      onPressed: _compose,
+                      constraints: const BoxConstraints.tightFor(width: 56, height: 56),
+                      icon: const Icon(Icons.add_rounded, size: 30, color: Colors.white),
+                    ),
+                  ),
+                ),
               ),
             ),
       body: _disabled
@@ -341,7 +356,11 @@ class _CommunityScreenState extends State<CommunityScreen> {
             icon: Icons.forum_outlined,
             title: 'Aucune publication',
             message: 'Posez la première question ou partagez un conseil utile à la communauté.',
-            action: FilledButton(onPressed: _compose, child: const Text('Publier')),
+            action: IconButton.filled(
+              tooltip: 'Publier',
+              onPressed: _compose,
+              icon: const Icon(Icons.add_rounded),
+            ),
           ),
         ),
       ];

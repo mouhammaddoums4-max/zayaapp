@@ -114,7 +114,6 @@ create policy chat_media_read_submission_or_message on storage.objects
           and auth.uid() in (m.user_a, m.user_b) and not public.blocked_between(m.user_a, m.user_b)
           and not exists (select 1 from public.message_hidden h where h.message_id = msg.id and h.user_id = auth.uid()))
       )
-    )
   );
 create policy chat_media_delete_owner on storage.objects
   for delete to authenticated using (bucket_id = 'chat-media' and (storage.foldername(name))[2] = auth.uid()::text);

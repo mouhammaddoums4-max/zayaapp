@@ -9,7 +9,7 @@ begin;
 
 do $zaya$
 begin
-  if to_regclass('public.swipe_events') is null then raise exception 'La migration 0016 (historique des swipes) doit d'abord etre appliquee.'; end if;
+  if to_regclass('public.swipe_events') is null then raise exception 'La migration 0016 (historique des swipes) doit d''abord etre appliquee.'; end if;
 end $zaya$;
 
 -- ═════════════════════════════ 0081_exploration_historique.sql

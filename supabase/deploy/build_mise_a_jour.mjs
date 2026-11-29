@@ -34,6 +34,18 @@ const marqueurs = {
   '0080_notifications_sources_visiteurs_premium': `to_regprocedure('public.my_profile_visitors(integer)') is not null`,
   '0081_exploration_historique': `to_regprocedure('public.my_explore_history(integer)') is not null`,
   '0082_evenements_admin': `to_regclass('public.zaya_events') is not null`,
+  '0083_notifications_admin': `to_regclass('public.system_notifications') is not null`,
+  '0084_explorer_pour_toi': `to_regprocedure('public.my_viewed_profiles(integer)') is not null`,
+  '0085_derniere_connexion_matchs': `to_regprocedure('public.my_match_last_seen(uuid[])') is not null`,
+  '0086_intentions_mariage_detail': `exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = 'marriage_plan_timing')`,
+  '0087_notification_preferences': `to_regclass('public.member_notification_preferences') is not null`,
+  '0088_community_bootstrap': `exists (select 1 from public.app_config where key = 'community_enabled' and value = 'true'::jsonb)
+    and exists (select 1 from public.communities where slug = 'langues-regions')`,
+  '0089_photos_validation_admin': `exists (select 1 from pg_trigger where tgname = 'photos_zz_require_admin_review_trg')
+    and to_regprocedure('public.admin_pending_profile_photos(integer)') is not null
+    and exists (select 1 from public.app_config where key = 'photo_auto_publish' and value = 'false'::jsonb)`,
+  '0090_publicites_evenements_mariage': `exists (select 1 from public.app_config where key = 'ads_event_every')
+    and exists (select 1 from pg_constraint where conname = 'ad_campaigns_placements_check')`,
 };
 
 const lots = [
@@ -101,6 +113,49 @@ const lots = [
     migrations: ['0082_evenements_admin'],
     apres: [],
   },
+  {
+    fichier: 'mise_a_jour_0083_0085.sql',
+    titre: 'migrations 0083 a 0085 (notifications systeme, Explorer Pour toi, derniere connexion des matchs)',
+    prealable: [
+      [`to_regclass('public.member_notifications') is null`, `La mise a jour 0072 doit d''abord etre appliquee.`],
+      [`to_regprocedure('public.my_explore_history(integer)') is null`, `La migration 0081 doit d''abord etre appliquee.`],
+      [`to_regprocedure('public.send_flower(uuid,text)') is null`, `La migration 0073 doit d''abord etre appliquee.`],
+    ],
+    migrations: ['0083_notifications_admin', '0084_explorer_pour_toi', '0085_derniere_connexion_matchs'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0086_0086.sql',
+    titre: 'migration 0086 (intentions de mariage détaillées dans les profils)',
+    prealable: [
+      [`to_regprocedure('public.get_profile(uuid)') is null`, `La base ZAYA doit d'abord etre installee.`],
+    ],
+    migrations: ['0086_intentions_mariage_detail'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0087_0087.sql',
+    titre: 'migration 0087 (preferences personnelles des notifications push)',
+    prealable: [
+      [`to_regclass('public.member_push_tokens') is null`, `La mise a jour 0060 a 0065 doit d'abord etre appliquee.`],
+      [`to_regclass('public.member_notifications') is null`, `La migration 0072 (historique des notifications) doit d'abord etre appliquee.`],
+      [`to_regclass('public.system_notifications') is null`, `La migration 0083 (notifications systeme) doit d'abord etre appliquee.`],
+    ],
+    migrations: ['0087_notification_preferences'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0088_0090.sql',
+    titre: 'migrations 0088 à 0090 (espaces Communauté, validation des photos, annonces Événements et Mariage)',
+    prealable: [
+      [`to_regclass('public.communities') is null`, `La mise à jour 0006 (Communauté) doit d'abord être appliquée.`],
+      [`to_regprocedure('public.admin_moderate_photo(uuid,moderation_status,text)') is null`,
+        `La mise à jour 0032 (modération des photos) doit d'abord être appliquée.`],
+      [`to_regclass('public.ad_campaigns') is null`, `La mise à jour 0015 (régie publicitaire) doit d'abord être appliquée.`],
+    ],
+    migrations: ['0088_community_bootstrap', '0089_photos_validation_admin', '0090_publicites_evenements_mariage'],
+    apres: [],
+  },
 ];
 
 for (const lot of lots) {
@@ -117,7 +172,10 @@ for (const lot of lots) {
   ];
   if (lot.prealable.length) {
     out.push('do $zaya$', 'begin');
-    for (const [cond, message] of lot.prealable) out.push(`  if ${cond} then raise exception '${message}'; end if;`);
+    for (const [cond, message] of lot.prealable) {
+      const escapedMessage = message.replaceAll("'", "''");
+      out.push(`  if ${cond} then raise exception '${escapedMessage}'; end if;`);
+    }
     out.push('end $zaya$;', '');
   }
   for (const m of lot.migrations) {

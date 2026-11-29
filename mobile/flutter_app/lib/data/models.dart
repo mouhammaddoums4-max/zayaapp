@@ -223,6 +223,10 @@ class MyProfile {
     this.gender,
     this.educationKey,
     this.childrenCount,
+    this.marriageGetToKnowTiming,
+    this.marriageFamilyInvolvement,
+    this.marriagePlanTiming,
+    this.marriageIntentionNote,
   });
 
   final String id;
@@ -230,6 +234,10 @@ class MyProfile {
   /// Niveau d'études (clé de education_levels) et nombre d'enfants (0 à 20), facultatifs (0052).
   String? educationKey;
   int? childrenCount;
+  String? marriageGetToKnowTiming;
+  String? marriageFamilyInvolvement;
+  String? marriagePlanTiming;
+  String? marriageIntentionNote;
 
   /// Figés après l'inscription (`profiles_guard`) : affichés dans les Réglages, jamais modifiables.
   final DateTime? birthDate;
@@ -290,6 +298,8 @@ class DiscoveryProfile {
     this.isPremium = false,
     this.photoPath,
     this.flowerNote,
+    this.isNewMember = false,
+    this.lastActiveAt,
   });
 
   final String id;
@@ -308,6 +318,8 @@ class DiscoveryProfile {
   final bool isPremium;
   final String? photoPath;
   final String? flowerNote;
+  final bool isNewMember;
+  final DateTime? lastActiveAt;
 
   DiscoveryProfile withFlowerNote(String? note) => DiscoveryProfile(
         id: id,
@@ -326,6 +338,50 @@ class DiscoveryProfile {
         isPremium: isPremium,
         photoPath: photoPath,
         flowerNote: note,
+        isNewMember: isNewMember,
+        lastActiveAt: lastActiveAt,
+      );
+
+  DiscoveryProfile withNewMemberFlag(bool value) => DiscoveryProfile(
+        id: id,
+        displayName: displayName,
+        age: age,
+        city: city,
+        countryCode: countryCode,
+        countryName: countryName,
+        distanceKm: distanceKm,
+        bio: bio,
+        horizon: horizon,
+        profession: profession,
+        languages: languages,
+        interests: interests,
+        isVerified: isVerified,
+        isPremium: isPremium,
+        photoPath: photoPath,
+        flowerNote: flowerNote,
+        isNewMember: value,
+        lastActiveAt: lastActiveAt,
+      );
+
+  DiscoveryProfile withLastActiveAt(DateTime? value) => DiscoveryProfile(
+        id: id,
+        displayName: displayName,
+        age: age,
+        city: city,
+        countryCode: countryCode,
+        countryName: countryName,
+        distanceKm: distanceKm,
+        bio: bio,
+        horizon: horizon,
+        profession: profession,
+        languages: languages,
+        interests: interests,
+        isVerified: isVerified,
+        isPremium: isPremium,
+        photoPath: photoPath,
+        flowerNote: flowerNote,
+        isNewMember: isNewMember,
+        lastActiveAt: value,
       );
 
   static DiscoveryProfile fromRow(Map<String, dynamic> r) => DiscoveryProfile(
@@ -341,10 +397,12 @@ class DiscoveryProfile {
         profession: r['profession'] as String?,
         languages: List<String>.from(r['languages'] as List? ?? const <String>[]),
         interests: List<String>.from(r['interests'] as List? ?? const <String>[]),
-        isVerified: r['is_verified'] != false,
+        isVerified: r['is_verified'] == true,
         isPremium: r['is_premium'] == true,
         photoPath: r['photo_path'] as String?,
         flowerNote: r['flower_note'] as String?,
+        isNewMember: r['is_new_member'] == true,
+        lastActiveAt: r['last_active_at'] == null ? null : DateTime.tryParse(r['last_active_at'] as String),
       );
 }
 
@@ -477,6 +535,10 @@ class ProfileDetail {
     this.heightCm,
     this.confession,
     this.ethnicGroup,
+    this.marriageGetToKnowTiming,
+    this.marriageFamilyInvolvement,
+    this.marriagePlanTiming,
+    this.marriageIntentionNote,
     this.isPhoneVerified = false,
     this.matched = false,
     this.photos = const <ProfilePhoto>[],
@@ -489,6 +551,10 @@ class ProfileDetail {
   final int? heightCm;
   final String? confession;
   final String? ethnicGroup;
+  final String? marriageGetToKnowTiming;
+  final String? marriageFamilyInvolvement;
+  final String? marriagePlanTiming;
+  final String? marriageIntentionNote;
   final bool isPhoneVerified;
   final bool matched;
   final List<ProfilePhoto> photos;
@@ -521,6 +587,7 @@ class ProfileDetail {
         displayName: (j['display_name'] as String?) ?? '',
         age: (j['age'] as num?)?.toInt() ?? 18,
         city: j['city'] as String?,
+        countryCode: j['country_code'] as String?,
         bio: j['bio'] as String?,
         horizon: j['marriage_horizon'] as String?,
         profession: j['profession'] as String?,
@@ -536,6 +603,10 @@ class ProfileDetail {
       heightCm: (j['height_cm'] as num?)?.toInt(),
       confession: j['confession'] as String?,
       ethnicGroup: j['ethnic_group'] as String?,
+      marriageGetToKnowTiming: j['marriage_get_to_know_timing'] as String?,
+      marriageFamilyInvolvement: j['marriage_family_involvement'] as String?,
+      marriagePlanTiming: j['marriage_plan_timing'] as String?,
+      marriageIntentionNote: j['marriage_intention_note'] as String?,
       isPhoneVerified: j['is_phone_verified'] == true,
       matched: j['matched'] == true,
       photos: photos,
@@ -668,6 +739,7 @@ class MatchSummary {
     this.lastMessage,
     this.lastAt,
     this.unread = 0,
+    this.lastActiveAt,
   });
   final String matchId;
   final String userId;
@@ -677,6 +749,19 @@ class MatchSummary {
   final String? lastMessage;
   final DateTime? lastAt;
   final int unread;
+  final DateTime? lastActiveAt;
+
+  MatchSummary withLastActiveAt(DateTime? value) => MatchSummary(
+        matchId: matchId,
+        userId: userId,
+        displayName: displayName,
+        photoPath: photoPath,
+        isVerified: isVerified,
+        lastMessage: lastMessage,
+        lastAt: lastAt,
+        unread: unread,
+        lastActiveAt: value,
+      );
 }
 
 /// Match terminé (CDC §32) : plus de nouveaux messages, historique relisible, signalement possible.
@@ -857,6 +942,31 @@ class MyPhoto {
   final String visibility;
   bool get pending => moderation == 'pending';
   bool get rejected => moderation == 'rejected';
+}
+
+/// Photo de profil en attente de validation, visible uniquement par les membres de la modération.
+class ProfilePhotoReview {
+  const ProfilePhotoReview({
+    required this.id,
+    required this.userId,
+    required this.displayName,
+    required this.path,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String userId;
+  final String displayName;
+  final String path;
+  final DateTime createdAt;
+
+  factory ProfilePhotoReview.fromRow(Map<String, dynamic> row) => ProfilePhotoReview(
+        id: row['photo_id'] as String,
+        userId: row['user_id'] as String,
+        displayName: row['display_name'] as String? ?? '',
+        path: row['storage_path'] as String,
+        createdAt: DateTime.parse(row['created_at'] as String),
+      );
 }
 
 /// Avertissements affichés sous un message signalé par le contrôle anti-arnaque.

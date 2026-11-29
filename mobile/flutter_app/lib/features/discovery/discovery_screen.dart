@@ -13,6 +13,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/models.dart';
 import 'profile_widgets.dart' show zayaPhoto;
+import '../ads/feed_ads.dart';
 import '../ads/google_ads.dart';
 import '../boost/boost_button.dart';
 import '../notifications/notifications_screen.dart';
@@ -72,6 +73,9 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
   bool _locationChecking = true;
   StreamSubscription<ServiceStatus>? _locationSubscription;
   late final FeedStore _feed;
+  late final FeedAds _marriageAds;
+  late final Future<void> _marriageAdsReady;
+  int _passedSinceMarriageAd = 0;
 
   /// Profils dont la photo a déjà été préparée à l'avance.
   final Set<String> _prefetched = <String>{};
@@ -107,6 +111,8 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
     WidgetsBinding.instance.addObserver(this);
     _fly.addListener(_onFly);
     _feed = Session.read(context).feed;
+    _marriageAds = FeedAds.forRepository('marriage_feed', Session.read(context).repo);
+    _marriageAdsReady = _marriageAds.load();
     _feed.addListener(_prefetchAhead);
     _locationSubscription = Geolocator.getServiceStatusStream().listen((status) {
       _setLocationEnabled(status == ServiceStatus.enabled);
@@ -188,6 +194,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
     _locationSubscription?.cancel();
     _radarTimer?.cancel();
     _feed.removeListener(_prefetchAhead);
+    _marriageAds.dispose();
     _fly.removeListener(_onFly);
     _fly.dispose();
     _drag.dispose();
@@ -241,8 +248,43 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
     _readingId.value = null;
     setState(() => _acting = false);
     session.feed.remove(profile.id);
+    await _maybeShowMarriageAd();
     // Swipe ordinaire : peut compter pour un interstitiel (désactivé tant que l'administration ne l'active pas).
     InterstitialPacer.instance.onSwipe(session.repo);
+  }
+
+  Future<void> _maybeShowMarriageAd() async {
+    _passedSinceMarriageAd++;
+    await _marriageAdsReady;
+    if (!mounted) return;
+    final every = _marriageAds.settings.marriageEveryPassed;
+    if (every <= 0 || _passedSinceMarriageAd < every) return;
+    _passedSinceMarriageAd = 0;
+    final slot = _marriageAds.slotAfter(every - 1);
+    if (slot == null) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              const Icon(Icons.campaign_outlined, size: 18, color: ZColors.muted),
+              const SizedBox(width: 8),
+              Expanded(child: Text('Sponsorisé', style: Theme.of(sheetContext).textTheme.labelMedium)),
+              IconButton(
+                tooltip: 'Fermer',
+                onPressed: () => Navigator.pop(sheetContext),
+                icon: const Icon(Icons.close_rounded),
+              ),
+            ]),
+            FeedAdSlot(ads: _marriageAds, slot: slot),
+          ]),
+        ),
+      ),
+    );
   }
 
   Future<void> _like(DiscoveryProfile profile) async {

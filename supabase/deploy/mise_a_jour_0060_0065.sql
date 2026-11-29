@@ -9,7 +9,7 @@ begin;
 
 do $zaya$
 begin
-  if to_regclass('public.member_signals') is null then raise exception 'Il manque la mise à jour 0055 à 0059 : collez-la d''abord.'; end if;
+  if to_regclass('public.member_signals') is null then raise exception 'Il manque la mise à jour 0055 à 0059 : collez-la d''''abord.'; end if;
 end $zaya$;
 
 -- ═════════════════════════════ 0060_jetons_notifications.sql

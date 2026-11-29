@@ -177,10 +177,12 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
             child: SizedBox(
               width: double.infinity,
-              child: FilledButton.icon(
+              child: IconButton.filledTonal(
+                tooltip: s.helpWriteSupport,
                 onPressed: _writeSupport,
                 icon: const Icon(Icons.support_agent_rounded),
-                label: Text(s.helpWriteSupport),
+                iconSize: 25,
+                constraints: const BoxConstraints.tightFor(width: 56, height: 56),
               ),
             ),
           ),

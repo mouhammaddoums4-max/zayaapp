@@ -16,6 +16,7 @@ declare
   v_passes_deleted int := 0;
   v_swipes_deleted int := 0;
   v_messages_count int := 0;
+  v_views_deleted int := 0;
   v_media_objects text[];
   v_submission_objects text[];
   v_has_media_reviews boolean := false;
@@ -100,6 +101,12 @@ begin
   alter table public.swipe_events enable trigger swipe_events_append_only;
   delete from public.swipe_periods sp where sp.user_id = any(v_users);
 
+  -- L'activité de visite alimente les compteurs et la rubrique « Profils visités ».
+  -- Effacer les deux sens remet les comptes à l'état neuf et retire leurs visites des statistiques d'autrui.
+  delete from public.profile_views v
+    where v.viewer = any(v_users) or v.viewed = any(v_users);
+  get diagnostics v_views_deleted = row_count;
+
   -- La suppression du match supprime ses messages et leurs réactions/données de conversation en cascade.
   delete from public.matches m where m.id = any(v_match_ids);
   get diagnostics v_matches_deleted = row_count;
@@ -122,6 +129,7 @@ begin
       'profiles_kept', 2,
       'matches_deleted', v_matches_deleted,
       'messages_deleted', v_messages_count,
+      'profile_views_deleted', v_views_deleted,
       'interests_deleted', v_interests_deleted,
       'passes_deleted', v_passes_deleted,
       'swipe_events_deleted', v_swipes_deleted
@@ -129,8 +137,8 @@ begin
     'Requested by the project owner: reset test-account interactions; preserve users and financial history.'
   );
 
-  raise notice 'Reset complete: % matches, % messages, % likes, % passes, % swipe records removed; profiles retained.',
-    v_matches_deleted, v_messages_count, v_interests_deleted, v_passes_deleted, v_swipes_deleted;
+  raise notice 'Reset complete: % matches, % messages, % likes, % passes, % swipe records and % profile views removed; profiles retained.',
+    v_matches_deleted, v_messages_count, v_interests_deleted, v_passes_deleted, v_swipes_deleted, v_views_deleted;
   if coalesce(cardinality(v_media_objects), 0) > 0 then
     raise notice 'Remove these private Storage objects after the SQL transaction: %',
       array_to_string(v_media_objects, ', ');

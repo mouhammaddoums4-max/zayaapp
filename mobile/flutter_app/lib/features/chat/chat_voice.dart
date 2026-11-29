@@ -62,7 +62,7 @@ class WaveformPainter extends CustomPainter {
       old.progress != progress || old.bars != bars || old.played != played || old.idle != idle || old.knob != knob;
 }
 
-/// Note vocale dans une bulle : photo de l'expéditeur avec un micro (ou la vitesse de lecture pendant l'écoute),
+/// Note vocale dans une bulle : photo de l'expéditeur (ou vitesse de lecture pendant l'écoute),
 /// bouton lecture, onde avec curseur (appuyer ou glisser pour avancer), durée, heure et état d'envoi.
 class VoiceNotePlayer extends StatefulWidget {
   const VoiceNotePlayer({
@@ -166,7 +166,7 @@ class _VoiceNotePlayerState extends State<VoiceNotePlayer> {
       child: Padding(
         padding: EdgeInsets.zero,
         child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-          // Photo de l'expéditeur avec un petit micro ; pendant l'écoute, la vitesse de lecture à la place.
+          // Photo de l'expéditeur ; pendant l'écoute, la vitesse de lecture apparaît à sa place.
           SizedBox(
             width: 34,
             height: 34,
@@ -194,15 +194,10 @@ class _VoiceNotePlayerState extends State<VoiceNotePlayer> {
                         ),
                       ),
                     )
-                  : Stack(key: const ValueKey<String>('avatar'), clipBehavior: Clip.none, children: [
-                      Positioned.fill(child: widget.avatar ?? const _MicCircle()),
-                      if (widget.avatar != null)
-                        const Positioned(
-                          right: -3,
-                          bottom: -2,
-                          child: Icon(Icons.mic_rounded, size: 15, color: ZColors.ink2),
-                        ),
-                    ]),
+                  : SizedBox.expand(
+                      key: const ValueKey<String>('avatar'),
+                      child: widget.avatar ?? const _MicCircle(),
+                    ),
             ),
           ),
           const SizedBox(width: 4),

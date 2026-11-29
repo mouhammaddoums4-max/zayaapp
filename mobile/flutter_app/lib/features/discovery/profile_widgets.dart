@@ -1,34 +1,25 @@
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter_cache_manager/flutter_cache_manager.dart' as photo_cache;
 import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../app.dart';
 import '../../core/motion.dart';
+import '../../core/image_cache.dart';
+import '../../core/l10n/l10n.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/models.dart';
 
-/// Cache disque partagé par l'affichage et le préchargement, indépendant de l'URL signée qui change à chaque session.
-final photo_cache.CacheManager _zayaPhotoCache = photo_cache.CacheManager(photo_cache.Config(
-  'zaya-profile-photos',
-  stalePeriod: const Duration(days: 30),
-  maxNrOfCacheObjects: 400,
-));
-
-String _zayaPhotoCacheKey(String path, {required bool blurred}) => '${blurred ? 'blur' : 'photo'}:$path';
-
-/// Télécharge une photo dans le cache disque sans décoder toutes les photos du fil en mémoire au démarrage.
+/// Télécharge une photo dans le cache privé, sans la décoder en mémoire.
 Future<void> cacheZayaPhoto(String url, String path, {bool blurred = false}) async {
-  await _zayaPhotoCache.downloadFile(url, key: _zayaPhotoCacheKey(path, blurred: blurred));
+  await cacheZayaImage(url, cacheKey: zayaPhotoCacheKey(path, blurred: blurred), isPrivate: true);
 }
 
 /// Image d'une photo de profil. La clé stable permet un affichage immédiat même lorsque l'URL signée change.
-ImageProvider zayaPhoto(String url, String path, {bool blurred = false}) => CachedNetworkImageProvider(
+ImageProvider zayaPhoto(String url, String path, {bool blurred = false}) => zayaCachedImageProvider(
       url,
-      cacheManager: _zayaPhotoCache,
-      cacheKey: _zayaPhotoCacheKey(path, blurred: blurred),
+      cacheKey: zayaPhotoCacheKey(path, blurred: blurred),
+      isPrivate: true,
     );
 
 /// Photo d'un profil : image (URL signée) si disponible, sinon dégradé de marque avec l'initiale.
@@ -108,22 +99,30 @@ class _ProfilePhotoViewState extends State<ProfilePhotoView> {
       builder: (context, snapshot) {
         final url = snapshot.data;
         if (url == null) return placeholder;
-        return Stack(fit: StackFit.expand, children: [
-          placeholder,
-          Image(
-            image: zayaPhoto(url, widget.photoPath!, blurred: widget.blurred),
-            fit: widget.fit,
-            gaplessPlayback: true,
-            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-            frameBuilder: (context, child, frame, wasSynchronouslyLoaded) => wasSynchronouslyLoaded
-                ? child
-                : AnimatedOpacity(
-                    opacity: frame == null ? 0 : 1,
-                    duration: ZMotion.of(context, ZMotion.medium),
-                    child: child,
-                  ),
-          ),
-        ]);
+        return LayoutBuilder(builder: (context, constraints) {
+          final dpr = MediaQuery.devicePixelRatioOf(context);
+          return Stack(fit: StackFit.expand, children: [
+            placeholder,
+            Image(
+              image: zayaResizeImageForBox(
+                zayaPhoto(url, widget.photoPath!, blurred: widget.blurred),
+                constraints: constraints,
+                devicePixelRatio: dpr,
+              ),
+              fit: widget.fit,
+              filterQuality: FilterQuality.medium,
+              gaplessPlayback: true,
+              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              frameBuilder: (context, child, frame, wasSynchronouslyLoaded) => wasSynchronouslyLoaded
+                  ? child
+                  : AnimatedOpacity(
+                      opacity: frame == null ? 0 : 1,
+                      duration: ZMotion.of(context, ZMotion.medium),
+                      child: child,
+                    ),
+            ),
+          ]);
+        });
       },
     );
   }
@@ -286,9 +285,29 @@ class ProfileTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.inter(fontSize: 12, color: Colors.white.withValues(alpha: 0.9))),
+                if (p.lastActiveAt != null)
+                  Text(context.s.lastActiveLabel(p.lastActiveAt!),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.inter(fontSize: 11, color: Colors.white.withValues(alpha: 0.9))),
               ]),
             ),
             if (p.isPremium) const Positioned(top: 10, left: 10, child: PremiumBadge()),
+            if (p.isNewMember)
+              Positioned(
+                top: 10,
+                right: 10,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(999)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    const Icon(Icons.auto_awesome_rounded, size: 12, color: ZColors.brand),
+                    const SizedBox(width: 4),
+                    Text(context.s.profileNewMemberBadge,
+                        style: GoogleFonts.inter(fontSize: 9, fontWeight: FontWeight.w700, color: ZColors.ink)),
+                  ]),
+                ),
+              ),
           ]),
         ),
       ),

@@ -61,11 +61,13 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   int _likesUsed = 0;
   int _seq = 0;
   final Set<String> _seen = <String>{};
+  final Set<String> _viewed = <String>{};
   final Map<String, String> _blocked = <String, String>{};
   final Set<String> _likedMe = <String>{};
 
   /// Profils que j'ai aimés sans réponse, du plus récent au plus ancien.
   final List<String> _likedByMe = <String>[];
+  final List<String> _sentLikeHistory = <String>[];
   final List<MatchSummary> _matches = <MatchSummary>[];
   final Map<String, List<ChatMessage>> _messages = <String, List<ChatMessage>>{};
   final Map<String, StreamController<List<ChatMessage>>> _streams = <String, StreamController<List<ChatMessage>>>{};
@@ -469,9 +471,12 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
     _rematchSent.clear();
     _tickets.clear();
     _seen.clear();
+    _viewed.clear();
     _blocked.clear();
     _likedMe.clear();
     _likedByMe.clear();
+    _sentLikeHistory.clear();
+    _flowersSent.clear();
     _matches.clear();
     _messages.clear();
     _likesUsed = 0;
@@ -664,6 +669,27 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   }
 
   @override
+  Future<void> updateMarriageIntent({
+    required String? getToKnowTiming,
+    required String? familyInvolvement,
+    required String? planTiming,
+    required String? note,
+  }) async {
+    final p = _profile;
+    if (p == null) return;
+    p.marriageGetToKnowTiming = getToKnowTiming;
+    p.marriageFamilyInvolvement = familyInvolvement;
+    p.marriagePlanTiming = planTiming;
+    p.marriageIntentionNote = note?.trim().isEmpty == true ? null : note?.trim();
+    p.horizon = switch (planTiming) {
+      '1_2_months' => 'soon',
+      '3_4_months' || '4_12_months' => 'few_months',
+      '1_2_years' || '3_4_years' => 'medium_term',
+      _ => planTiming == null ? null : 'no_date',
+    };
+  }
+
+  @override
   Future<void> setProfileStatus(String status) async {
     _profile?.status = status;
   }
@@ -691,6 +717,16 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
       p.mainPhotoPath = _demoPhotos.first.path;
     }
   }
+
+  @override
+  Future<bool> canModerateProfilePhotos() async => false;
+
+  @override
+  Future<List<ProfilePhotoReview>> pendingProfilePhotos() async => const <ProfilePhotoReview>[];
+
+  @override
+  Future<void> moderateProfilePhoto(String photoId, {required bool approve, String? reason}) async =>
+      throw UnsupportedError('PHOTO_MODERATION_UNAVAILABLE');
 
   @override
   Future<List<MyPhoto>> myPhotos() async => [
@@ -815,7 +851,9 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   }
 
   @override
-  Future<void> recordProfileView(String userId) async {}
+  Future<void> recordProfileView(String userId) async {
+    if (_person(userId) != null && !_blocked.containsKey(userId)) _viewed.add(userId);
+  }
 
   @override
   Future<List<ProfileVisitor>> profileVisitors() async => const <ProfileVisitor>[];
@@ -824,6 +862,7 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   Future<ProfileDetail> profileDetail(String userId, {bool recordView = true}) async {
     final p = _person(userId);
     if (p == null || _blocked.containsKey(userId)) throw Exception('Ce profil n’est plus disponible.');
+    if (recordView) await recordProfileView(userId);
     return ProfileDetail(
       base: p.profile,
       maritalStatus: p.maritalStatus,
@@ -855,6 +894,7 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
     if (_likesUsed >= freeDailyLikes) return LikeResult(LikeStatus.quotaReached, resetsAt: _resetsAt);
     _likesUsed++;
     _seen.add(userId);
+    if (!_sentLikeHistory.contains(userId)) _sentLikeHistory.insert(0, userId);
     if (_likedMe.remove(userId)) {
       final p = _person(userId)!.profile;
       final matchId = 'match-$userId';
@@ -920,6 +960,24 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
               swipedAt: DateTime.now().subtract(Duration(minutes: _seen.length - _seen.toList().indexOf(id))),
             ),
       ];
+
+  @override
+  Future<List<DiscoveryProfile>> sentLikesActivity() async => [
+        for (final id in _sentLikeHistory)
+          if (!_blocked.containsKey(id) && _person(id) != null) _person(id)!.profile,
+      ];
+
+  @override
+  Future<List<DiscoveryProfile>> viewedProfiles() async => [
+        for (final id in _viewed.toList().reversed)
+          if (!_blocked.containsKey(id) && _person(id) != null) _person(id)!.profile,
+      ];
+
+  @override
+  Future<List<DiscoveryProfile>> newMembers() async {
+    final pool = _pool;
+    return pool.length > 2 ? [pool[2].profile.withNewMemberFlag(true)] : const <DiscoveryProfile>[];
+  }
 
   @override
   Future<List<MatchSummary>> matches() async => [
@@ -1030,19 +1088,26 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
       _zaya2.call(function, params, [for (final p in _pool) p.profile]);
 
   /// Fleurs envoyées aujourd'hui (démo) : même limite provisoire que le serveur (app_config.flowers_per_day = 3).
-  final Set<String> _flowersSent = <String>{};
+  final Map<String, String> _flowersSent = <String, String>{};
 
   @override
   Future<LikeResult> sendFlower(String userId, String note) async {
     if (!(_profile?.isPremium ?? false)) throw Exception('PREMIUM_REQUIRED');
     final cleanNote = note.trim();
     if (cleanNote.isEmpty || cleanNote.length > 160) throw Exception('INVALID_FLOWER_NOTE');
-    if (_flowersSent.contains(userId)) return const LikeResult(LikeStatus.alreadyLiked);
+    if (_flowersSent.containsKey(userId)) return const LikeResult(LikeStatus.alreadyLiked);
     if (_flowersSent.length >= 3) throw Exception('FLOWER_LIMIT');
     final result = await like(userId);
-    if (result.status != LikeStatus.quotaReached) _flowersSent.add(userId);
+    if (result.status != LikeStatus.quotaReached) _flowersSent[userId] = cleanNote;
     return result;
   }
+
+  @override
+  Future<List<DiscoveryProfile>> sentFlowers() async => [
+        for (final entry in _flowersSent.entries)
+          if (!_blocked.containsKey(entry.key) && _person(entry.key) != null)
+            _person(entry.key)!.profile.withFlowerNote(entry.value),
+      ];
 
   /// Une fleur reçue fictive, pour montrer l'emplacement en démo.
   @override
@@ -1069,6 +1134,9 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   /// En démo, la première personne de la liste des matchs est « en ligne ».
   @override
   Future<Set<String>> onlineMatches() async => {if (_matches.isNotEmpty) _matches.first.userId};
+
+  @override
+  Future<Map<String, DateTime>> matchLastSeen(List<String> userIds) async => const <String, DateTime>{};
 
   @override
   Future<void> touchActive() async {}

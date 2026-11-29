@@ -5,11 +5,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app.dart';
 import '../../core/geo_distance.dart';
+import '../../core/image_cache.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/models.dart';
+import '../ads/feed_ads.dart';
 
 class EventsTab extends StatefulWidget {
   const EventsTab({super.key});
@@ -20,7 +22,21 @@ class EventsTab extends StatefulWidget {
 
 class _EventsTabState extends State<EventsTab> {
   late Future<({bool canManage, List<ZayaEvent> events})> _future = _load();
+  late final FeedAds _ads;
   String _category = 'all';
+
+  @override
+  void initState() {
+    super.initState();
+    _ads = FeedAds.forRepository('event_feed', Session.read(context).repo);
+    _ads.load();
+  }
+
+  @override
+  void dispose() {
+    _ads.dispose();
+    super.dispose();
+  }
 
   Future<({bool canManage, List<ZayaEvent> events})> _load() async {
     final repo = Session.read(context).repo;
@@ -139,14 +155,24 @@ class _EventsTabState extends State<EventsTab> {
                           ),
                         ),
                       ])
-                    : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                        itemCount: events.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 12),
-                        itemBuilder: (context, index) => _EventCard(
-                          event: events[index],
-                          admin: data.canManage,
-                          onCancel: () => _cancelEvent(events[index]),
+                    : ListenableBuilder(
+                        listenable: _ads,
+                        builder: (context, _) => ListView(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                          children: [
+                            for (var index = 0; index < events.length; index++) ...[
+                              _EventCard(
+                                event: events[index],
+                                admin: data.canManage,
+                                onCancel: () => _cancelEvent(events[index]),
+                              ),
+                              if (_ads.slotAfter(index) case final slot?) ...[
+                                const SizedBox(height: 12),
+                                FeedAdSlot(ads: _ads, slot: slot),
+                              ],
+                              if (index + 1 < events.length) const SizedBox(height: 12),
+                            ],
+                          ],
                         ),
                       ),
               ),
@@ -185,8 +211,9 @@ class _EventCard extends StatelessWidget {
                       decoration: BoxDecoration(gradient: ZColors.brandGradient),
                       child: Center(child: Icon(Icons.event_available_rounded, color: Colors.white, size: 48)),
                     )
-                  : Image.network(
-                      event.posterUrl!,
+                  : ZayaNetworkImage(
+                      url: event.posterUrl!,
+                      cacheKey: 'event-poster:${event.id}:${event.posterUrl}',
                       fit: BoxFit.cover,
                       errorBuilder: (_, __, ___) => const ColoredBox(
                         color: ZColors.primarySoft,
@@ -297,20 +324,20 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     setState(() => _reserving = true);
     try {
       final quote = await repo.eventQuote(
-            widget.event.id,
-            _quantity,
-            promoCode: promoCode,
-          );
+        widget.event.id,
+        _quantity,
+        promoCode: promoCode,
+      );
       if (quote.totalGnf > 0) {
         if (!mounted) return;
         showZayaSnack(context, paymentUnavailableMessage, error: true);
         return;
       }
       final reservation = await repo.reserveFreeEvent(
-            widget.event.id,
-            _quantity,
-            promoCode: promoCode,
-          );
+        widget.event.id,
+        _quantity,
+        promoCode: promoCode,
+      );
       if (!mounted) return;
       await showDialog<void>(
         context: context,
@@ -345,8 +372,11 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                     decoration: BoxDecoration(gradient: ZColors.brandGradient),
                     child: Center(child: Icon(Icons.event_available_rounded, color: Colors.white, size: 64)),
                   )
-                : Image.network(event.posterUrl!,
-                    fit: BoxFit.cover, errorBuilder: (_, __, ___) => const ColoredBox(color: ZColors.primarySoft)),
+                : ZayaNetworkImage(
+                    url: event.posterUrl!,
+                    cacheKey: 'event-poster:${event.id}:${event.posterUrl}',
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const ColoredBox(color: ZColors.primarySoft)),
           ),
         ),
         SliverPadding(

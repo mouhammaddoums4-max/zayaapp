@@ -11,6 +11,8 @@ import '../../core/phone_mask.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/models.dart';
+import '../../data/repository.dart';
+import '../discovery/like_actions.dart';
 import '../discovery/profile_widgets.dart';
 import '../likes/likes_screen.dart';
 import '../safety/safety_sheets.dart';
@@ -30,27 +32,40 @@ class ConversationsScreen extends StatefulWidget {
 
 /// Matchs, places de conversation (« 1/5 »), demandes de re-match reçues (migration 0040) et matchs en ligne (0070).
 class _Donnees {
-  const _Donnees(this.matches, this.places, this.demandes, this.online);
+  const _Donnees(this.matches, this.places, this.demandes, this.online, this.likesCount, this.receivedLikes);
   final List<MatchSummary> matches;
   final ({int active, int limit})? places;
   final List<RematchRequest> demandes;
   final Set<String> online;
+  final int likesCount;
+  final List<DiscoveryProfile> receivedLikes;
 }
 
 class _ConversationsScreenState extends State<ConversationsScreen> {
   late Future<_Donnees> _future = _charger();
   final TextEditingController _search = TextEditingController();
+  StreamSubscription<String>? _signals;
   String _query = '';
 
   /// Conversations sélectionnées (appui long) pour les supprimer de mon côté.
   final Set<String> _selected = <String>{};
   bool get _selecting => _selected.isNotEmpty;
 
+  @override
+  void initState() {
+    super.initState();
+    _signals = Session.read(context).signals.listen((kind) {
+      if (kind == 'like' || kind == 'match') _reload();
+    });
+  }
+
   Future<_Donnees> _charger({bool refreshMatches = false}) async {
     final session = Session.read(context);
     final repo = session.repo;
+    final likesCountFuture = _loadLikesCount(repo, session.likesBadge);
+    final receivedLikesFuture = _loadReceivedLikes(repo, session.me?.isPremium ?? false);
     // Présence et suppression multiple (0070) : seulement si le serveur les propose.
-    final matches = !refreshMatches && session.matchesCache != null ? session.matchesCache! : await repo.matches();
+    var matches = !refreshMatches && session.matchesCache != null ? session.matchesCache! : await repo.matches();
     ({int active, int limit})? places;
     var demandes = const <RematchRequest>[];
     var online = const <String>{};
@@ -65,10 +80,35 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     } catch (_) {
       // Présence indisponible : simplement pas de point vert.
     }
+    try {
+      final lastSeen = await repo.matchLastSeen(matches.map((match) => match.userId).toList());
+      matches = matches.map((match) => match.withLastActiveAt(lastSeen[match.userId])).toList();
+    } catch (_) {
+      // L'historique de connexion est facultatif ; les conversations restent disponibles.
+    }
     // Une conversation sélectionnée qui a disparu (supprimée, match terminé) n'est plus sélectionnée.
     final ids = {for (final m in matches) m.matchId};
     _selected.removeWhere((id) => !ids.contains(id));
-    return _Donnees(matches, places, demandes, online);
+    final likesCount = await likesCountFuture;
+    final receivedLikes = await receivedLikesFuture;
+    return _Donnees(matches, places, demandes, online, likesCount, receivedLikes);
+  }
+
+  Future<int> _loadLikesCount(ZayaRepository repo, int fallback) async {
+    try {
+      return await repo.receivedInterestsCount();
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  Future<List<DiscoveryProfile>> _loadReceivedLikes(ZayaRepository repo, bool premium) async {
+    if (!premium) return const <DiscoveryProfile>[];
+    try {
+      return await repo.receivedInterests();
+    } catch (_) {
+      return const <DiscoveryProfile>[];
+    }
   }
 
   void _toggle(String matchId) => setState(() {
@@ -107,6 +147,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
   @override
   void dispose() {
+    _signals?.cancel();
     _search.dispose();
     super.dispose();
   }
@@ -146,6 +187,11 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     session.refreshBadges();
   }
 
+  Future<void> _openReceivedLike(DiscoveryProfile profile) async {
+    await openProfileWithActions(context, profile, heroTag: 'message-like-${profile.id}');
+    if (mounted) _reload();
+  }
+
   String _when(DateTime? time) {
     if (time == null) return '';
     final local = time.toLocal();
@@ -180,18 +226,17 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final likes = Session.of(context).likesBadge;
     // Retour arrière pendant une sélection : annule la sélection au lieu de quitter l'onglet.
     return PopScope(
       canPop: !_selecting,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _selecting) setState(_selected.clear);
       },
-      child: _scaffold(context, likes),
+      child: _scaffold(context),
     );
   }
 
-  Widget _scaffold(BuildContext context, int likes) {
+  Widget _scaffold(BuildContext context) {
     return Scaffold(
       backgroundColor: ZColors.bg,
       body: SafeArea(
@@ -267,10 +312,12 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 ),
                 SliverToBoxAdapter(
                   child: _NewMatchesRow(
-                    likes: likes,
+                    likes: donnees.likesCount,
+                    receivedLikes: donnees.receivedLikes,
                     fresh: fresh,
                     online: donnees.online,
                     onLikes: _openLikes,
+                    onOpenLike: _openReceivedLike,
                     onOpen: _open,
                   ),
                 ),
@@ -444,23 +491,29 @@ const double _tileHeight = 126;
 class _NewMatchesRow extends StatelessWidget {
   const _NewMatchesRow({
     required this.likes,
+    required this.receivedLikes,
     required this.fresh,
     required this.onLikes,
+    required this.onOpenLike,
     required this.onOpen,
     this.online = const <String>{},
   });
   final int likes;
+  final List<DiscoveryProfile> receivedLikes;
   final List<MatchSummary> fresh;
 
   /// Personnes en ligne (point vert), selon leur réglage et le mien (0070).
   final Set<String> online;
   final VoidCallback onLikes;
+  final ValueChanged<DiscoveryProfile> onOpenLike;
   final ValueChanged<MatchSummary> onOpen;
 
   @override
   Widget build(BuildContext context) {
     final tiles = <Widget>[
-      if (likes > 0) _LikesTile(count: likes, onTap: onLikes),
+      if (likes > 0 && receivedLikes.isEmpty) _LikesTile(count: likes, onTap: onLikes),
+      for (final profile in receivedLikes)
+        _ReceivedLikeTile(profile: profile, onTap: () => onOpenLike(profile)),
       for (final m in fresh) _NewMatchTile(match: m, online: online.contains(m.userId), onTap: () => onOpen(m)),
     ];
     final placeholders = math.max(0, 4 - tiles.length);
@@ -561,6 +614,66 @@ class _NewMatchTile extends StatelessWidget {
 /// Likes reçus : vignette floutée (aucune identité n'est montrée ici), entourée d'un liseré doré dont le reflet fait
 /// un tour de temps en temps (pas en continu : la batterie est épargnée). Elle ouvre la liste des likes, dont l'accès
 /// aux identités dépend du forfait (contrôlé par le serveur).
+class _ReceivedLikeTile extends StatelessWidget {
+  const _ReceivedLikeTile({required this.profile, required this.onTap});
+  final DiscoveryProfile profile;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: '${context.s.receivedLikeBadge} : ${profile.displayName}',
+        excludeSemantics: true,
+        child: PressScale(
+          onTap: onTap,
+          child: SizedBox(
+            width: _tileWidth,
+            child: Column(children: [
+              Container(
+                width: _tileWidth,
+                height: _tileHeight,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  boxShadow: const [BoxShadow(color: Color(0x141B1020), blurRadius: 14, offset: Offset(0, 4))],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: Stack(fit: StackFit.expand, children: [
+                    ProfilePhotoView(name: profile.displayName, photoPath: profile.photoPath, initialSize: 48),
+                    const PhotoScrim(start: 0.48),
+                    Positioned(
+                      top: 7,
+                      right: 7,
+                      child: Container(
+                        width: 25,
+                        height: 25,
+                        decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                        child: const Icon(Icons.favorite_rounded, size: 15, color: ZColors.brand),
+                      ),
+                    ),
+                    Positioned(
+                      left: 7,
+                      right: 5,
+                      bottom: 7,
+                      child: Text(context.s.receivedLikeBadge,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.inter(fontSize: 10, fontWeight: FontWeight.w700, color: Colors.white)),
+                    ),
+                  ]),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(profile.displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w700, color: ZColors.ink)),
+            ]),
+          ),
+        ),
+      );
+}
+
 class _LikesTile extends StatefulWidget {
   const _LikesTile({required this.count, required this.onTap});
   final int count;
@@ -916,6 +1029,11 @@ class _ConversationTile extends StatelessWidget {
                           fontStyle: retired ? FontStyle.italic : FontStyle.normal,
                           fontWeight: unread ? FontWeight.w600 : FontWeight.w400,
                           color: unread ? ZColors.ink : ZColors.muted)),
+                  if (match.lastActiveAt != null) ...[
+                    const SizedBox(height: 3),
+                    Text(context.s.lastActiveLabel(match.lastActiveAt!),
+                        style: GoogleFonts.inter(fontSize: 11.5, color: ZColors.muted)),
+                  ],
                 ]),
               ),
               const SizedBox(width: 10),

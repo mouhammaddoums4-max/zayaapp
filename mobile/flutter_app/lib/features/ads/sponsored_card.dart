@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app.dart';
+import '../../core/image_cache.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme.dart';
 import 'ad_settings.dart';
@@ -16,7 +17,12 @@ Widget defaultGoogleBanner(AdSettings settings, String placement) =>
     GoogleBanner(unitId: settings.bannerUnit, nonPersonalized: settings.nonPersonalized);
 
 /// Emplacement de bannière Google correspondant à un emplacement de campagne directe.
-String bannerPlacementFor(String placement) => placement == 'community_feed' ? 'community' : placement;
+String bannerPlacementFor(String placement) => switch (placement) {
+      'community_feed' => 'community',
+      'event_feed' => 'events',
+      'marriage_feed' => 'marriage',
+      _ => placement,
+    };
 
 /// Ouvre la destination d'une campagne, après une action volontaire du membre ; le serveur ne compte qu'un clic par
 /// jour, après un affichage réel.
@@ -137,7 +143,12 @@ class SponsoredCard extends StatelessWidget {
                 CircleAvatar(
                   radius: 16,
                   backgroundColor: ZColors.primarySoft,
-                  foregroundImage: ad.logoUrl == null ? null : NetworkImage(ad.logoUrl!),
+                  foregroundImage: ad.logoUrl == null
+                      ? null
+                      : ResizeImage(
+                          zayaCachedImageProvider(ad.logoUrl!, cacheKey: 'ad-logo:${ad.campaignId}:${ad.logoUrl}'),
+                          width: 96,
+                        ),
                   child: Text(ad.advertiserName.characters.first.toUpperCase(),
                       style: const TextStyle(fontWeight: FontWeight.w700, color: ZColors.primaryDark)),
                 ),
@@ -159,8 +170,11 @@ class SponsoredCard extends StatelessWidget {
             if (ad.hasImage)
               AspectRatio(
                 aspectRatio: 16 / 9,
-                child: Image.network(ad.mediaUrl!,
-                    fit: BoxFit.cover, errorBuilder: (_, __, ___) => const ColoredBox(color: ZColors.line)),
+                child: ZayaNetworkImage(
+                    url: ad.mediaUrl!,
+                    cacheKey: 'ad-media:${ad.campaignId}:${ad.mediaUrl}',
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const ColoredBox(color: ZColors.line)),
               ),
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),

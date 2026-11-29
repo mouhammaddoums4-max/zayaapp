@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,8 +17,30 @@ import '../settings/legal_screen.dart';
 /// Écran d'accueil : photo de marque en plein écran, fondu d'entrée, logo et bouton unique pour choisir la connexion
 /// ou l'inscription ; les liens légaux restent visibles avant de continuer.
 /// Les engagements de ZAYA sont expliqués plus loin, dans l'inscription.
-class WelcomeScreen extends StatelessWidget {
+class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
+
+  @override
+  State<WelcomeScreen> createState() => _WelcomeScreenState();
+}
+
+class _WelcomeScreenState extends State<WelcomeScreen> {
+  Future<void> _hideBottomNavigationBar() =>
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: const [SystemUiOverlay.top]);
+
+  Future<void> _showBottomNavigationBar() => SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_hideBottomNavigationBar());
+  }
+
+  @override
+  void dispose() {
+    unawaited(_showBottomNavigationBar());
+    super.dispose();
+  }
 
   Future<void> _chooseAccountAction(BuildContext context) async {
     final action = await showModalBottomSheet<_WelcomeAction>(
@@ -55,7 +79,10 @@ class WelcomeScreen extends StatelessWidget {
       _WelcomeAction.signUp => const OnboardingFlow(),
       _WelcomeAction.signIn => const PhoneLoginScreen(),
     };
+    await _showBottomNavigationBar();
+    if (!context.mounted) return;
     await Navigator.of(context).push(zRoute<void>(page));
+    if (mounted) unawaited(_hideBottomNavigationBar());
   }
 
   Future<void> _openLegalDocument(BuildContext context, String kind) async {
@@ -69,9 +96,12 @@ class WelcomeScreen extends StatelessWidget {
         showZayaSnack(context, context.s.legalMissing, error: true);
         return;
       }
+      await _showBottomNavigationBar();
+      if (!context.mounted) return;
       await Navigator.of(context).push(zRoute<void>(
         LegalDocumentScreen(document: document, frenchFallback: selected.fallback),
       ));
+      if (mounted) unawaited(_hideBottomNavigationBar());
     } catch (_) {
       if (context.mounted) showZayaSnack(context, context.s.loadError, error: true);
     }
@@ -99,7 +129,7 @@ class WelcomeScreen extends StatelessWidget {
             const DecoratedBox(decoration: BoxDecoration(gradient: ZColors.brandGradient)),
             Image.asset(
               _photo,
-              fit: BoxFit.contain,
+              fit: BoxFit.cover,
               alignment: Alignment.center,
               gaplessPlayback: true,
               excludeFromSemantics: true,
@@ -130,6 +160,7 @@ class WelcomeScreen extends StatelessWidget {
               ),
             ),
             SafeArea(
+              minimum: const EdgeInsets.only(bottom: 32),
               child: FillOrScroll(
                 padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
                 child: Column(children: [
@@ -150,7 +181,19 @@ class WelcomeScreen extends StatelessWidget {
                         : null,
                   ),
                   const Spacer(),
-                  const FadeSlideIn(index: 1, child: ZayaLogo(size: 56)),
+                  const FadeSlideIn(
+                    index: 1,
+                    child: ZayaLogo(size: 84, variant: ZayaLogoVariant.whiteTransparent),
+                  ),
+                  const SizedBox(height: 4),
+                  Text('Zaya',
+                      style: GoogleFonts.sora(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 1.1,
+                        color: Colors.white,
+                        shadows: const [Shadow(color: Color(0x66000000), blurRadius: 8)],
+                      )),
                   const SizedBox(height: 14),
                   FadeSlideIn(
                     index: 2,

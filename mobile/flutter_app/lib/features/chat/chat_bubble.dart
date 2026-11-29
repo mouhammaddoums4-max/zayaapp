@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app.dart';
+import '../../core/image_cache.dart';
 import '../../core/motion.dart';
 import '../../core/phone_mask.dart';
 import '../../core/theme.dart';
@@ -467,11 +468,14 @@ class _ChatMediaAttachment extends StatelessWidget {
             onTap: () => _open(context, url),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(12),
-              child: Image.network(
-                url,
+              child: ZayaNetworkImage(
+                url: url,
                 width: 220,
                 height: 210,
+                cacheKey: 'chat-media:${message.mediaPath}',
+                isPrivate: true,
                 fit: BoxFit.cover,
+                placeholder: const ColoredBox(color: ZColors.line),
                 errorBuilder: (_, __, ___) => _fileTile(name, mime, mine),
               ),
             ),

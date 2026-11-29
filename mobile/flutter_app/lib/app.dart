@@ -1,12 +1,15 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/l10n/l10n.dart';
+import 'core/image_cache.dart';
 import 'core/motion.dart';
 import 'core/theme.dart';
-import 'features/discovery/profile_widgets.dart' show cacheZayaPhoto, zayaPhoto;
+import 'features/discovery/profile_widgets.dart' show cacheZayaPhoto;
 import 'core/widgets.dart';
 import 'data/models.dart';
 import 'data/repository.dart';
@@ -107,6 +110,7 @@ class Session extends ChangeNotifier {
   /// Réglages publics (`app_config`, lisibles par l'application), gardés pour les interrupteurs de fonctions.
   /// Le serveur reste juge : une fonction coupée y est refusée même si l'application l'ignore encore.
   Map<String, Object?> publicConfigCache = const <String, Object?>{};
+  int _photoWarmGeneration = 0;
 
   /// Le serveur propose-t-il ZAYA 2.0 (migrations 0066 à 0070) ? Tant que ces migrations ne sont pas appliquées en
   /// ligne, leurs interrupteurs sont absents de la configuration publique : l'application masque alors ces blocs
@@ -130,7 +134,7 @@ class Session extends ChangeNotifier {
     }
   }
 
-  /// L'écran d'accueil ne s'affiche qu'après le chargement de son fil, de ses conversations et de leurs photos.
+  /// Charge les données d'accueil ; les images arrivent progressivement depuis le cache local ou le réseau.
   /// La recherche reste bloquée tant que le service de localisation n'est pas actif (sans lire les coordonnées).
   Future<void> start() async {
     await Future.wait([_loadMe(), loadAppConfig()]);
@@ -179,7 +183,7 @@ class Session extends ChangeNotifier {
     final tasks = <Future<void>>[refreshBadges()];
     if (locationEnabled) tasks.add(feed.load());
     await Future.wait(tasks);
-    await _warmPhotos();
+    unawaited(_warmPhotos(_photoWarmGeneration));
   }
 
   Future<void> refreshDiscovery() async {
@@ -190,8 +194,10 @@ class Session extends ChangeNotifier {
     }
   }
 
-  /// Photos du profil, du fil et des matchs : le cache disque est rempli avant d'afficher l'accueil.
-  Future<void> _warmPhotos() async {
+  /// Précharge par petits lots les photos proches dans le fil. L'ouverture de l'accueil ne les attend pas.
+  Future<void> _warmPhotos(int generation) async {
+    await Future<void>.delayed(Duration.zero);
+    if (generation != _photoWarmGeneration || !repo.isSignedIn) return;
     final paths = <String>[];
     final known = <String>{};
     void add(String? path) {
@@ -199,49 +205,32 @@ class Session extends ChangeNotifier {
     }
 
     add(me?.mainPhotoPath);
-    for (final profile in feed.profiles) {
+    for (final profile in feed.profiles.take(8)) {
       add(profile.photoPath);
     }
-    for (final match in matchesCache ?? const <MatchSummary>[]) {
+    for (final match in (matchesCache ?? const <MatchSummary>[]).take(4)) {
       add(match.photoPath);
     }
 
-    // Garde en mémoire les images immédiatement visibles, puis précharge le reste sur disque par petits lots.
-    final visible = paths.take(3).toList(growable: false);
-    await Future.wait(visible.map(_warmPhoto));
-    final others = paths.skip(visible.length).toList(growable: false);
-    for (var i = 0; i < others.length; i += 4) {
-      final batch = others.skip(i).take(4);
-      await Future.wait(batch.map(_cachePhoto));
-    }
-    // Les téléchargements suivants peuvent évincer les premières décodées du cache mémoire : on les remet en tête.
-    await Future.wait(visible.map(_warmPhoto));
-  }
-
-  Future<void> _warmPhoto(String path) async {
     try {
-      final url = repo.cachedPhotoUrl(path) ?? await repo.photoUrl(path);
-      if (url == null) return;
-      final done = Completer<void>();
-      final stream = zayaPhoto(url, path).resolve(ImageConfiguration.empty);
-      late final ImageStreamListener listener;
-      void finish() {
-        if (!done.isCompleted) done.complete();
-        stream.removeListener(listener);
+      for (var i = 0; i < paths.length; i += 2) {
+        if (generation != _photoWarmGeneration || !repo.isSignedIn) return;
+        await Future.wait(paths.skip(i).take(2).map((path) => _cachePhoto(path, generation)));
       }
-
-      listener = ImageStreamListener((_, __) => finish(), onError: (_, __) => finish());
-      stream.addListener(listener);
-      await done.future;
     } catch (_) {
-      // L'application reste utilisable en cas de photo absente ou de connexion interrompue.
+      // Les cartes visibles chargent leur propre image ; une erreur de préchargement ne bloque pas l'application.
     }
   }
 
-  Future<void> _cachePhoto(String path) async {
+  Future<void> _cachePhoto(String path, int generation) async {
     try {
+      if (generation != _photoWarmGeneration || !repo.isSignedIn) return;
       final url = repo.cachedPhotoUrl(path) ?? await repo.photoUrl(path);
-      if (url != null) await cacheZayaPhoto(url, path);
+      if (url == null || generation != _photoWarmGeneration || !repo.isSignedIn) return;
+      await cacheZayaPhoto(url, path);
+      if (generation != _photoWarmGeneration) {
+        await zayaPrivateImageCache.removeFile(zayaPhotoCacheKey(path));
+      }
     } catch (_) {
       // L'écran garde son placeholder et la photo sera retentée lors d'une prochaine ouverture.
     }
@@ -349,9 +338,17 @@ class Session extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
+    _photoWarmGeneration++;
     pausePresence();
     _stopSignals();
     await repo.signOut();
+    PaintingBinding.instance.imageCache.clear();
+    PaintingBinding.instance.imageCache.clearLiveImages();
+    try {
+      await clearZayaPrivateImageCache();
+    } catch (_) {
+      // La fermeture de session ne dépend pas du nettoyage du cache local.
+    }
     me = null;
     likesBadge = 0;
     unreadBadge = 0;
@@ -472,10 +469,7 @@ class _RootGate extends StatelessWidget {
     final session = Session.of(context);
     final Widget page;
     if (session.loading) {
-      page = const Scaffold(
-        backgroundColor: Colors.white,
-        body: Center(child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))),
-      );
+      page = session.repo.isSignedIn ? const _ReturningMemberLoading() : const WelcomeScreen();
     } else if (session.update.level == UpdateLevel.required) {
       page = RequiredUpdateScreen(status: session.update);
     } else {
@@ -494,6 +488,73 @@ class _RootGate extends StatelessWidget {
       child: KeyedSubtree(key: ValueKey<Type>(page.runtimeType), child: page),
     );
   }
+}
+
+/// Chargement de reprise pour un membre dont la session est déjà présente sur le téléphone.
+class _ReturningMemberLoading extends StatefulWidget {
+  const _ReturningMemberLoading();
+
+  @override
+  State<_ReturningMemberLoading> createState() => _ReturningMemberLoadingState();
+}
+
+class _ReturningMemberLoadingState extends State<_ReturningMemberLoading> {
+  @override
+  void initState() {
+    super.initState();
+    // Hide Android's navigation bar while the returning-member loader is visible.
+    unawaited(SystemChrome.setEnabledSystemUIMode(
+      SystemUiMode.manual,
+      overlays: const [SystemUiOverlay.top],
+    ));
+  }
+
+  @override
+  void dispose() {
+    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light.copyWith(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: Colors.white,
+          systemNavigationBarDividerColor: Colors.white,
+          systemNavigationBarIconBrightness: Brightness.dark,
+        ),
+        child: Scaffold(
+          body: SizedBox.expand(
+            child: DecoratedBox(
+              decoration: const BoxDecoration(gradient: ZColors.brandGradient),
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Image.asset(
+                  'assets/brand/zaya_logo.png',
+                  width: 112,
+                  height: 112,
+                  fit: BoxFit.contain,
+                  cacheWidth: 336,
+                  excludeFromSemantics: true,
+                ),
+                const SizedBox(height: 5),
+                Text('Zaya',
+                    style: GoogleFonts.sora(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 1.1,
+                      color: Colors.white,
+                    )),
+                const SizedBox(height: 22),
+                const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      );
 }
 
 /// Compte suspendu ou banni : explication claire, recours possible, déconnexion.

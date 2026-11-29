@@ -1,7 +1,7 @@
 /// Version affichée dans les Réglages. Doit rester identique à `version:` de pubspec.yaml
 /// (vérifié par test/app_info_test.dart).
-const String appVersion = '0.1.11';
-const int appBuildNumber = 14;
+const String appVersion = '0.1.19';
+const int appBuildNumber = 22;
 
 String get appVersionLabel => '$appVersion ($appBuildNumber)';
 

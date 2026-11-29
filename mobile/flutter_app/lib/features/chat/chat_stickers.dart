@@ -65,7 +65,32 @@ ZSticker stickerById(String id) {
 }
 
 /// Grands emojis du panneau Stickers : envoyés comme un message d'emojis seuls (affiché en grand, sans bulle).
-const bigEmojis = ['❤️', '😍', '🥰', '😂', '🤣', '😊', '🙏', '👏', '🤗', '😘', '🌹', '💐', '🎉', '👍', '🔥', '😢'];
+const bigEmojis = [
+  '❤️',
+  '😍',
+  '🥰',
+  '😂',
+  '🤣',
+  '😊',
+  '🙏',
+  '👏',
+  '🤗',
+  '😘',
+  '🌹',
+  '💐',
+  '🎉',
+  '👍',
+  '🔥',
+  '😢',
+  '💍',
+  '💒',
+  '👰',
+  '🤵',
+  '💑',
+  '💌',
+  '🕊️',
+  '🎊',
+];
 
 /// Catégorie d'emojis du clavier ZAYA.
 class EmojiCategory {
@@ -90,10 +115,10 @@ const emojiCategories = <EmojiCategory>[
       Icons.waving_hand_outlined,
       '👋🤚🖐️✋🖖👌🤏✌️🤞🤟🤘🤙👈👉👆👇☝️👍👎✊👊🤛🤜👏🙌👐🤲🤝🙏✍️💅🤳💪👂👃🧠👀👁️👄💋👶🧒👦👧🧑👱👨🧔👩🧓👴👵'
           '🙍🙎🙅🙆💁🙋🧏🙇🤦🤷👮👷🤴👸👳🧕🤵👰🤰🤱👼🦸🧚🧞💆💇🚶🧍🧎🏃💃🕺👯🧖🧘👭👫👬💑👪'),
-  EmojiCategory(
-      'Amour',
-      Icons.favorite_border_rounded,
+  EmojiCategory('Amour', Icons.favorite_border_rounded,
       '❤️🧡💛💚💙💜🤎🖤🤍💔❣️💕💞💓💗💖💘💝💟💌💍💐🌹🥀🌷🌸🌺🌻🌼💒💑😍🥰😘😻💋🎁🎀🕊️✨🌙⭐'),
+  EmojiCategory('Mariage', Icons.favorite_border_rounded, '💍💒💐👰🤵💑💏💌🕊️🎂🎊🎉✨❤️💖'),
+  EmojiCategory('Nouveaux', Icons.auto_awesome_outlined, '🫪🫯🫈🫍🧑‍🩰🛘🪊🪎'),
   EmojiCategory(
       'Animaux et nature',
       Icons.eco_outlined,
@@ -104,9 +129,7 @@ const emojiCategories = <EmojiCategory>[
       Icons.restaurant_outlined,
       '🍏🍎🍐🍊🍋🍌🍉🍇🍓🍈🍒🍑🥭🍍🥥🥝🍅🍆🥑🥦🥬🥒🌶️🌽🥕🧄🧅🥔🍠🥐🍞🥖🧀🥚🍳🥞🍗🍖🍔🍟🍕🥪🥙🌮🌯🥗🥘🍝🍜🍲🍛'
           '🍣🍱🍤🍙🍚🍢🍧🍨🍦🥧🧁🍰🎂🍮🍭🍬🍫🍿🍩🍪🥜🍯🥛☕🍵🧃🥤🧊🍽️'),
-  EmojiCategory(
-      'Activités',
-      Icons.sports_soccer_outlined,
+  EmojiCategory('Activités', Icons.sports_soccer_outlined,
       '⚽🏀🏈⚾🎾🏐🏉🎱🏓🏸🥅⛳🎣🥊🥋🎽⛸️🏋️🤸⛹️🤺🏇🧘🏄🏊🚴🏆🥇🥈🥉🏅🎖️🎫🎪🤹🎭🎨🎬🎤🎧🎼🎹🥁🎷🎺🎸🎻🎲♟️🎯🎳🎮🧩'),
   EmojiCategory(
       'Voyages et lieux',
@@ -136,7 +159,7 @@ class StickerView extends StatefulWidget {
   const StickerView({super.key, required this.sticker, this.size = 96, this.play = false, this.replayOnTap = true});
 
   /// Emoji seul (message texte composé uniquement d'emojis) : petit « pop » d'arrivée, puis immobile.
-  StickerView.emoji(String emoji, {super.key, this.size = 56, this.play = false, this.replayOnTap = false})
+  StickerView.emoji(String emoji, {super.key, this.size = 56, this.play = false, this.replayOnTap = true})
       : sticker = ZSticker('emoji', emoji);
 
   final ZSticker sticker;
@@ -257,7 +280,8 @@ class _StickerCaption extends StatelessWidget {
           fit: BoxFit.scaleDown,
           child: Text(text,
               maxLines: 1,
-              style: GoogleFonts.sora(fontSize: size * 0.15, fontWeight: FontWeight.w700, color: ZColors.ink, height: 1.1)),
+              style: GoogleFonts.sora(
+                  fontSize: size * 0.15, fontWeight: FontWeight.w700, color: ZColors.ink, height: 1.1)),
         ),
       );
 }

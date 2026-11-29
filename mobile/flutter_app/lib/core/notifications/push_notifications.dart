@@ -17,9 +17,49 @@ class PushNotifications {
   bool _ready = false;
   bool _starting = false;
 
+  static bool get _supportedMobile => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+
+  static Future<void> _ensureFirebase() async {
+    if (Firebase.apps.isEmpty) await Firebase.initializeApp();
+  }
+
+  /// État système des notifications. `null` signifie que le contrôle n'est pas disponible sur cette plateforme.
+  static Future<bool?> notificationPermissionAllowed() async {
+    if (!_supportedMobile) return null;
+    try {
+      await _ensureFirebase();
+      final status = await FirebaseMessaging.instance.getNotificationSettings();
+      return status.authorizationStatus == AuthorizationStatus.authorized ||
+          status.authorizationStatus == AuthorizationStatus.provisional;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Demande l'autorisation après une action volontaire du membre et enregistre son jeton si elle est accordée.
+  static Future<bool?> requestPermissionFromUser() async {
+    if (!_supportedMobile) return null;
+    try {
+      await _ensureFirebase();
+      final settings = await FirebaseMessaging.instance.requestPermission(alert: true, badge: true, sound: true);
+      final allowed = settings.authorizationStatus == AuthorizationStatus.authorized ||
+          settings.authorizationStatus == AuthorizationStatus.provisional;
+      if (allowed) {
+        final service = instance;
+        service._ready = true;
+        service._tokenSubscription ??= FirebaseMessaging.instance.onTokenRefresh.listen(service._saveToken);
+        unawaited(FirebaseMessaging.instance.getToken().then(service._saveToken));
+      }
+      return allowed;
+    } catch (error) {
+      debugPrint('ZAYA push permission request failed (${error.runtimeType}).');
+      return null;
+    }
+  }
+
   /// Démarre FCM uniquement pour l'application connectée, jamais en mode démo.
   Future<void> attach(SupabaseClient db) async {
-    if (!Platform.isAndroid || _authSubscription != null) return;
+    if (!_supportedMobile || _authSubscription != null) return;
     _db = db;
     _authSubscription = db.auth.onAuthStateChange.listen((_) {
       if (db.auth.currentUser == null) return;
@@ -38,7 +78,7 @@ class PushNotifications {
     if (db == null || userId == null || _ready || _starting) return;
     _starting = true;
     try {
-      await Firebase.initializeApp();
+      await _ensureFirebase();
       final permission = await FirebaseMessaging.instance.requestPermission(
         alert: true,
         badge: true,
@@ -63,7 +103,7 @@ class PushNotifications {
     final userId = db?.auth.currentUser?.id;
     if (db == null || token == null || userId == null) return;
     try {
-      await db.rpc('register_push_token', params: {'p_token': token, 'p_platform': 'android'});
+      await db.rpc('register_push_token', params: {'p_token': token, 'p_platform': Platform.isIOS ? 'ios' : 'android'});
     } catch (error) {
       // Les notifications restent facultatives si la migration serveur n'est pas encore appliquée.
       debugPrint('ZAYA push token registration failed (${error.runtimeType}).');
@@ -74,8 +114,10 @@ class PushNotifications {
   Future<void> unregisterCurrentDevice(SupabaseClient db) async {
     if (!_ready) return;
     try {
-      final token = await FirebaseMessaging.instance.getToken();
-      if (token != null) await db.rpc('unregister_push_token', params: {'p_token': token});
+      final token = await FirebaseMessaging.instance.getToken().timeout(const Duration(seconds: 2));
+      if (token != null) {
+        await db.rpc('unregister_push_token', params: {'p_token': token}).timeout(const Duration(seconds: 2));
+      }
     } catch (_) {
       // La déconnexion continue même si Firebase est indisponible.
     }

@@ -3,8 +3,9 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'motion.dart';
 import 'theme.dart';
+import 'image_cache.dart';
 
-enum ZayaLogoVariant { whiteOnGradient, pinkHeart }
+enum ZayaLogoVariant { whiteOnGradient, pinkHeart, whiteTransparent }
 
 /// Logo ZAYA : version blanche sur dégradé ou déclinaison rose sur fond clair.
 class ZayaLogo extends StatelessWidget {
@@ -20,6 +21,18 @@ class ZayaLogo extends StatelessWidget {
         height: size,
         child: Image.asset(
           'assets/brand/zaya_logo_color.png',
+          fit: BoxFit.contain,
+          cacheWidth: (size * 3).round(),
+          semanticLabel: 'Logo ZAYA',
+        ),
+      );
+    }
+    if (variant == ZayaLogoVariant.whiteTransparent) {
+      return SizedBox(
+        width: size,
+        height: size,
+        child: Image.asset(
+          'assets/brand/zaya_logo.png',
           fit: BoxFit.contain,
           cacheWidth: (size * 3).round(),
           semanticLabel: 'Logo ZAYA',
@@ -336,7 +349,8 @@ class ProfileAvatar extends StatelessWidget {
         height: size,
         child: photo == null
             ? placeholder
-            : Image.network(photo, fit: BoxFit.cover, errorBuilder: (_, __, ___) => placeholder),
+            : ZayaNetworkImage(
+                url: photo, width: size, height: size, fit: BoxFit.cover, fade: false, placeholder: placeholder),
       ),
     );
   }

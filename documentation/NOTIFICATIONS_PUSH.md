@@ -42,3 +42,17 @@ Android utilise l'icône système `ic_stat_notification` et le canal sonore `zay
 canal avec le son par défaut sur les installations antérieures. Le son dépend aussi du réglage Android de ce canal,
 du volume de notification et du mode silencieux du téléphone. L'affichage d'un nombre sur l'icône du lanceur dépend
 du lanceur Android ; les appareils qui n'affichent que des points montrent une pastille sans chiffre.
+
+## Lot local 0087 — préférences et ouverture directe
+
+La migration `0087_notification_preferences.sql` ajoute des réglages push personnels pour messages, matchs, likes,
+visites et compte Premium. L'historique reste consultable dans le centre même si une alerte push est coupée. La
+fonction Edge vérifie la préférence avant l'envoi et utilise le nombre total de notifications non lues pour le badge
+Android. Les jetons et les préférences restent côté serveur.
+
+Le centre propose ces réglages depuis son bouton dédié. Les liens internes `zaya://likes`, `zaya://visitors`,
+`zaya://messages`, `zaya://premium` et `zaya://events` ouvrent leur écran ZAYA. Le tap sur une notification Android
+ouvre la conversation, les likes reçus, les visiteurs ou l'écran pertinent selon le type. Ces changements sont
+préparés localement ; la migration 0087, la fonction Edge et l'APK n'ont pas encore été déployées ni vérifiées sur
+téléphone. Les campagnes d'annonces générales restent visibles dans le centre ; leur envoi push ciblé nécessite
+encore un mécanisme d'audience et de programmation.

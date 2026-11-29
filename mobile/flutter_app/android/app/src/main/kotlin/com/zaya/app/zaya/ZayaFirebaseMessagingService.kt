@@ -35,8 +35,9 @@ class ZayaFirebaseMessagingService : FlutterFirebaseMessagingService() {
             else -> "Vous avez une nouvelle notification."
         }
         val matchId = data["match_id"]
+        val notificationItemId = data["notification_id"]
         val notificationId = matchId?.hashCode() ?: kind.hashCode()
-        val contentIntent = openIntent(matchId, false)
+        val contentIntent = openIntent(kind, matchId, notificationItemId, false)
         val builder = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, MainActivity.CHANNEL_ID)
         } else {
@@ -48,8 +49,7 @@ class ZayaFirebaseMessagingService : FlutterFirebaseMessagingService() {
             .setCategory(if (kind == "message") Notification.CATEGORY_MESSAGE else Notification.CATEGORY_SOCIAL)
             .setPriority(Notification.PRIORITY_HIGH)
             .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
-            .setNumber(data["unread_count"]?.toIntOrNull() ?: 1)
+            .setNumber(data["unread_notification_count"]?.toIntOrNull() ?: data["unread_count"]?.toIntOrNull() ?: 1)
             .setContentIntent(contentIntent)
             .setDeleteIntent(dismissIntent(notificationId, "zaya-$kind-${matchId ?: ""}"))
 
@@ -66,7 +66,7 @@ class ZayaFirebaseMessagingService : FlutterFirebaseMessagingService() {
                 .setShortLabel(data["source_name"] ?: "Conversation ZAYA")
                 .setLongLabel("Conversation avec ${data["source_name"] ?: "un match"}")
                 .setIcon(icon)
-                .setIntent(openActivityIntent(matchId, true))
+                .setIntent(openActivityIntent(kind, matchId, notificationItemId, true))
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) shortcutBuilder.setLongLived(true)
             val shortcut = shortcutBuilder.build()
             try {
@@ -78,7 +78,7 @@ class ZayaFirebaseMessagingService : FlutterFirebaseMessagingService() {
             val tag = "zaya-$kind-$matchId"
             builder.setDeleteIntent(dismissIntent(notificationId, tag))
             builder.setBubbleMetadata(
-                Notification.BubbleMetadata.Builder(openIntent(matchId, true), icon)
+                Notification.BubbleMetadata.Builder(openIntent(kind, matchId, notificationItemId, true), icon)
                     .setDesiredHeight(720)
                     .build(),
             )
@@ -88,10 +88,12 @@ class ZayaFirebaseMessagingService : FlutterFirebaseMessagingService() {
         manager.notify("zaya-$kind-${matchId ?: ""}", notificationId, builder.build())
     }
 
-    private fun openActivityIntent(matchId: String?, inBubble: Boolean): Intent =
+    private fun openActivityIntent(kind: String, matchId: String?, notificationItemId: String?, inBubble: Boolean): Intent =
         Intent(this, MainActivity::class.java).apply {
-            action = "com.zaya.app.zaya.OPEN_CHAT_${matchId ?: ""}"
+            action = "com.zaya.app.zaya.OPEN_NOTIFICATION_${kind}_${matchId ?: ""}"
+            putExtra(MainActivity.EXTRA_NOTIFICATION_KIND, kind)
             matchId?.let { putExtra(MainActivity.EXTRA_MATCH_ID, it) }
+            notificationItemId?.let { putExtra(MainActivity.EXTRA_NOTIFICATION_ID, it) }
             putExtra("zaya_from_bubble", inBubble)
             if (inBubble) {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
@@ -100,11 +102,11 @@ class ZayaFirebaseMessagingService : FlutterFirebaseMessagingService() {
             }
         }
 
-    private fun openIntent(matchId: String?, inBubble: Boolean): PendingIntent =
+    private fun openIntent(kind: String, matchId: String?, notificationItemId: String?, inBubble: Boolean): PendingIntent =
         PendingIntent.getActivity(
             this,
-            (matchId?.hashCode() ?: 0) + if (inBubble) 17 else 3,
-            openActivityIntent(matchId, inBubble),
+            (kind.hashCode() * 31 + (matchId?.hashCode() ?: 0) + (notificationItemId?.hashCode() ?: 0)) + if (inBubble) 17 else 3,
+            openActivityIntent(kind, matchId, notificationItemId, inBubble),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 

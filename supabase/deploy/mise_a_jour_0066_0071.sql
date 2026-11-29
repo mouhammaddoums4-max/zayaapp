@@ -9,7 +9,7 @@ begin;
 
 do $zaya$
 begin
-  if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'messages' and column_name = 'sticker_id') then raise exception 'Il manque la mise à jour 0060 à 0065 (notes vocales, animations) : collez-la d''abord.'; end if;
+  if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'messages' and column_name = 'sticker_id') then raise exception 'Il manque la mise à jour 0060 à 0065 (notes vocales, animations) : collez-la d''''abord.'; end if;
 end $zaya$;
 
 -- ═════════════════════════════ 0066_reactions_reponses.sql

@@ -5,7 +5,7 @@ l'est pas. Lots et priorités : cahier des charges V6.4 §22.18 (lots A à D), �
 l'ouverture publique). Décisions en attente : [DECISIONS_A_CONFIRMER.md](DECISIONS_A_CONFIRMER.md).
 Écrans : [CARTE_ECRANS.md](design/CARTE_ECRANS.md).
 
-Mis à jour le 28/11/2026.
+Mis à jour le 29/11/2026.
 
 **Statuts.** *Vérifié* : un test automatique a été exécuté et a réussi (cité dans la colonne Preuve).
 *Non vérifié* : réalisé, mais jamais essayé dans la condition indiquée (vrai serveur, vrai téléphone…).
@@ -112,16 +112,23 @@ serveur, l'application masque le bloc ou affiche « arrive bientôt » au lieu d
 | Notifications avec nom de l'expediteur et ouverture de la bonne conversation ; badge non lu ; visiteurs du profil reserves a Premium | 0080 | Interfaces, RPC serveur et navigation prepares | Migration non appliquee ; push Android et visiteurs non verifies sur telephone |
 | Changement du numero : OTP sur l'ancien puis confirmation OTP du nouveau | Auth Supabase + Flutter | Parcours prepare | SMS Auth et parcours telephone non verifies |
 | Bulles de conversation Android, ouvrables et fermables depuis une notification | Flutter + service natif Android | Integration preparee pour Android 10+ | APK 0.1.11+14 compile ; autorisation de bulles et reponse depuis bulle non verifiees sur appareil |
-| Logo officiel, declinaison rose sur fond clair et palette rose-corail ZAYA | Assets et generateur d'icones | Icônes regenerees ; variante rose integree a l'ecran de verrouillage | APK 0.1.11+14 compile ; rendu a verifier sur telephone |
+| Logo officiel, déclinaison rose sur fond clair et palette rose-corail ZAYA | Assets et générateur d'icônes | Icônes Android, iOS et Web générées à partir du nouveau symbole coloré ; variante rose intégrée à l'écran de verrouillage | APK 0.1.13+16 compilé localement ; rendu à vérifier sur téléphone |
 | Envoi d'images, vidéos et documents dans la messagerie avec validation modérateur avant livraison | 0075 | Interface et migration préparées ; migration non appliquée | Aucun test exécuté ; vrai stockage et validation modérateur non vérifiés |
 | Localisation système obligatoire dans Découvrir, sans lecture ni stockage de coordonnées ; préchargement des photos du fil et des matchs avant affichage | — | APK 0.1.11+14 compilé ; analyse Dart sans erreur | Installation et affichage non vérifiés sur téléphone ; la recherche reste fondée sur la ville du profil |
 | Connexion par numéro + code à 4 chiffres, blocage, code oublié par SMS (5 min), changement du code | 0071 + fonction Edge `pin-login` | Serveur vérifié ; fonction Edge non testée (Deno absent) ; parcours vérifiés en démo | 9 SQL, connexion_code_test |
 | Mon profil : mes photos (principale, ajout, suppression), aperçu public | — (RLS existante) | Vérifié en démo | my_profile_test |
 | Fond blanc partout, accueil et démarrage allégés, jeux retirés | — | Vérifié (analyse, tests) ; aperçus à refaire | — |
 
-| Écran de démarrage avec image, fondu et un bouton de choix connexion/inscription | — | `demarrage.webp` remplacée par l'image fournie ; bouton unique ouvre le choix Se connecter / S'inscrire | APK 0.1.11+14 compilé ; affichage à vérifier sur téléphone |
-| Explorer : Vos likes, Événements, Historique ; distance indicative dans Mariage | 0081 | Onglets et historique serveur préparés ; ville/pays/drapeau et distance à vol d'oiseau arrondie à 5 km | APK 0.1.11+14 compilé ; migration 0081 non appliquée ; données de communes approximatives |
+| Écran de démarrage avec image, fondu et un bouton de choix connexion/inscription | — | `demarrage.webp` remplacée par l'image fournie ; image affichée en plein écran avec recadrage adapté ; bouton unique ouvre le choix Se connecter / S'inscrire | APK 0.1.13+16 compilé localement ; affichage à vérifier sur téléphone |
+| Déconnexion du compte | — | Confirmation, retrait du jeton de notification avec délai maximal, fermeture locale de session Supabase et retour à l'accueil ; erreur visible si la session ne peut pas être fermée | APK 0.1.13+16 compilé localement ; essai sur téléphone à faire |
+| Explorer : Pour toi, Événements ; historique retiré | 0081, 0084 | « Pour toi » et « Événements » se partagent toute la barre d'onglets ; les profils proposés pour envoyer un compliment sont présentés en liste verticale | APK à jour à compiler et installer ; migration 0084 à confirmer sur le projet lié |
+| Dernière connexion dans Pour toi et Messages | 0085 | Heure relative réservée aux matchs actifs si les deux membres ont activé « Afficher mon activité » | Migration confirmée présente par le propriétaire ; affichage sur téléphone à vérifier visuellement |
 | Événements : vente et réservation dans l'application, avec code promo | 0082 | Liste, catégories, détail, affiches admin, devis promo vérifié serveur et réservations gratuites préparés ; les prix et réductions sont saisis par l'administration | APK 0.1.11+14 compilé ; migration non appliquée. Achat payant bloqué par C8 (aucun moyen actif) jusqu'au choix du prestataire, contrat, frais et règles de remboursement ; parcours téléphone non vérifié |
+
+| Notifications système administrées | 0083 | Écran membre avec états lu/non lu, badge, navigation vers la cible, publication/archivage admin ; 189 tests Supabase locaux passent | Migration préparée localement et incluse dans `zaya_installation.sql`, pas appliquée au projet distant ; publication réelle non vérifiée |
+| Images : cache local privé/public, décodage dimensionné et chargement progressif | Flutter | Cache disque 30 jours, borné à 100 photos privées et 80 visuels publics ; préchargement des 8 profils et 4 matchs proches par 2, indépendant de l'ouverture ; cache privé purgé à la déconnexion ; photos de chat réduites à 1920 px / qualité 82 | `dart analyze` sans erreur de compilation ; APK 0.1.13+16 compilé localement ; tests Flutter et temps réseau non mesurés |
+| Intention de mariage dans le profil | Flutter | Le délai de mariage choisi est affiché dans un bloc timeline entre Match et Mariage, dans l'aperçu du profil et les profils consultés | APK 0.1.13+16 compilé localement ; vérification visuelle téléphone à faire ; les autres étapes (délai pour connaître quelqu'un, implication de la famille) ne sont pas enregistrées par le modèle de profil |
+| Photo de l'expéditeur dans le cercle d'une note vocale | Flutter | Le cercle du lecteur montre la photo de l'auteur du message ; le micro n'est plus superposé à l'avatar | APK 0.1.13+16 compilé localement ; lecture à vérifier sur téléphone |
 
 Mise en ligne :
 1. ~~Appliquer 0055 à 0071~~ : fait le 25/11/2026 (`supabase/deploy/mise_a_jour_*.sql`, dans l'ordre).
@@ -135,3 +142,25 @@ Mise en ligne :
 7. Fixer les montants de récompense (D8, D10, D11) dans `app_config` quand le propriétaire les aura décidés.
 8. Fleurs et médias (0073, 0075) : appliquer les migrations au projet visé avant d'activer les options ; les pièces jointes restent invisibles au destinataire jusqu'à validation modérateur.
 9. Boutique cadeaux (0076) : migration préparée pour désactiver aussi le catalogue, les envois et l'ajout d'articles côté serveur ; aucune donnée financière passée n'est effacée. Non appliquée.
+
+### Mise à jour du 29/11/2026 — Notifications et Explorer « Pour toi »
+
+| Bloc | Statut | Preuve | Reste à faire |
+|---|---|---|---|
+| Rappel de notifications désactivées | Préparé localement | Infobox localisée sur l'écran Notifications ; demande système puis ouverture des réglages si nécessaire | Vérifier sur Android après installation |
+| Explorer > Pour toi | En cours | Listes reliées aux RPC Supabase ; profils à complimenter en liste verticale ; « Près de toi » compare les villes sans tenir compte de la casse/accents ; fiche profil en fondu/zoom doux ; enregistrement des visites attendu avant le rechargement ; le bloc Visiteurs Premium reste visible même sans visite | Build et affichage sur téléphone à faire ; migrations précédentes du projet distant à confirmer |
+| Nouveaux membres et système | Préparé localement | Badge « Vient de s'inscrire », durée réglable par `app_config.new_member_badge_days` (7 jours par défaut) ; carte Boost et annonces via les réglages publicitaires existants | Campagnes et durée réelles dépendent de la configuration serveur |
+
+| APK réelle installée sur le téléphone | Vérifié | Version 0.1.17+20 compilée avec `env.staging.json` (projet Supabase `wocgmmwwopzrgleeevof`), installée par ADB et démarrée | Projet documenté comme préproduction ; la réinitialisation des interactions reste à exécuter |
+| Barre système et actions du compte | Préparé dans l'APK 0.1.17+20 | Navigation Android masquée sur l'accueil et pendant le chargement d'une session existante ; réaffichée sur connexion/inscription | Contrôle visuel manuel à effectuer sur le téléphone |
+| Migrations 0072-0085 | Confirmées par le propriétaire | Requête SQL de vérification renvoie `true` pour les quatre paquets | Pas de vérification indépendante depuis cette session |
+| Préférences et routage des notifications (0087) | Préparé localement | Réglages push par type, vérifiés côté Edge, compteur non lu pour badge Android, destinations internes des notifications | Migration 0087 à appliquer, fonction Edge à déployer, APK à compiler et notification réelle à vérifier |
+| Remise à zéro des interactions de 620000001 et 620000002 | Non exécutée | Script transactionnel préparé : conserve les comptes et l'historique financier, efface likes, swipes, visites, matchs et messages | À lancer après connexion au SQL Editor du projet de préproduction |
+
+### Mise à jour du 29/11/2026 — Modération des photos, Communauté et annonces
+
+| Bloc | Migration / code | État | Reste à faire |
+|---|---|---|---|
+| Communauté non vide de catégories | 0088 | Active la Communauté de préproduction et initialise les 8 espaces de discussion ; aucun faux post n'est créé | Appliquer la migration ; les publications apparaîtront quand les membres publieront |
+| Validation des photos par l'équipe | 0089 | Nouveaux envois forcés en attente ; anciennes photos repassées en attente ; file de revue dans Réglages, avec approbation/refus côté serveur et motif/audit | Appliquer la migration puis valider les photos avant leur retour dans les profils |
+| Annonces Événements et Mariage | 0090 | Emplacements directs et AdMob connectés à `my_ad_settings` ; paramètres serveur : événements tous les 6 éléments, Mariage après 10 profils passés | Appliquer la migration et créer/activer des campagnes dans la régie ; sans campagne ou identifiant AdMob, aucune annonce ne s'affiche |

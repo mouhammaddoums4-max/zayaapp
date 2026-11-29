@@ -13,6 +13,8 @@ class AdSettings {
     this.nonPersonalized = true,
     this.communityEvery = 0,
     this.exploreEvery = 0,
+    this.eventEvery = 0,
+    this.marriageEveryPassed = 0,
     this.bannerPlacements = const <String>{},
     this.bannerUnitAndroid = '',
     this.interstitialUnitAndroid = '',
@@ -26,6 +28,8 @@ class AdSettings {
         nonPersonalized: j['non_personalized'] != false,
         communityEvery: (j['community_every'] as num?)?.toInt() ?? 0,
         exploreEvery: (j['explore_every'] as num?)?.toInt() ?? 0,
+        eventEvery: (j['event_every'] as num?)?.toInt() ?? 0,
+        marriageEveryPassed: (j['marriage_every_passed'] as num?)?.toInt() ?? 0,
         bannerPlacements: {for (final p in (j['banner_placements'] as List? ?? const [])) p.toString()},
         bannerUnitAndroid: (j['banner_unit_android'] ?? '').toString(),
         interstitialUnitAndroid: (j['interstitial_unit_android'] ?? '').toString(),
@@ -41,6 +45,8 @@ class AdSettings {
   final bool nonPersonalized;
   final int communityEvery;
   final int exploreEvery;
+  final int eventEvery;
+  final int marriageEveryPassed;
   final Set<String> bannerPlacements;
   final String bannerUnitAndroid;
   final String interstitialUnitAndroid;
@@ -53,7 +59,7 @@ class AdSettings {
   String get bannerUnit => _android ? bannerUnitAndroid : '';
   String get interstitialUnit => _android ? interstitialUnitAndroid : '';
 
-  /// Une bannière Google peut-elle apparaître à cet emplacement (explore | community | profile) ?
+  /// Une bannière Google peut-elle apparaître à cet emplacement ?
   bool bannerAllowed(String placement) => admob && bannerUnit.isNotEmpty && bannerPlacements.contains(placement);
 
   bool get interstitialEnabled => admob && interstitialUnit.isNotEmpty && interstitialEverySwipes > 0;
@@ -64,6 +70,8 @@ class AdSettings {
     return switch (feed) {
       'community_feed' => communityEvery,
       'explore' => exploreEvery,
+      'event_feed' => eventEvery,
+      'marriage_feed' => marriageEveryPassed,
       _ => 0,
     };
   }

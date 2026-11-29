@@ -109,7 +109,8 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   @override
   Future<void> signOut() async {
     await PushNotifications.instance.unregisterCurrentDevice(_db);
-    await _db.auth.signOut();
+    // Une déconnexion locale doit fonctionner même si le téléphone est hors ligne.
+    await _db.auth.signOut(scope: SignOutScope.local);
   }
 
   // ── Mon profil
@@ -182,6 +183,10 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
       gender: row['gender'] as String?,
       educationKey: row['education_key'] as String?,
       childrenCount: (row['children_count'] as num?)?.toInt(),
+      marriageGetToKnowTiming: row['marriage_get_to_know_timing'] as String?,
+      marriageFamilyInvolvement: row['marriage_family_involvement'] as String?,
+      marriagePlanTiming: row['marriage_plan_timing'] as String?,
+      marriageIntentionNote: row['marriage_intention_note'] as String?,
     );
   }
 
@@ -266,6 +271,21 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   }
 
   @override
+  Future<void> updateMarriageIntent({
+    required String? getToKnowTiming,
+    required String? familyInvolvement,
+    required String? planTiming,
+    required String? note,
+  }) async {
+    await _db.from('profiles').update({
+      'marriage_get_to_know_timing': getToKnowTiming,
+      'marriage_family_involvement': familyInvolvement,
+      'marriage_plan_timing': planTiming,
+      'marriage_intention_note': note?.trim().isEmpty == true ? null : note?.trim(),
+    }).eq('id', _uid);
+  }
+
+  @override
   Future<void> setProfileStatus(String status) async {
     await _db.from('profiles').update({'status': status}).eq('id', _uid);
   }
@@ -296,6 +316,25 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
     // Version floutée fabriquée par le serveur (fonction blur-photos), sans faire attendre le membre. Si l'appel
     // échoue, le rattrapage s'en charge ; d'ici là, les visiteurs concernés voient un emplacement neutre.
     unawaited(_db.functions.invoke('blur-photos', body: {'photo_id': row['id']}).then((_) {}, onError: (Object _) {}));
+  }
+
+  @override
+  Future<bool> canModerateProfilePhotos() async =>
+      (await _db.rpc('can_moderate_profile_photos')) as bool? ?? false;
+
+  @override
+  Future<List<ProfilePhotoReview>> pendingProfilePhotos() async {
+    final rows = await _db.rpc('admin_pending_profile_photos', params: {'p_limit': 100}) as List;
+    return [for (final row in rows) ProfilePhotoReview.fromRow(Map<String, dynamic>.from(row as Map))];
+  }
+
+  @override
+  Future<void> moderateProfilePhoto(String photoId, {required bool approve, String? reason}) async {
+    await _db.rpc('admin_moderate_photo', params: {
+      'p_photo': photoId,
+      'p_status': approve ? 'approved' : 'rejected',
+      'p_reason': reason,
+    });
   }
 
   @override
@@ -437,7 +476,7 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   @override
   Future<List<DiscoveryProfile>> discoveryFeedFiltered(String? filter) async {
     final rows = filter == null
-        ? await _db.rpc('discovery_feed', params: {'p_limit': 30}) as List
+        ? await _db.rpc('discovery_feed', params: {'p_limit': 50}) as List
         : await _db.rpc('discovery_feed_quick_filter', params: {'p_filter': filter, 'p_limit': 30}) as List;
     return [for (final r in rows) DiscoveryProfile.fromRow(Map<String, dynamic>.from(r as Map))];
   }
@@ -445,12 +484,21 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   @override
   Future<ProfileDetail> profileDetail(String userId, {bool recordView = true}) async {
     final json = Map<String, dynamic>.from(await _db.rpc('get_profile', params: {'p_id': userId}) as Map);
-    if (recordView) recordProfileView(userId);
+    if (recordView) {
+      // Attendre l'écriture pour que « Profils visités » et « Visiteurs » soient à jour au retour de la fiche.
+      try {
+        await recordProfileView(userId);
+      } catch (_) {
+        // L'enregistrement d'une visite ne doit jamais empêcher l'ouverture d'un profil.
+      }
+    }
     return ProfileDetail.fromJson(json);
   }
 
   @override
-  Future<void> recordProfileView(String userId) async => _fireAndForget('record_profile_view', {'p_target': userId});
+  Future<void> recordProfileView(String userId) async {
+    await _db.rpc('record_profile_view', params: {'p_target': userId});
+  }
 
   @override
   Future<List<ProfileVisitor>> profileVisitors() async {
@@ -513,6 +561,30 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   @override
   Future<List<DiscoveryProfile>> sentInterests() async {
     final rows = await _db.rpc('my_sent_interests') as List;
+    return [for (final r in rows) DiscoveryProfile.fromRow(Map<String, dynamic>.from(r as Map))];
+  }
+
+  @override
+  Future<List<DiscoveryProfile>> sentLikesActivity() async {
+    final rows = await _db.rpc('my_sent_likes_activity', params: {'p_limit': 50}) as List;
+    return [for (final r in rows) DiscoveryProfile.fromRow(Map<String, dynamic>.from(r as Map))];
+  }
+
+  @override
+  Future<List<DiscoveryProfile>> viewedProfiles() async {
+    final rows = await _db.rpc('my_viewed_profiles', params: {'p_limit': 50}) as List;
+    return [for (final r in rows) DiscoveryProfile.fromRow(Map<String, dynamic>.from(r as Map))];
+  }
+
+  @override
+  Future<List<DiscoveryProfile>> newMembers() async {
+    final rows = await _db.rpc('my_new_members', params: {'p_limit': 30}) as List;
+    return [for (final r in rows) DiscoveryProfile.fromRow(Map<String, dynamic>.from(r as Map))];
+  }
+
+  @override
+  Future<List<DiscoveryProfile>> sentFlowers() async {
+    final rows = await _db.rpc('my_sent_flowers', params: {'p_limit': 50}) as List;
     return [for (final r in rows) DiscoveryProfile.fromRow(Map<String, dynamic>.from(r as Map))];
   }
 
@@ -776,6 +848,17 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
     return {
       for (final r in rows)
         if (r is Map) '${r.values.first}' else '$r',
+    };
+  }
+
+  @override
+  Future<Map<String, DateTime>> matchLastSeen(List<String> userIds) async {
+    if (userIds.isEmpty) return const <String, DateTime>{};
+    final rows = await _db.rpc('my_match_last_seen', params: {'p_user_ids': userIds}) as List;
+    return {
+      for (final row in rows)
+        if (row is Map && row['last_active_at'] is String)
+          row['user_id'] as String: DateTime.parse(row['last_active_at'] as String),
     };
   }
 

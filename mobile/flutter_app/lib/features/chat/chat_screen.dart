@@ -492,7 +492,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Future<void> _pickCameraPhoto() async {
     try {
-      final file = await ImagePicker().pickImage(source: ImageSource.camera);
+      final file = await ImagePicker().pickImage(
+        source: ImageSource.camera,
+        maxWidth: 1920,
+        maxHeight: 1920,
+        imageQuality: 82,
+      );
       if (file != null && mounted) await _stageAttachment(file.path, file.name);
     } catch (error) {
       if (mounted) showZayaSnack(context, friendlyError(error), error: true);
@@ -501,8 +506,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Future<void> _pickGalleryMedia() async {
     try {
-      // Android's system picker grants access only to the selected media.
-      final file = await ImagePicker().pickMedia();
+      // La galerie photo est compressée avant envoi ; les vidéos ont leur action dédiée.
+      final file = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1920,
+        maxHeight: 1920,
+        imageQuality: 82,
+      );
       if (file != null && mounted) await _stageAttachment(file.path, file.name);
     } catch (error) {
       if (mounted) showZayaSnack(context, friendlyError(error), error: true);
@@ -1409,6 +1419,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                               final bubble = _Bubble(
                                 message: message,
                                 mine: mine,
+                                voiceAvatar: RemoteAvatar(
+                                  name: mine ? (Session.read(context).me?.displayName ?? 'Vous') : match.displayName,
+                                  photoPath: mine ? Session.read(context).me?.mainPhotoPath : match.photoPath,
+                                  size: 34,
+                                ),
                                 revealed: _revealed,
                                 onReveal: _revealPhone,
                                 onLongPress: () => _messageActions(message, mine),
@@ -1856,6 +1871,7 @@ class _Bubble extends StatelessWidget {
   const _Bubble({
     required this.message,
     required this.mine,
+    this.voiceAvatar,
     required this.revealed,
     required this.onReveal,
     required this.onLongPress,
@@ -1867,6 +1883,7 @@ class _Bubble extends StatelessWidget {
   });
   final ChatMessage message;
   final bool mine;
+  final Widget? voiceAvatar;
   final Set<String> revealed;
   final void Function(String key) onReveal;
   final VoidCallback onLongPress;
@@ -1917,6 +1934,7 @@ class _Bubble extends StatelessWidget {
       content = VoiceNotePlayer(
         message: message,
         mine: mine,
+        avatar: voiceAvatar,
         resolveUrl: () => Session.read(context).repo.voiceMessageUrl(message.mediaPath!),
         meta: Row(mainAxisSize: MainAxisSize.min, children: [
           Text(time, style: GoogleFonts.inter(fontSize: 9.5, color: mine ? Colors.white70 : ZColors.muted)),

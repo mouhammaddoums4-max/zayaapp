@@ -27,6 +27,7 @@ import { lot1Tests } from './lot1_tests.mjs';
 import { lot2Tests } from './lot2_tests.mjs';
 import { fleurConversationsTests } from './fleur_conversations_tests.mjs';
 import { codeConnexionTests } from './code_connexion_tests.mjs';
+import { systemNotificationsTests } from './system_notifications_tests.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const db = new PGlite();
@@ -52,6 +53,10 @@ async function emulateSupabase(target) {
     alter table storage.objects enable row level security;
     create function storage.foldername(name text) returns text[] language sql immutable as $$
       select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
+    create schema realtime;
+    create table realtime.messages (extension text, topic text, payload jsonb);
+    create function realtime.topic() returns text language sql stable as $$
+      select current_setting('realtime.topic', true) $$;
   `);
 }
 await emulateSupabase(db);
@@ -837,6 +842,7 @@ await lot1Tests({ db, test, assert, as, rpc, fails, U, seedMember });
 await lot2Tests({ db, test, assert, as, rpc, fails, U, seedMember });
 await fleurConversationsTests({ db, test, assert, as, rpc, fails, U, seedMember });
 await codeConnexionTests({ db, test, assert, as, rpc, fails, seedMember });
+await systemNotificationsTests({ db, test, assert, as, rpc, fails, U });
 
 console.log('\nFichier d’installation Supabase');
 await test('le fichier d’installation est à jour (régénéré à partir des migrations et du seed)', async () => {

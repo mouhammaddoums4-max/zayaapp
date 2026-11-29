@@ -11,6 +11,12 @@ const NOTIFIED_KINDS: Record<string, { title: string; body: string }> = {
   message: { title: 'Nouveau message', body: 'Vous avez reçu un message.' },
   match: { title: 'Nouveau match', body: 'Une nouvelle rencontre vous attend.' },
   like: { title: 'Nouvel intérêt', body: 'Quelqu’un s’intéresse à votre profil.' },
+  visit: { title: 'Visite de profil', body: 'Une personne a consulté votre profil.' },
+  premium: { title: 'Mise à jour du compte', body: 'Les informations de votre compte ZAYA ont changé.' },
+};
+
+const DEFAULT_NOTIFICATION_PREFERENCES: Record<string, boolean> = {
+  message: true, match: true, like: true, visit: true, premium: true,
 };
 
 Deno.serve(async (request) => {
@@ -41,6 +47,18 @@ Deno.serve(async (request) => {
     return new Response('Push sender is not configured', { status: 503 });
   }
 
+  const preference = await getNotificationPreference(
+    supabaseUrl,
+    serviceRoleKey,
+    signal.user_id,
+    signal.kind,
+  );
+  if (!preference) {
+    return new Response(JSON.stringify({ sent: 0, suppressed: true }), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+
   try {
     let account: { client_email: string; private_key: string; project_id: string };
     try {
@@ -69,14 +87,18 @@ Deno.serve(async (request) => {
     const unreadCount = signal.kind === 'message'
       ? await getUnreadMessageCount(supabaseUrl, serviceRoleKey, signal.user_id)
       : undefined;
+    const unreadNotificationCount = await getUnreadNotificationCount(supabaseUrl, serviceRoleKey, signal.user_id);
 
     const sourceName = ['message', 'match'].includes(signal.kind) && signal.actor_id
       ? await getProfileName(supabaseUrl, serviceRoleKey, signal.actor_id)
       : null;
+    const notificationId = await getNotificationItemId(supabaseUrl, serviceRoleKey, signal);
     const pushData: Record<string, string> = { kind: signal.kind };
     if (['message', 'match'].includes(signal.kind) && signal.entity_id) pushData.match_id = signal.entity_id;
     if (sourceName) pushData.source_name = sourceName;
+    if (notificationId) pushData.notification_id = notificationId;
     if (unreadCount != null) pushData.unread_count = String(unreadCount);
+    pushData.unread_notification_count = String(unreadNotificationCount);
 
     const results = await Promise.all(devices.map(({ token }) => fetch(
       `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(account.project_id)}/messages:send`,
@@ -95,7 +117,7 @@ Deno.serve(async (request) => {
                 aps: {
                   alert: content,
                   sound: 'default',
-                  ...(unreadCount == null ? {} : { badge: unreadCount }),
+                  badge: unreadNotificationCount,
                 },
               },
             },
@@ -150,6 +172,82 @@ async function getUnreadMessageCount(baseUrl: string, serviceRoleKey: string, us
   }
   const count: unknown = await response.json();
   return typeof count === 'number' && Number.isFinite(count) ? Math.max(1, Math.floor(count)) : 1;
+}
+
+async function getUnreadNotificationCount(baseUrl: string, serviceRoleKey: string, userId: string): Promise<number> {
+  const response = await fetch(`${baseUrl}/rest/v1/rpc/unread_notifications_count_for`, {
+    method: 'POST',
+    headers: {
+      apikey: serviceRoleKey,
+      Authorization: `Bearer ${serviceRoleKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ p_user: userId }),
+  });
+  if (!response.ok) {
+    console.warn('Unread notification count lookup failed', { httpStatus: response.status });
+    return 1;
+  }
+  const count: unknown = await response.json();
+  return typeof count === 'number' && Number.isFinite(count) ? Math.max(1, Math.floor(count)) : 1;
+}
+
+async function getNotificationItemId(
+  baseUrl: string,
+  serviceRoleKey: string,
+  signal: Signal,
+): Promise<string | null> {
+  const userId = signal.user_id;
+  const kind = signal.kind;
+  if (!userId || !kind) return null;
+  const query = new URLSearchParams({
+    select: 'id',
+    user_id: `eq.${userId}`,
+    kind: `eq.${kind}`,
+    actor_id: signal.actor_id ? `eq.${signal.actor_id}` : 'is.null',
+    entity_id: signal.entity_id ? `eq.${signal.entity_id}` : 'is.null',
+    order: 'updated_at.desc',
+    limit: '1',
+  });
+  const response = await fetch(`${baseUrl}/rest/v1/member_notifications?${query}`, {
+    headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
+  });
+  if (!response.ok) {
+    console.warn('Notification item lookup failed', { httpStatus: response.status });
+    return null;
+  }
+  const rows = await response.json() as Array<{ id?: number | string }>;
+  return rows[0]?.id == null ? null : String(rows[0].id);
+}
+
+async function getNotificationPreference(
+  baseUrl: string,
+  serviceRoleKey: string,
+  userId: string,
+  kind: string,
+): Promise<boolean> {
+  try {
+    const response = await fetch(
+      `${baseUrl}/rest/v1/member_notification_preferences?select=push_enabled,categories&user_id=eq.${encodeURIComponent(userId)}`,
+      { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` } },
+    );
+    if (!response.ok) {
+      // Compatibilité avec les projets qui n'ont pas encore reçu la migration 0087.
+      console.warn('Notification preferences unavailable; using default delivery settings', { httpStatus: response.status });
+      return DEFAULT_NOTIFICATION_PREFERENCES[kind] ?? true;
+    }
+    const rows = await response.json() as Array<{ push_enabled?: boolean; categories?: Record<string, unknown> }>;
+    const preference = rows[0];
+    if (!preference) return DEFAULT_NOTIFICATION_PREFERENCES[kind] ?? true;
+    if (preference.push_enabled === false) return false;
+    const categoryValue = preference.categories?.[kind];
+    return typeof categoryValue === 'boolean' ? categoryValue : (DEFAULT_NOTIFICATION_PREFERENCES[kind] ?? true);
+  } catch (error) {
+    console.warn('Notification preference lookup failed; using default delivery settings', {
+      error: error instanceof Error ? error.name : 'unknown',
+    });
+    return DEFAULT_NOTIFICATION_PREFERENCES[kind] ?? true;
+  }
 }
 
 async function getProfileName(baseUrl: string, serviceRoleKey: string, userId: string): Promise<string | null> {

@@ -32,6 +32,10 @@ Future<void> main() async {
   _registerFontLicenses();
   late final ZayaRepository repository;
   if (_supabaseUrl.isEmpty || _supabaseKey.isEmpty) {
+    if (kReleaseMode) {
+      runApp(const _BackendConfigurationRequired());
+      return;
+    }
     repository = DemoRepository();
   } else {
     await Supabase.initialize(url: _supabaseUrl, publishableKey: _supabaseKey);
@@ -43,6 +47,29 @@ Future<void> main() async {
       unawaited(PushNotifications.instance.attach(Supabase.instance.client));
     });
   }
+}
+
+/// Une version finale mal compilée ne doit jamais basculer silencieusement sur des données fictives.
+class _BackendConfigurationRequired extends StatelessWidget {
+  const _BackendConfigurationRequired();
+
+  @override
+  Widget build(BuildContext context) => const MaterialApp(
+        home: Scaffold(
+          body: SafeArea(
+            child: Center(
+              child: Padding(
+                padding: EdgeInsets.all(28),
+                child: Text(
+                  'Configuration du serveur manquante. Cette version doit être compilée avec SUPABASE_URL et '
+                  'SUPABASE_PUBLISHABLE_KEY.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 /// Les polices Inter et Sora sont embarquées (assets/google_fonts) sous licence SIL Open Font License.

@@ -63,9 +63,20 @@ abstract class ZayaRepository {
     String? educationKey,
     int? childrenCount,
   });
+  Future<void> updateMarriageIntent({
+    required String? getToKnowTiming,
+    required String? familyInvolvement,
+    required String? planTiming,
+    required String? note,
+  });
   Future<void> setProfileStatus(String status);
   Future<void> updatePrivacy({bool? incognito, bool? discreetBrowsing, bool? showOnline});
   Future<void> addPhoto(Uint8List bytes);
+
+  /// File de photos en attente et actions réservées à l'équipe de modération.
+  Future<bool> canModerateProfilePhotos();
+  Future<List<ProfilePhotoReview>> pendingProfilePhotos();
+  Future<void> moderateProfilePhoto(String photoId, {required bool approve, String? reason});
 
   /// Mes photos, dans l'ordre (la première est la principale), avec leur état de modération.
   Future<List<MyPhoto>> myPhotos();
@@ -115,6 +126,14 @@ abstract class ZayaRepository {
   /// Profils que j'ai aimés et qui n'ont pas encore répondu — gratuit pour tous (migration 0024).
   Future<List<DiscoveryProfile>> sentInterests();
 
+  /// Profils aimés et profils réellement ouverts dans la fiche pour le tableau « Pour toi ».
+  Future<List<DiscoveryProfile>> sentLikesActivity();
+  Future<List<DiscoveryProfile>> viewedProfiles();
+  Future<List<DiscoveryProfile>> newMembers();
+
+  /// Compliments Fleur que j'ai envoyés, avec leur texte personnel filtré par le serveur.
+  Future<List<DiscoveryProfile>> sentFlowers();
+
   /// Derniers profils traités dans Mariage, limités aux profils encore visibles par le membre.
   Future<List<ExploreHistoryEntry>> explorationHistory();
   Future<List<MatchSummary>> matches();
@@ -149,6 +168,9 @@ abstract class ZayaRepository {
 
   /// Matchs en ligne (0070), selon le réglage « en ligne » des deux personnes.
   Future<Set<String>> onlineMatches();
+
+  /// Dernière activité approximative des matchs qui ont tous deux activé « Afficher mon activité ».
+  Future<Map<String, DateTime>> matchLastSeen(List<String> userIds);
 
   /// Signale que je suis actif (présence « en ligne »), appelé régulièrement tant que l'application est ouverte.
   Future<void> touchActive();

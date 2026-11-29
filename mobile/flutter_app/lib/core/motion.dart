@@ -51,6 +51,25 @@ Route<T> zRoute<T>(Widget page) {
   );
 }
 
+/// Ouverture d'une fiche profil sans déplacement latéral de tout l'écran.
+/// Le fondu léger garde la transition Hero de la photo lisible dans les listes d'activité.
+Route<T> zProfileRoute<T>(Widget page) => PageRouteBuilder<T>(
+      transitionDuration: const Duration(milliseconds: 260),
+      reverseTransitionDuration: const Duration(milliseconds: 210),
+      pageBuilder: (_, __, ___) => page,
+      transitionsBuilder: (context, animation, secondaryAnimation, child) {
+        if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) return child;
+        final eased = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+        return FadeTransition(
+          opacity: eased,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.985, end: 1).animate(eased),
+            child: child,
+          ),
+        );
+      },
+    );
+
 /// Apparition en fondu, en cascade selon [index], uniquement pour les premiers éléments et juste après l'ouverture
 /// de l'écran. Un élément qui revient à l'écran pendant un défilement s'affiche tout de suite : avant, chaque
 /// élément d'une liste paresseuse repartait de l'opacité 0 (« les informations disparaissent quand on défile vite »).
