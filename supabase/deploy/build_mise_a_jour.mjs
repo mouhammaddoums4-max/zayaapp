@@ -59,6 +59,9 @@ const marqueurs = {
     and exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects'
       and policyname = 'verification_owner_insert' and position('verification' in coalesce(with_check, '')) > 0
       and position('auth.uid' in coalesce(with_check, '')) > 0)`,
+  '0098_storage_policy_helper_permissions': `position('cfg_bool(''chat_media_enabled'', false)' in pg_get_functiondef('public.can_upload_chat_media()'::regprocedure)) > 0
+    and exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects'
+      and policyname = 'chat_media_upload_match_member' and position('case' in lower(coalesce(with_check, ''))) > 0)`,
 };
 
 const lots = [
@@ -252,6 +255,15 @@ const lots = [
       [`to_regclass('storage.buckets') is null or to_regclass('storage.objects') is null`, `Supabase Storage doit d'abord etre active.`],
     ],
     migrations: ['0097_storage_verification_owner_upload'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0098_0098.sql',
+    titre: 'migration 0098 (corrige les droits d’evaluation des policies Storage sans exposer les reglages internes)',
+    prealable: [
+      [`to_regprocedure('public.can_upload_chat_media()') is null`, `La migration 0075 (pieces jointes de messagerie) doit d'abord etre appliquee.`],
+    ],
+    migrations: ['0098_storage_policy_helper_permissions'],
     apres: [],
   },
 ];
