@@ -226,6 +226,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
 
   Future<void> _pass(DiscoveryProfile profile) async {
     if (_acting) return;
+    if (!await requireVerifiedProfile(context)) return;
     final session = Session.read(context);
     // Passer consomme un swipe (0016) : quota atteint, l'écran de limite s'ouvre et la carte reste en place.
     final quota = session.feed.quota;
@@ -299,6 +300,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
 
   Future<void> _like(DiscoveryProfile profile) async {
     if (_acting) return;
+    if (!await requireVerifiedProfile(context)) return;
     setState(() => _acting = true);
     HapticFeedback.lightImpact();
     final flight = _animateTo(_exit(1));
@@ -324,6 +326,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
   /// Fleur Premium (0070) : un « J'aime » mis en avant, envoyé par le serveur (Premium et limite du jour vérifiés
   /// là-bas). Sans Premium, l'offre s'ouvre. Pas d'interstitiel après une fleur.
   Future<void> _flower(DiscoveryProfile profile) async {
+    if (!await requireVerifiedProfile(context)) return;
     final session = Session.read(context);
     if (!(session.me?.isPremium ?? false)) {
       _openPremium();
@@ -425,7 +428,12 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
     final flung = velocity.abs() > 900 && dx.abs() > width * 0.08 && velocity.sign == dx.sign;
     if (Session.read(context).me?.isReadOnlyPreview == true) {
       if (dx.abs() > width * 0.16 || flung) {
-        _previewNext(profile, dx == 0 ? 1 : dx.sign.toInt());
+        if (dx > 0) {
+          unawaited(requireVerifiedProfile(context));
+          _animateTo(Offset.zero);
+        } else {
+          _previewNext(profile, -1);
+        }
       } else {
         _animateTo(Offset.zero);
       }
@@ -586,13 +594,10 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
   /// Bandeau « votre profil n'est pas encore visible » : sur la photo (verre fumé) ou sur fond clair.
   Widget? _verificationBanner(Session session, {required bool onPhoto}) {
     final me = session.me;
-    if (me == null || me.isVerified) return null;
+    if (me == null || me.isVerified || me.isReadOnlyPreview) return null;
     final pending = me.verificationStatus == 'pending';
-    final preview = me.isReadOnlyPreview;
     // Sur la photo, une phrase courte : le bouton « Vérifier » dit la suite.
-    final text = preview
-        ? 'Aperçu en lecture seule : vous pouvez consulter ce profil. Les interactions seront activées après validation des photos.'
-        : pending
+    final text = pending
         ? 'Terminez le contrôle caméra ; vos photos seront ensuite examinées par l’équipe.'
         : onPhoto
         ? 'Votre profil n’est pas encore visible des autres membres.'
@@ -877,10 +882,28 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
                 final toLike = math.max(0.0, swipe);
                 final toPass = math.max(0.0, -swipe);
                 if (session.me?.isReadOnlyPreview == true) {
-                  return FilledButton.icon(
-                    onPressed: _acting ? null : () => _previewNext(top, 1),
-                    icon: const Icon(Icons.arrow_forward_rounded),
-                    label: const Text('Profil suivant'),
+                  return Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      SwipeActionButton(
+                        action: SwipeAction.pass,
+                        label: 'Profil suivant',
+                        onTap: () => _previewNext(top, -1),
+                      ),
+                      const SizedBox(width: 20),
+                      SwipeActionButton(
+                        action: SwipeAction.like,
+                        label: 'Aimer',
+                        highlight: toLike,
+                        onTap: () => _like(top),
+                      ),
+                      const SizedBox(width: 20),
+                      SwipeActionButton(
+                        action: SwipeAction.flower,
+                        label: 'Envoyer un compliment',
+                        onTap: () => _flower(top),
+                      ),
+                    ],
                   );
                 }
                 return Row(
@@ -979,11 +1002,10 @@ class _TopBar extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
-                  if (Session.of(context).me?.isReadOnlyPreview != true)
-                    IconTheme.merge(
-                      data: IconThemeData(color: fg),
-                      child: const BoostButton(),
-                    ),
+                  IconTheme.merge(
+                    data: IconThemeData(color: fg),
+                    child: const BoostButton(),
+                  ),
                   IconButton(
                     icon: Stack(
                       clipBehavior: Clip.none,

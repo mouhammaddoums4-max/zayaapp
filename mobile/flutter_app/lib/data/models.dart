@@ -264,7 +264,7 @@ class MyProfile {
   DateTime? deletionScheduledFor;
 
   bool get isVerified => verificationStatus == 'approved';
-  bool get isReadOnlyPreview => status == 'active' && presenceCheckedAt != null && !isVerified;
+  bool get isReadOnlyPreview => status == 'active' && !isVerified;
 
   /// Complétude du profil (0 à 1), calculée sur les champs réellement renseignés.
   double get completeness {
@@ -411,6 +411,19 @@ class DiscoveryProfile {
 
 /// Photo d'un profil consulté. Ce que le visiteur peut voir est décidé par le serveur (migration 0009, photo_access) :
 /// l'original n'est envoyé que si `access == original` ; sinon, au mieux, une version floutée fabriquée par le serveur.
+/// Recommandation Destiny avec des raisons explicites fondées sur des critères non sensibles.
+class DestinyRecommendation {
+  const DestinyRecommendation({required this.profile, required this.reasons});
+
+  final DiscoveryProfile profile;
+  final List<String> reasons;
+
+  factory DestinyRecommendation.fromRow(Map<String, dynamic> row) => DestinyRecommendation(
+        profile: DiscoveryProfile.fromRow(row),
+        reasons: List<String>.from(row['reasons'] as List? ?? const <String>[]),
+      );
+}
+
 class ProfileVisitor {
   const ProfileVisitor({required this.profile, required this.viewedAt});
 

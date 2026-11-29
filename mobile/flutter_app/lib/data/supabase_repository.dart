@@ -531,6 +531,15 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   }
 
   @override
+  Future<List<DestinyRecommendation>> destinyRecommendations({Map<String, Object?> criteria = const {}, int limit = 5}) async {
+    final rows = await _db.rpc('destiny_recommendations', params: {
+      'p_criteria': criteria,
+      'p_limit': limit.clamp(1, 5),
+    }) as List;
+    return [for (final row in rows) DestinyRecommendation.fromRow(Map<String, dynamic>.from(row as Map))];
+  }
+
+  @override
   Future<List<DiscoveryProfile>> nearbyProfiles() async {
     final rows = await _db.rpc('discovery_feed_nearby', params: {'p_limit': 50}) as List;
     return [for (final r in rows) DiscoveryProfile.fromRow(Map<String, dynamic>.from(r as Map))];

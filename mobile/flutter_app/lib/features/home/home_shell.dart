@@ -10,13 +10,12 @@ import '../../core/motion.dart';
 import '../../core/tab_bar.dart';
 import '../../core/theme.dart';
 import '../../core/zaya_icons.dart';
-import '../../core/widgets.dart';
 import '../app/app_update.dart';
 import '../app/rating_prompt.dart';
 import '../auth/pin_screens.dart';
 import '../chat/conversations_screen.dart';
 import '../chat/chat_screen.dart';
-import '../community/community_screen.dart';
+import '../destiny/destiny_screen.dart';
 import '../events/event_screens.dart';
 import '../discovery/discovery_screen.dart';
 import '../discovery/explore_screen.dart';
@@ -31,7 +30,7 @@ import '../notifications/notifications_screen.dart';
 import '../notifications/notifications_service.dart';
 import '../premium/premium_screens.dart';
 
-/// Navigation principale : Découvrir · Explorer · Messages · Communauté · Profil (décision C16).
+/// Navigation principale : Mariage · Explorer · Destiny · Messages · Profil.
 /// Les likes reçus sont en tête de Messages, dans « Nouveaux matchs ». Le changement d'onglet est instantané, comme dans les grandes
 /// applications (l'ancien fondu faisait clignoter l'écran) ; l'état de chaque onglet est conservé.
 /// Retour dans l'application après une absence : tout est actualisé et l'onglet Mariage s'affiche (demande du
@@ -45,8 +44,8 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> with RouteAware, WidgetsBindingObserver {
   static const _exploreTab = 1;
-  static const _messagesTab = 2;
-  static const _communityTab = 3;
+  static const _destinyTab = 2;
+  static const _messagesTab = 3;
 
   /// Absence au-delà de laquelle le retour dans l'application ramène sur Mariage, actualisé. En dessous (simple
   /// aller-retour vers une autre application), le membre retrouve l'écran tel qu'il l'avait laissé.
@@ -164,7 +163,7 @@ class _HomeShellState extends State<HomeShell> with RouteAware, WidgetsBindingOb
         await Navigator.of(context).push(zRoute<void>(const VerificationScreen()));
         return;
       case 'community':
-        await Navigator.of(context).push(zRoute<void>(const CommunityScreen()));
+        await Navigator.of(context).push(zRoute<void>(const DestinyScreen()));
         return;
       case 'event':
         await Navigator.of(context).push(
@@ -312,28 +311,17 @@ class _HomeShellState extends State<HomeShell> with RouteAware, WidgetsBindingOb
     return Scaffold(
       body: Column(
         children: [
-          if (session.me?.isReadOnlyPreview == true)
-            const Padding(
-              padding: EdgeInsets.fromLTRB(12, 8, 12, 0),
-              child: InfoBanner(
-                icon: Icons.hourglass_top,
-                text:
-                    'Aperçu en lecture seule pendant la revue des photos. Les profils approuvés restent consultables ; '
-                    'vos photos sont masquées et les likes, fleurs, publications et autres interactions sont bloqués '
-                    'jusqu’à la validation complète.',
-              ),
-            ),
           Expanded(
             child: IndexedStack(
               index: _index,
               children: [
                 _lazy(0, const DiscoveryScreen()),
                 _lazy(_exploreTab, ExploreScreen(onDiscover: () => _select(0))),
+                _lazy(_destinyTab, const DestinyScreen()),
                 _lazy(
                   _messagesTab,
                   ConversationsScreen(key: ValueKey<String>('messages-$_messagesReload'), onDiscover: () => _select(0)),
                 ),
-                _lazy(_communityTab, const CommunityScreen()),
                 _lazy(4, const ProfileScreen()),
               ],
             ),
@@ -354,10 +342,13 @@ class _HomeShellState extends State<HomeShell> with RouteAware, WidgetsBindingOb
             builder: (on, color) => ZIcon(ZGlyph.hearts, filled: on, color: color),
           ),
           ZTabItem(
+            label: 'Destiny',
+            builder: (on, color) => Icon(on ? Icons.auto_awesome_rounded : Icons.auto_awesome_outlined, color: color),
+          ),
+          ZTabItem(
             label: 'Messages',
             builder: (on, color) => ZIcon(ZGlyph.chat, filled: on, color: color),
           ),
-          const ZTabItem(icon: Icons.groups_outlined, activeIcon: Icons.groups, label: 'Communauté'),
           // Ma photo de profil, entourée d'un trait foncé quand l'onglet est ouvert (à défaut de photo : mon
           // initiale). Taille fixe : l'avatar ne grossit pas, la barre ne bouge pas.
           ZTabItem(

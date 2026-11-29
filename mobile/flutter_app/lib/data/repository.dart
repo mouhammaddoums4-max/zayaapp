@@ -106,6 +106,7 @@ abstract class ZayaRepository {
 
   // ── Découverte, likes, matchs
   Future<List<DiscoveryProfile>> discoveryFeed();
+  Future<List<DestinyRecommendation>> destinyRecommendations({Map<String, Object?> criteria = const {}, int limit = 5});
 
   /// Fiche d'un profil. [recordView] à `false` pour un préchargement (carte suivante de Découvrir) : la visite
   /// n'est alors comptée qu'avec [recordProfileView], si le membre regarde vraiment la fiche.

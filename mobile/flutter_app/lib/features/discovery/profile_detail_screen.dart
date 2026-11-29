@@ -5,6 +5,7 @@ import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/models.dart';
+import '../profile/verification_screen.dart';
 import '../premium/premium_screens.dart';
 import '../safety/safety_sheets.dart';
 import 'photo_viewer.dart';
@@ -154,6 +155,7 @@ class _ProfileDetailScreenState extends State<ProfileDetailScreen> {
     final base = detail?.base ?? widget.preview;
     final name = base?.displayName ?? widget.name;
     final canZoom = detail != null && PhotoViewerScreen.viewable(detail.photos).isNotEmpty;
+    final showActionBar = widget.showActions || Session.of(context).me?.isVerified != true;
     return Scaffold(
       backgroundColor: ZColors.bg,
       body: Stack(children: [
@@ -181,21 +183,27 @@ class _ProfileDetailScreenState extends State<ProfileDetailScreen> {
           ),
           SliverToBoxAdapter(
             child: Padding(
-              padding: EdgeInsets.fromLTRB(20, 20, 20, widget.showActions ? 124 : 32),
+              padding: EdgeInsets.fromLTRB(20, 20, 20, showActionBar ? 124 : 32),
               child: base == null
                   ? _placeholder()
                   : ProfileInfoSections(base: base, detail: detail, error: _error, onRetry: _load),
             ),
           ),
         ]),
-        if (widget.showActions)
+        if (showActionBar)
           Positioned(
             left: 0,
             right: 0,
             bottom: 0,
             child: _ActionBar(
-              onPass: () => Navigator.of(context).pop('pass'),
-              onLike: () => Navigator.of(context).pop('like'),
+              onPass: () async {
+                if (!await requireVerifiedProfile(context)) return;
+                Navigator.of(context).pop('pass');
+              },
+              onLike: () async {
+                if (!await requireVerifiedProfile(context)) return;
+                Navigator.of(context).pop('like');
+              },
             ),
           ),
       ]),

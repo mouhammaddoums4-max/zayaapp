@@ -10,9 +10,11 @@ import '../chat/chat_screen.dart';
 import 'profile_detail_screen.dart';
 import 'profile_widgets.dart';
 import 'swipe_limit_screen.dart';
+import '../profile/verification_screen.dart';
 
 /// Envoie le like au serveur. Retourne `null` si l'envoi a échoué (l'erreur est déjà affichée).
 Future<LikeResult?> sendLike(BuildContext context, DiscoveryProfile profile) async {
+  if (!await requireVerifiedProfile(context) || !context.mounted) return null;
   final repo = Session.read(context).repo;
   try {
     return await repo.like(profile.id);
@@ -77,8 +79,9 @@ Future<void> openProfileWithActions(BuildContext context, DiscoveryProfile profi
   if (!context.mounted) return;
   switch (action) {
     case 'like':
-      await performLike(context, profile);
+      if (await requireVerifiedProfile(context) && context.mounted) await performLike(context, profile);
     case 'pass':
+      if (!await requireVerifiedProfile(context) || !context.mounted) return;
       // Sans réseau, le profil pourra simplement être proposé à nouveau plus tard.
       session.repo.pass(profile.id).then((_) {}, onError: (_) {});
       session.feed.remove(profile.id);

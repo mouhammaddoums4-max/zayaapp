@@ -119,9 +119,9 @@ class ProfileScreen extends StatelessWidget {
                     ? 'Contrôle de présence à terminer'
                     : 'Faites vérifier votre profil',
                 text: me.isReadOnlyPreview
-                    ? 'Vous êtes en aperçu lecture seule. Les photos et les interactions seront disponibles après validation complète.'
+                    ? 'Nous vous informerons dès que la vérification de vos photos sera terminée.'
                     : me.verificationStatus == 'pending'
-                    ? 'Terminez le contrôle caméra pour accéder à l’aperçu de ZAYA.'
+                    ? 'Terminez le contrôle caméra pour finaliser la vérification de votre profil.'
                     : 'La validation complète nécessite un contrôle caméra et au moins trois photos approuvées.',
                 actionLabel: me.isReadOnlyPreview ? 'Voir le statut' : 'Commencer',
                 onTap: () => _push(context, const VerificationScreen()),

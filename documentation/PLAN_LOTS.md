@@ -216,3 +216,14 @@ Mise en ligne :
 | Fin du délai d'une heure | À la fin de l'aperçu d'une heure, l'accès reste en lecture seule jusqu'à décision de la modération. | Le verrou serveur reste actif après l'heure ; le compte n'est jamais marqué « vérifié » automatiquement. |
 | APK réelle | Release 0.1.27+31 configurée sur Supabase, compilée, installée et lancée sur le téléphone connecté. | Vérifié par ADB ; signature debug du projet, usage direct sur ce téléphone. Tests automatisés non exécutés ; essai manuel caméra/photo encore à faire. |
 | Analyse Flutter | `flutter analyze` lancé ; aucune erreur ni avertissement, mais l'outil signale 95 remarques de niveau info préexistantes. La compilation release passe. | Les tests Flutter n'ont pas été exécutés. |
+
+### Retrait de Communauté, Zaya Destiny/Magic et console admin — 29/11/2026
+
+| Bloc | Changement | État / reste |
+|---|---|---|
+| Communauté | L’onglet et ses anciens liens de notification ouvrent Destiny ; l’accès membre est désactivé par `community_enabled = false` et les RPC de publication/lecture sont révoquées. L’historique est conservé. | Migration 0100 appliquée et vérifiée sur `zaya-production`; aucune publication ni donnée historique n’a été effacée. |
+| Zaya Destiny | Remplace Communauté dans la navigation. Recommandations issues du fil éligible Supabase, limitées à cinq profils ; filtres explicites (commune, projet de mariage à court terme, intérêts) et raisons lisibles, sans critères sensibles. | Branché au RPC `destiny_recommendations`; poids et limite réglables dans la console admin. |
+| Magic | Le membre peut saisir une demande ou utiliser la dictée du système après avoir appuyé sur le micro. ZAYA ne stocke aucun enregistrement vocal. | `speech_to_text` intégré ; le fonctionnement dépend du service de reconnaissance vocale configuré sur le téléphone. |
+| Console admin | Projet web authentifié par SMS, avec revue photo, événements gratuits et promos, notifications système, drapeaux Destiny/Magic/Fleurs et poids de recommandation. Les droits sont vérifiés par les RPC Supabase. | `npm run build` réussi avec URL Supabase et clé publishable ; la console s’exécute localement. Aucun hébergement public n’a été configuré. Paiements événementiels et Boost restent désactivés tant que leurs règles et prestataires ne sont pas choisis. |
+| APK 0.1.28+32 | Release connectée au projet Supabase via `SUPABASE_URL` et `SUPABASE_PUBLISHABLE_KEY`, puis installée et ouverte sur le téléphone `RFCT202S9PT`. | Vérification du nom/code de version par ADB ; tests automatisés non exécutés. |
+| Vérifications | `flutter build apk --release` et `npm run build` réussis. `flutter analyze` n’a signalé aucune erreur Dart après correction, mais présente encore des remarques de niveau info. | Parcours visuels et tests Flutter non exécutés. |

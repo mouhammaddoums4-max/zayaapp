@@ -210,13 +210,12 @@ class _ZayaHubScreenState extends State<ZayaHubScreen> {
             _challengesCard(),
             const SizedBox(height: 18),
           ],
-          SectionTitle(tr(context, 'Communauté', 'Community')),
           if (_on('pulse'))
             _HubTile(
               icon: Icons.bolt_rounded,
               title: 'Pulse',
-              subtitle: tr(context, 'Nouveaux membres et chiffres réels de la communauté',
-                  'New members and real community figures'),
+              subtitle: tr(context, 'Nouveaux membres et activité globale sur ZAYA',
+                  'New members and overall ZAYA activity'),
               onTap: () => _push(const PulseScreen()),
             ),
           if (_on('questions'))

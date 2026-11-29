@@ -7,6 +7,7 @@ import '../../app.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../profile/verification_screen.dart';
 
 /// Bouton « Booster mon profil » de l'en-tête de Découvrir.
 ///
@@ -61,7 +62,13 @@ class _BoostButtonState extends State<BoostButton> with SingleTickerProviderStat
   Widget build(BuildContext context) {
     return IconButton(
       tooltip: 'Booster mon profil',
-      onPressed: () => showBoostSheet(context),
+      onPressed: () {
+        if (Session.read(context).me?.isVerified != true) {
+          unawaited(requireVerifiedProfile(context));
+          return;
+        }
+        showBoostSheet(context);
+      },
       icon: AnimatedBuilder(
         animation: _flame,
         builder: (context, child) {

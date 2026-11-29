@@ -3,10 +3,17 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app.dart';
 import '../../core/l10n/l10n.dart';
+import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/models.dart';
 import 'live_selfie_capture_screen.dart';
+
+Future<bool> requireVerifiedProfile(BuildContext context) async {
+  if (Session.read(context).me?.isVerified == true) return true;
+  await Navigator.of(context).push(zRoute<void>(const VerificationScreen()));
+  return false;
+}
 
 /// Présence caméra locale, puis modération séparée des photos publiques du profil.
 class VerificationScreen extends StatefulWidget {
@@ -71,8 +78,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
       }
       showZayaSnack(context, switch (status) {
         'not_enough_photos' => 'Ajoutez d’abord $_minPhotos photos de profil.',
-        'presence_confirmed' =>
-          'Présence confirmée. Vous pouvez parcourir ZAYA en lecture seule pendant la revue des photos.',
+        'presence_confirmed' => 'Présence confirmée. Vos photos sont maintenant examinées par l’équipe.',
         'approved' => 'Vérification complète : vos photos approuvées peuvent être publiées.',
         _ => 'Le contrôle de présence n’a pas été terminé. Reprenez le test caméra.',
       }, error: status == 'not_enough_photos');
@@ -209,8 +215,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
               const SizedBox(height: 18),
               Text(
                 'Le badge apparaît après le contrôle de présence et l’approbation d’au moins $_minPhotos photos. '
-                'Il ne confirme pas votre identité civile. Les membres en attente peuvent consulter les profils en lecture seule ; '
-                'les interactions restent bloquées jusqu’à la validation complète.',
+                'Il ne confirme pas votre identité civile.',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             ],
@@ -229,12 +234,11 @@ class _VerificationScreenState extends State<VerificationScreen> {
     ),
     'pending' when me.presenceCheckedAt != null => const InfoBanner(
       icon: Icons.hourglass_top,
-      text:
-          'Présence confirmée. Vous pouvez consulter les profils en lecture seule. Les likes, fleurs, publications et autres actions seront activés après validation des photos.',
+      text: 'Présence confirmée. Vos photos sont en cours d’examen par l’équipe.',
     ),
     'pending' => const InfoBanner(
       icon: Icons.hourglass_top,
-      text: 'Terminez le contrôle caméra pour accéder à l’aperçu de ZAYA.',
+      text: 'Terminez le contrôle caméra pour finaliser la vérification de votre profil.',
     ),
     'rejected' => const InfoBanner(
       tone: BannerTone.danger,

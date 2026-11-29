@@ -67,6 +67,9 @@ const marqueurs = {
       and table_name = 'profiles' and column_name = 'presence_checked_at')
     and position('update profile_photos set moderation' in lower(pg_get_functiondef('public.admin_decide_verification(uuid,verification_status,text)'::regprocedure))) = 0
     and (select count(*) from pg_trigger where not tgisinternal and tgname like 'preview_guard_%') >= 11`,
+  '0100_destiny_magic_admin_community_retirement': `to_regprocedure('public.destiny_recommendations(jsonb,integer)') is not null
+    and to_regprocedure('public.admin_update_runtime_config(text,jsonb)') is not null
+    and exists (select 1 from public.app_config where key = 'community_enabled' and value = 'false'::jsonb)`,
 };
 
 const lots = [
@@ -278,6 +281,18 @@ const lots = [
       [`to_regprocedure('public.complete_onboarding()') is null or to_regprocedure('public.admin_decide_verification(uuid,verification_status,text)') is null`, `Le socle des profils et de la verification doit d'abord etre applique.`],
     ],
     migrations: ['0099_presence_check_required_signup'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0100_0100.sql',
+    titre: 'migration 0100 (Zaya Destiny et Magic, administration et retrait de Communauté)',
+    prealable: [
+      [`to_regprocedure('public.discovery_feed(integer)') is null or to_regprocedure('public.complete_presence_check()') is null`,
+        `Les migrations de découverte et de vérification locale doivent d'abord être appliquées.`],
+      [`to_regclass('public.zaya_events') is null or to_regclass('public.system_notifications') is null`,
+        `Les migrations 0082 et 0083 (événements et notifications admin) doivent d'abord être appliquées.`],
+    ],
+    migrations: ['0100_destiny_magic_admin_community_retirement'],
     apres: [],
   },
 ];

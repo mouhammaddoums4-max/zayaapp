@@ -15,6 +15,7 @@ import '../ads/feed_ads.dart';
 import '../boost/boost_button.dart';
 import '../likes/likes_screen.dart';
 import '../premium/premium_screens.dart';
+import '../profile/verification_screen.dart';
 import '../profile/profile_visitors_screen.dart';
 import 'like_actions.dart';
 import 'profile_detail_screen.dart';
@@ -248,6 +249,7 @@ class _ForYouTabState extends State<ForYouTab> {
 
   Future<void> _sendFlower(DiscoveryProfile profile) async {
     if (_sendingFlower) return;
+    if (!await requireVerifiedProfile(context)) return;
     final session = Session.read(context);
     if (!(session.me?.isPremium ?? false)) {
       await Navigator.of(context).push(zRoute<void>(const PremiumScreen()));

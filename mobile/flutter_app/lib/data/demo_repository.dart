@@ -884,6 +884,40 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   }
 
   @override
+  Future<List<DestinyRecommendation>> destinyRecommendations({Map<String, Object?> criteria = const {}, int limit = 5}) async {
+    final nearby = criteria['nearby'] == true;
+    final soon = criteria['marriage_soon'] == true;
+    final requested = (criteria['interests'] as List? ?? const <String>[]).map((e) => e.toString().toLowerCase()).toSet();
+    final currentCity = _profile?.city?.trim().toLowerCase();
+    final rows = (await discoveryFeed()).where((profile) {
+      if (nearby && (currentCity == null || profile.city?.trim().toLowerCase() != currentCity)) return false;
+      if (soon && profile.horizon != 'soon') return false;
+      if (requested.isNotEmpty && !profile.interests.any((item) => requested.contains(item.toLowerCase()))) return false;
+      return true;
+    }).toList();
+    int score(DiscoveryProfile profile) =>
+        (currentCity != null && profile.city?.trim().toLowerCase() == currentCity ? 20 : 0) +
+        (profile.horizon == 'soon' ? 30 : 0) +
+        profile.interests.where((item) => _profile?.interests.contains(item) == true).length * 10 +
+        profile.languages.where((item) => _profile?.languages.contains(item) == true).length * 5;
+    rows.sort((a, b) => score(b).compareTo(score(a)));
+    return [
+      for (final profile in rows.take(limit.clamp(1, 5)))
+        DestinyRecommendation(
+          profile: profile,
+          reasons: <String>[
+            if (currentCity != null && profile.city?.trim().toLowerCase() == currentCity) 'MÃªme commune',
+            if (profile.horizon == 'soon') 'Projet de mariage Ã  court terme',
+            for (final interest in profile.interests.where((item) => _profile?.interests.contains(item) == true).take(2))
+              'Centre d’intÃ©rÃªt partagÃ© : $interest',
+            for (final language in profile.languages.where((item) => _profile?.languages.contains(item) == true).take(2))
+              'Langue en commun : $language',
+          ],
+        ),
+    ];
+  }
+
+  @override
   Future<void> recordProfileView(String userId) async {
     if (_person(userId) != null && !_blocked.containsKey(userId)) _viewed.add(userId);
   }
