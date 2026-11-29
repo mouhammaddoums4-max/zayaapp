@@ -16,6 +16,7 @@ dist/
 # Flutter / Dart
 mobile/flutter_app/.dart_tool/
 mobile/flutter_app/build/
+mobile/flutter_app/android/build/
 mobile/flutter_app/.flutter-plugins
 mobile/flutter_app/.flutter-plugins-dependencies
 .packages

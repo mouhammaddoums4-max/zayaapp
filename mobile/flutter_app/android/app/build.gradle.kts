@@ -45,6 +45,10 @@ android {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // The app's custom FCM service references FirebaseMessagingService directly; the Flutter plugin's
+    // implementation dependency is not exported to this app module.
+    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+    implementation("com.google.firebase:firebase-messaging")
 }
 
 kotlin {
