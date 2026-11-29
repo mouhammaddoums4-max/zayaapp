@@ -34,6 +34,7 @@ class _ForYouTabState extends State<ForYouTab> {
   late Future<_ActivitySectionData> _visited;
   late Future<_ActivitySectionData> _liked;
   late Future<_ActivitySectionData> _complimentCandidates;
+  late Future<_ActivitySectionData> _eligibleCandidates;
   late Future<_ActivitySectionData> _newMembers;
   late Future<_ActivitySectionData> _profileVisitors;
   late Future<_ActivitySectionData> _receivedLikes;
@@ -65,7 +66,7 @@ class _ForYouTabState extends State<ForYouTab> {
 
   void _loadSections() {
     final repo = Session.read(context).repo;
-    _receivedLikeCount = _loadReceivedLikeCount(repo, Session.read(context).likesBadge);
+    _receivedLikeCount = _loadReceivedLikeCount(repo);
     _visited = _withPresence(
       _loadSection(
         () => repo.viewedProfiles(),
@@ -77,7 +78,8 @@ class _ForYouTabState extends State<ForYouTab> {
       _loadSection(() => repo.sentLikesActivity(), fallback: repo.sentInterests),
       repo.matchLastSeen,
     );
-    _complimentCandidates = _withPresence(_loadSection(() => repo.discoveryFeed()), repo.matchLastSeen);
+    _eligibleCandidates = _withPresence(_loadSection(() => repo.discoveryFeed()), repo.matchLastSeen);
+    _complimentCandidates = _deriveSection(_eligibleCandidates, (profiles) => profiles.take(5).toList());
     _newMembers = _withPresence(
       _loadSection(
         () => repo.newMembers(),
@@ -92,23 +94,30 @@ class _ForYouTabState extends State<ForYouTab> {
     _receivedLikes = premium
         ? _loadSection(repo.receivedInterests)
         : Future<_ActivitySectionData>.value(const _ActivitySectionData(<DiscoveryProfile>[], failed: false));
-    _nearby = _deriveSection(_complimentCandidates, (profiles) {
-      final city = _normalizedCity(Session.read(context).me?.city);
-      if (city == null || city.isEmpty) return const <DiscoveryProfile>[];
-      return profiles.where((profile) => _normalizedCity(profile.city) == city).toList();
-    });
+    _nearby = _withPresence(
+      _loadSection(
+        () => repo.nearbyProfiles(),
+        fallback: () async {
+          final city = _normalizedCity(Session.read(context).me?.city);
+          if (city == null || city.isEmpty) return const <DiscoveryProfile>[];
+          return (await repo.discoveryFeed()).where((profile) => _normalizedCity(profile.city) == city).toList();
+        },
+      ),
+      repo.matchLastSeen,
+    );
     _readyToMarry = _deriveSection(
-      _complimentCandidates,
+      _eligibleCandidates,
       (profiles) => profiles.where((profile) => profile.horizon == 'soon').toList(),
     );
     _verified = _deriveSection(
-      _complimentCandidates,
+      _eligibleCandidates,
       (profiles) => profiles.where((profile) => profile.isVerified).toList(),
     );
     // Ce décompte ne retarde pas les rubriques ; il sert uniquement à placer une annonce après 8 profils.
     _profileCount = Future.wait([
       _visited,
       _liked,
+      _eligibleCandidates,
       _complimentCandidates,
       _newMembers,
       _profileVisitors,
@@ -130,13 +139,7 @@ class _ForYouTabState extends State<ForYouTab> {
     return _ActivitySectionData(select(section.profiles), failed: section.failed);
   }
 
-  Future<int> _loadReceivedLikeCount(ZayaRepository repo, int fallback) async {
-    try {
-      return await repo.receivedInterestsCount();
-    } catch (_) {
-      return fallback;
-    }
-  }
+  Future<int> _loadReceivedLikeCount(ZayaRepository repo) => repo.receivedInterestsCount();
 
   Future<_ActivitySectionData> _loadSection(
     Future<List<DiscoveryProfile>> Function() load, {
@@ -191,11 +194,25 @@ class _ForYouTabState extends State<ForYouTab> {
 
   String? _normalizedCity(String? value) {
     if (value == null) return null;
-    final normalized = value.trim().toLowerCase()
-        .replaceAll('à', 'a').replaceAll('á', 'a').replaceAll('â', 'a').replaceAll('ä', 'a')
-        .replaceAll('ç', 'c').replaceAll('è', 'e').replaceAll('é', 'e').replaceAll('ê', 'e')
-        .replaceAll('ë', 'e').replaceAll('î', 'i').replaceAll('ï', 'i').replaceAll('ô', 'o')
-        .replaceAll('ù', 'u').replaceAll('û', 'u').replaceAll('ü', 'u').replaceAll('œ', 'oe');
+    final normalized = value
+        .trim()
+        .toLowerCase()
+        .replaceAll('à', 'a')
+        .replaceAll('á', 'a')
+        .replaceAll('â', 'a')
+        .replaceAll('ä', 'a')
+        .replaceAll('ç', 'c')
+        .replaceAll('è', 'e')
+        .replaceAll('é', 'e')
+        .replaceAll('ê', 'e')
+        .replaceAll('ë', 'e')
+        .replaceAll('î', 'i')
+        .replaceAll('ï', 'i')
+        .replaceAll('ô', 'o')
+        .replaceAll('ù', 'u')
+        .replaceAll('û', 'u')
+        .replaceAll('ü', 'u')
+        .replaceAll('œ', 'oe');
     return normalized.replaceAll(RegExp(r'[^a-z0-9]'), '');
   }
 
@@ -328,9 +345,12 @@ class _ForYouTabState extends State<ForYouTab> {
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverPadding(
-              padding: EdgeInsets.fromLTRB(16, 12, 16, 24 + MediaQuery.paddingOf(context).bottom),
+              padding: EdgeInsets.fromLTRB(0, 12, 0, 24 + MediaQuery.paddingOf(context).bottom),
               sliver: SliverList.list(children: [
-                Text(context.s.exploreForYouIntro, style: Theme.of(context).textTheme.bodyLarge),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Text(context.s.exploreForYouIntro, style: Theme.of(context).textTheme.bodyLarge),
+                ),
                 const SizedBox(height: 14),
                 _receivedLikesBlock(),
                 _activityRow(
@@ -387,10 +407,13 @@ class _ForYouTabState extends State<ForYouTab> {
                   future: _complimentCandidates,
                   onCompliment: _sendFlower,
                 ),
-                OutlinedButton.icon(
-                  onPressed: widget.onDiscover,
-                  icon: const Icon(Icons.explore_outlined),
-                  label: Text(context.s.exploreDiscoverProfilesAction),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: OutlinedButton.icon(
+                    onPressed: widget.onDiscover,
+                    icon: const Icon(Icons.explore_outlined),
+                    label: Text(context.s.exploreDiscoverProfilesAction),
+                  ),
                 ),
                 const SizedBox(height: 10),
                 FutureBuilder<int>(
@@ -438,22 +461,25 @@ class _ForYouTabState extends State<ForYouTab> {
             final data = snapshot.data;
             final profiles = data?.profiles ?? const <DiscoveryProfile>[];
             return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Expanded(
-                  child: Text(title,
-                      style: GoogleFonts.sora(fontSize: 18, fontWeight: FontWeight.w700, color: ZColors.ink)),
-                ),
-                if ((count ?? profiles.length) > 0)
-                  Text('${count ?? profiles.length}',
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(color: ZColors.muted)),
-                if (onSeeMore != null)
-                  IconButton(
-                    onPressed: onSeeMore,
-                    tooltip: context.s.exploreSeeMore,
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.chevron_right_rounded, size: 28),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(children: [
+                  Expanded(
+                    child: Text(title,
+                        style: GoogleFonts.sora(fontSize: 18, fontWeight: FontWeight.w700, color: ZColors.ink)),
                   ),
-              ]),
+                  if ((count ?? profiles.length) > 0)
+                    Text('${count ?? profiles.length}',
+                        style: Theme.of(context).textTheme.labelMedium?.copyWith(color: ZColors.muted)),
+                  if (onSeeMore != null)
+                    IconButton(
+                      onPressed: onSeeMore,
+                      tooltip: context.s.exploreSeeMore,
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.chevron_right_rounded, size: 28),
+                    ),
+                ]),
+              ),
               const SizedBox(height: 10),
               if (snapshot.connectionState != ConnectionState.done)
                 Container(
@@ -466,8 +492,7 @@ class _ForYouTabState extends State<ForYouTab> {
                     child: SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2)),
                   ),
                 )
-              else if (requiresPremium &&
-                  !(Session.of(context).me?.isPremium ?? false))
+              else if (requiresPremium && !(Session.of(context).me?.isPremium ?? false))
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
@@ -496,6 +521,7 @@ class _ForYouTabState extends State<ForYouTab> {
                       child: Text(data?.failed == true ? context.s.exploreActivityUnavailable : empty,
                           style: Theme.of(context).textTheme.bodySmall),
                     ),
+                    if (data?.failed == true) TextButton(onPressed: _reload, child: Text(context.s.retry)),
                   ]),
                 )
               else
@@ -546,36 +572,59 @@ class _ForYouTabState extends State<ForYouTab> {
                           child: Material(
                             color: ZColors.fill,
                             borderRadius: BorderRadius.circular(16),
-                            child: ListTile(
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-                              leading: ClipOval(
-                                child: ProfilePhotoView(
-                                  name: profile.displayName,
-                                  photoPath: profile.photoPath,
-                                  initialSize: 48,
-                                ),
-                              ),
-                              title: Text('${profile.displayName}, ${profile.age}',
-                                  maxLines: 1, overflow: TextOverflow.ellipsis),
-                              subtitle: Text(
-                                [profile.city, if (profile.lastActiveAt != null) context.s.lastActiveLabel(profile.lastActiveAt!)]
-                                    .whereType<String>()
-                                    .where((value) => value.trim().isNotEmpty)
-                                    .join(' · '),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(16),
                               onTap: () => _openProfile(profile),
-                              trailing: IconButton.filledTonal(
-                                tooltip: context.s.exploreComplimentAction,
-                                onPressed: _sendingFlower ? null : () => onCompliment(profile),
-                                icon: _sendingFlower
-                                    ? const SizedBox.square(
-                                        dimension: 17,
-                                        child: CircularProgressIndicator(strokeWidth: 2),
-                                      )
-                                    : const Icon(Icons.local_florist_rounded, size: 20),
-                                style: IconButton.styleFrom(foregroundColor: ZColors.brandDark),
+                              child: Padding(
+                                padding: const EdgeInsets.all(10),
+                                child: Row(children: [
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(11),
+                                    child: SizedBox.square(
+                                      dimension: 56,
+                                      child: ProfilePhotoView(
+                                        name: profile.displayName,
+                                        photoPath: profile.photoPath,
+                                        initialSize: 28,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 11),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text('${profile.displayName}, ${profile.age}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(fontWeight: FontWeight.w700)),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          [
+                                            profile.city,
+                                            if (profile.lastActiveAt != null)
+                                              context.s.lastActiveLabel(profile.lastActiveAt!)
+                                          ].whereType<String>().where((value) => value.trim().isNotEmpty).join(' · '),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Theme.of(context).textTheme.bodySmall,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  IconButton.filledTonal(
+                                    tooltip: context.s.exploreComplimentAction,
+                                    onPressed: _sendingFlower ? null : () => onCompliment(profile),
+                                    icon: _sendingFlower
+                                        ? const SizedBox.square(
+                                            dimension: 17,
+                                            child: CircularProgressIndicator(strokeWidth: 2),
+                                          )
+                                        : const Icon(Icons.local_florist_rounded, size: 20),
+                                    style: IconButton.styleFrom(foregroundColor: ZColors.brandDark),
+                                  ),
+                                ]),
                               ),
                             ),
                           ),
@@ -603,67 +652,87 @@ class _ForYouTabState extends State<ForYouTab> {
         child: FutureBuilder<int>(
           future: _receivedLikeCount,
           builder: (context, countSnapshot) {
-            final count = countSnapshot.data ?? Session.of(context).likesBadge;
+            final count = countSnapshot.data ?? 0;
             final premium = Session.of(context).me?.isPremium ?? false;
             return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Expanded(
-                  child: Text(context.s.exploreReceivedLikesTitle,
-                      style: GoogleFonts.sora(fontSize: 18, fontWeight: FontWeight.w700, color: ZColors.ink)),
-                ),
-                if (count > 0)
-                  Text('$count', style: Theme.of(context).textTheme.labelMedium?.copyWith(color: ZColors.muted)),
-                IconButton(
-                  onPressed: _openReceivedLikes,
-                  tooltip: context.s.exploreSeeMore,
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.chevron_right_rounded, size: 28),
-                ),
-              ]),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(children: [
+                  Expanded(
+                    child: Text(context.s.exploreReceivedLikesTitle,
+                        style: GoogleFonts.sora(fontSize: 18, fontWeight: FontWeight.w700, color: ZColors.ink)),
+                  ),
+                  if (count > 0)
+                    Text('$count', style: Theme.of(context).textTheme.labelMedium?.copyWith(color: ZColors.muted)),
+                  IconButton(
+                    onPressed: _openReceivedLikes,
+                    tooltip: context.s.exploreSeeMore,
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.chevron_right_rounded, size: 28),
+                  ),
+                ]),
+              ),
               const SizedBox(height: 10),
-              FutureBuilder<_ActivitySectionData>(
-                future: _receivedLikes,
-                builder: (context, snapshot) {
-                  final profiles = snapshot.data?.profiles ?? const <DiscoveryProfile>[];
-                  final loading = snapshot.connectionState != ConnectionState.done;
-                  final showProfiles = premium && profiles.isNotEmpty;
-                  final showSummary = !showProfiles && count > 0;
-                  return SizedBox(
-                    height: 160,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      children: [
-                        if (loading)
-                          for (var i = 0; i < 4; i++)
-                            const Padding(
-                              padding: EdgeInsets.only(right: 12),
-                              child: Skeleton(width: 92, height: 126, radius: 18),
-                            ),
-                        if (!loading && showProfiles)
-                          for (final profile in profiles)
+              if (countSnapshot.hasError)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                  decoration: BoxDecoration(color: ZColors.fill, borderRadius: BorderRadius.circular(14)),
+                  child: Row(children: [
+                    const Icon(Icons.sync_problem_rounded, size: 19, color: ZColors.muted),
+                    const SizedBox(width: 9),
+                    Expanded(
+                        child:
+                            Text(context.s.exploreActivityUnavailable, style: Theme.of(context).textTheme.bodySmall)),
+                    TextButton(onPressed: _reload, child: Text(context.s.retry)),
+                  ]),
+                )
+              else if (countSnapshot.connectionState != ConnectionState.done)
+                const SizedBox(height: 134, child: Center(child: CircularProgressIndicator()))
+              else
+                FutureBuilder<_ActivitySectionData>(
+                  future: _receivedLikes,
+                  builder: (context, snapshot) {
+                    final profiles = snapshot.data?.profiles ?? const <DiscoveryProfile>[];
+                    final loading = snapshot.connectionState != ConnectionState.done;
+                    final showProfiles = premium && profiles.isNotEmpty;
+                    final showSummary = !showProfiles && count > 0;
+                    return SizedBox(
+                      height: 134,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: [
+                          if (loading)
+                            for (var i = 0; i < 4; i++)
+                              const Padding(
+                                padding: EdgeInsets.only(right: 12),
+                                child: Skeleton(width: 100, height: 100, radius: 18),
+                              ),
+                          if (!loading && showProfiles)
+                            for (final profile in profiles)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 12),
+                                child: _ForYouReceivedLikeTile(
+                                  profile: profile,
+                                  onTap: () => _openIncomingLike(profile),
+                                ),
+                              ),
+                          if (!loading && showSummary)
                             Padding(
                               padding: const EdgeInsets.only(right: 12),
-                              child: _ForYouReceivedLikeTile(
-                                profile: profile,
-                                onTap: () => _openIncomingLike(profile),
+                              child: _ReceivedLikesSummaryTile(count: count, onTap: _openReceivedLikes),
+                            ),
+                          if (!loading && !showProfiles && !showSummary)
+                            for (var i = 0; i < 4; i++)
+                              const Padding(
+                                padding: EdgeInsets.only(right: 12),
+                                child: _ForYouEmptyProfileTile(),
                               ),
-                            ),
-                        if (!loading && showSummary)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 12),
-                            child: _ReceivedLikesSummaryTile(count: count, onTap: _openReceivedLikes),
-                          ),
-                        if (!loading && !showProfiles && !showSummary)
-                          for (var i = 0; i < 4; i++)
-                            const Padding(
-                              padding: EdgeInsets.only(right: 12),
-                              child: _ForYouEmptyProfileTile(),
-                            ),
-                      ],
-                    ),
-                  );
-                },
-              ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
               if (count == 0 && !countSnapshot.hasError)
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
@@ -679,8 +748,8 @@ class _ForYouTabState extends State<ForYouTab> {
       );
 }
 
-const double _forYouLikeTileWidth = 92;
-const double _forYouLikeTileHeight = 126;
+const double _forYouLikeTileWidth = 100;
+const double _forYouLikeTileHeight = 100;
 
 class _ForYouReceivedLikeTile extends StatelessWidget {
   const _ForYouReceivedLikeTile({required this.profile, required this.onTap});

@@ -79,28 +79,68 @@ class ZStringsEn extends ZStrings {
   String get marriageIntentGetToKnowLabel => 'Getting to know';
   @override
   String marriageIntentOption(String group, String key) => switch ('$group:$key') {
-        'know:1_2_months' => '1 to 2 months',
-        'know:3_4_months' => '3 to 4 months',
-        'know:4_12_months' => '4 to 12 months',
-        'know:1_2_years' => '1 to 2 years',
-        'family:immediately' => 'Immediately',
-        'family:together' => 'To decide together',
-        'family:later' => 'Later',
-        'plan:1_2_months' => '1 to 2 months',
-        'plan:3_4_months' => '3 to 4 months',
-        'plan:4_12_months' => '4 to 12 months',
-        'plan:1_2_years' => '1 to 2 years',
-        'plan:3_4_years' => '3 to 4 years',
-        'plan:over_4_years' => 'More than 4 years',
-        'plan:together' => 'To decide together',
-        _ => key,
-      };
+    'know:1_2_months' => '1 to 2 months',
+    'know:3_4_months' => '3 to 4 months',
+    'know:4_12_months' => '4 to 12 months',
+    'know:1_2_years' => '1 to 2 years',
+    'family:immediately' => 'Immediately',
+    'family:together' => 'To decide together',
+    'family:later' => 'Later',
+    'plan:1_2_months' => '1 to 2 months',
+    'plan:3_4_months' => '3 to 4 months',
+    'plan:4_12_months' => '4 to 12 months',
+    'plan:1_2_years' => '1 to 2 years',
+    'plan:3_4_years' => '3 to 4 years',
+    'plan:over_4_years' => 'More than 4 years',
+    'plan:together' => 'To decide together',
+    _ => key,
+  };
+  @override
+  String get profileVerificationBenefitsTitle => 'Why verify my profile?';
+  @override
+  String get profileVerificationBenefitsBody =>
+      'Once approved, your profile can be shown to compatible people in Marriage and receive likes. The verified '
+      'badge helps other members feel confident. You can see the number of likes received; seeing who liked you '
+      'depends on your subscription. Your photos are reviewed before publication.';
+  @override
+  String get verificationCameraTitle => 'Live presence check';
+  @override
+  String get verificationCameraIntro => 'Place your face inside the circle and follow the requested action.';
+  @override
+  String get verificationCameraPermission => 'Allow camera access in your phone settings.';
+  @override
+  String get verificationCameraUnavailable => 'The camera is unavailable. Check its permission and try again.';
+  @override
+  String get verificationCameraNoFace => 'Place one face in the center of the circle.';
+  @override
+  String get verificationCameraMultipleFaces => 'Only one person can appear in the frame.';
+  @override
+  String get verificationCameraCenterFace => 'Center your face inside the circle.';
+  @override
+  String get verificationCameraBlink => 'Blink, then keep facing the screen.';
+  @override
+  String get verificationCameraTurnHead => 'Slowly turn your head, then face the screen again.';
+  @override
+  String get verificationCameraReady => 'Presence confirmed. You can take the selfie.';
+  @override
+  String get verificationCameraAnalyzing => 'Checking…';
+  @override
+  String get verificationCameraCapture => 'Take selfie';
+  @override
+  String get verificationCameraRetake => 'Retake';
+  @override
+  String get verificationCameraUsePhoto => 'Use this selfie';
+  @override
+  String get verificationCameraRetry => 'Try again';
+  @override
+  String get verificationCameraLocalProcessing =>
+      'Face checks run on this phone. Only the selected selfie is sent to the verification team.';
   @override
   String genderLabel(String gender) => switch (gender) {
-        'femme' => 'Woman',
-        'homme' => 'Man',
-        _ => 'Not specified',
-      };
+    'femme' => 'Woman',
+    'homme' => 'Man',
+    _ => 'Not specified',
+  };
 
   @override
   String lastActiveLabel(DateTime lastActiveAt) {
@@ -132,12 +172,14 @@ class ZStringsEn extends ZStrings {
   @override
   String get settingsFixedInfoTitle => 'This cannot be changed';
   @override
-  String get settingsFixedInfoBody => 'Your date of birth and gender are set when you sign up, to protect members '
+  String get settingsFixedInfoBody =>
+      'Your date of birth and gender are set when you sign up, to protect members '
       'from fake profiles. If there is a mistake, write to support.';
   @override
   String get settingsPhoneInfoTitle => 'Your phone number';
   @override
-  String get settingsPhoneInfoBody => 'It is only used to sign you in and secure your account. It never appears on '
+  String get settingsPhoneInfoBody =>
+      'It is only used to sign you in and secure your account. It never appears on '
       'your profile. To change it, write to support.';
   @override
   String get settingsChangePhone => 'Change phone number';
@@ -252,7 +294,7 @@ class ZStringsEn extends ZStrings {
   @override
   String get profileVisitorsEmptyTitle => 'No recent visits';
   @override
-  String get profileVisitorsEmptyBody => 'People appear here only when they allow their visit to be identified.';
+  String get profileVisitorsEmptyBody => 'No identifiable visits yet. People using discreet mode do not appear here.';
   @override
   String get profileVisitorsPremiumTitle => 'See who visits your profile';
   @override
@@ -316,7 +358,7 @@ class ZStringsEn extends ZStrings {
   @override
   String get flowerComplimentHint => 'Write a sincere, respectful note (up to 160 characters).';
   @override
-  String get flowerComplimentAction => 'Send flower';
+  String get flowerComplimentAction => 'Send';
   @override
   String flowerComplimentSentTo(String name) => 'Sent to $name.';
   @override
@@ -350,6 +392,9 @@ class ZStringsEn extends ZStrings {
   String notifVisit(int count) => count == 1 ? 'Someone visited your profile.' : '$count new visits.';
   @override
   String get notifPremium => 'Your Premium status changed.';
+  @override
+  String get notifVerifiedProfile =>
+      'Your profile has been verified and approved. It can now appear to compatible members.';
   @override
   String get notifRead => 'Read';
   @override
@@ -409,6 +454,7 @@ class ZStringsEn extends ZStrings {
   @override
   String get notifCategoryPremium => 'Account and Premium';
   @override
+  String get notifCategoryVerification => 'Profile verification';
   @override
   String get notifPreferencesSaved => 'Preferences saved.';
   @override
@@ -434,7 +480,8 @@ class ZStringsEn extends ZStrings {
   @override
   String get walletAdCredits => 'Ad credits';
   @override
-  String get walletAdCreditsBody => 'Earned by choosing to watch an ad. Personal, not transferable, never convertible '
+  String get walletAdCreditsBody =>
+      'Earned by choosing to watch an ad. Personal, not transferable, never convertible '
       'into money.';
   @override
   String walletSwipes(int n) => '$n extra swipes earned';
@@ -463,7 +510,8 @@ class ZStringsEn extends ZStrings {
   @override
   String get rewardedConfirmTitle => 'Watch an ad?';
   @override
-  String rewardedConfirmBody(String label, int amount) => 'A short ad, then $label +$amount, credited after Google '
+  String rewardedConfirmBody(String label, int amount) =>
+      'A short ad, then $label +$amount, credited after Google '
       'verifies it. The reward is personal and not transferable.';
   @override
   String get rewardedWatch => 'Watch';
@@ -556,8 +604,8 @@ class ZStringsEn extends ZStrings {
   String lockDelay(int seconds) => seconds == 0
       ? 'Immediately'
       : seconds < 120
-          ? 'After 1 minute'
-          : 'After ${seconds ~/ 60} minutes';
+      ? 'After 1 minute'
+      : 'After ${seconds ~/ 60} minutes';
 
   // ── Shop
   @override
@@ -612,16 +660,17 @@ class ZStringsEn extends ZStrings {
   @override
   String get languageTitle => 'App language';
   @override
-  String get languageIntro => 'Choose the language of the ZAYA screens. It does not change the languages you speak, '
+  String get languageIntro =>
+      'Choose the language of the ZAYA screens. It does not change the languages you speak, '
       'shown on your profile.';
   @override
   String languageName(AppLanguage language) => switch (language) {
-        AppLanguage.fr => 'French',
-        AppLanguage.en => 'English',
-        AppLanguage.pular => 'Pular',
-        AppLanguage.maninka => 'Maninka',
-        AppLanguage.soso => 'Susu',
-      };
+    AppLanguage.fr => 'French',
+    AppLanguage.en => 'English',
+    AppLanguage.pular => 'Pular',
+    AppLanguage.maninka => 'Maninka',
+    AppLanguage.soso => 'Susu',
+  };
   @override
   String get languageComingSoon => 'Coming soon';
   @override
@@ -655,7 +704,8 @@ class ZStringsEn extends ZStrings {
   @override
   String get helpSafetyTitle => 'A safety problem?';
   @override
-  String get helpSafetyBody => 'Threats, blackmail, requests for money, photos shared without consent: report it, it '
+  String get helpSafetyBody =>
+      'Threats, blackmail, requests for money, photos shared without consent: report it, it '
       'will be handled first.';
   @override
   String get helpSafetyButton => 'Report a safety problem';
@@ -669,14 +719,14 @@ class ZStringsEn extends ZStrings {
   String get supportCategoryLabel => 'Subject';
   @override
   String supportCategory(String category) => switch (category) {
-        'account' => 'My account',
-        'verification' => 'Profile verification',
-        'payment' => 'Subscription or payment',
-        'safety' => 'Safety problem',
-        'translation' => 'Translation error',
-        'bug' => 'Technical problem',
-        _ => 'Other',
-      };
+    'account' => 'My account',
+    'verification' => 'Profile verification',
+    'payment' => 'Subscription or payment',
+    'safety' => 'Safety problem',
+    'translation' => 'Translation error',
+    'bug' => 'Technical problem',
+    _ => 'Other',
+  };
   @override
   String get supportMessageHint => 'Describe your request…';
   @override
@@ -688,7 +738,8 @@ class ZStringsEn extends ZStrings {
   @override
   String get supportSent => 'Request sent. You can follow the answer in “My requests”.';
   @override
-  String get supportRateLimited => 'You have sent several requests today. Try again tomorrow, or add to an existing '
+  String get supportRateLimited =>
+      'You have sent several requests today. Try again tomorrow, or add to an existing '
       'request.';
   @override
   String get supportMessageTooShort => 'Describe your request in a few words (at least 10 characters).';
@@ -700,11 +751,11 @@ class ZStringsEn extends ZStrings {
   String get myRequestsEmptyBody => 'Your requests to support and their answers will appear here.';
   @override
   String supportStatus(String status) => switch (status) {
-        'in_progress' => 'In progress',
-        'answered' => 'Answered',
-        'closed' => 'Closed',
-        _ => 'Sent',
-      };
+    'in_progress' => 'In progress',
+    'answered' => 'Answered',
+    'closed' => 'Closed',
+    _ => 'Sent',
+  };
   @override
   String get supportReplyLabel => 'Answer from support';
 
@@ -724,22 +775,24 @@ class ZStringsEn extends ZStrings {
   @override
   String get onbProfessionOther => 'Other profession (optional)';
   @override
-  String get onbListUnavailable => 'The list could not be loaded. You can skip this step and complete your profile '
+  String get onbListUnavailable =>
+      'The list could not be loaded. You can skip this step and complete your profile '
       'later.';
 
   // ── End of sign-up and sign-in code
   @override
   String get signupDoneTitle => 'Your profile is created';
   @override
-  String get signupDoneBody => 'It will be shown to other members once the ZAYA team has verified it: add your '
+  String get signupDoneBody =>
+      'It will be shown to other members once the ZAYA team has verified it: add your '
       'photos, then take a check selfie. The selfie never appears on your profile.';
   @override
   List<String> get photoTips => const [
-        'Your face clearly visible, no sunglasses',
-        'Only you in the main photo',
-        'Recent photos, of you only',
-        'Nothing suggestive, and no contact details in photos',
-      ];
+    'Your face clearly visible, no sunglasses',
+    'Only you in the main photo',
+    'Recent photos, of you only',
+    'Nothing suggestive, and no contact details in photos',
+  ];
   @override
   String get signupDoneAddPhotos => 'Add my photos';
   @override
@@ -757,7 +810,8 @@ class ZStringsEn extends ZStrings {
   @override
   String get endedMatchesEntrySubtitle => 'Read an old conversation, report if needed';
   @override
-  String get endedMatchesExplain => 'When a match ends, the conversation closes for both of you: no more messages can '
+  String get endedMatchesExplain =>
+      'When a match ends, the conversation closes for both of you: no more messages can '
       'be sent. You can read your old messages and report the person if needed. They are kept for safety and for '
       'handling reports.';
   @override
@@ -820,16 +874,16 @@ class ZStringsEn extends ZStrings {
   String get chatAnimatedStickerHint => 'Tap an animation to send it';
   @override
   String chatAnimatedStickerName(String stickerId) => switch (stickerId) {
-        'heart_bounce' => 'Beating heart',
-        'laugh_shake' => 'Laughing',
-        'kiss_pulse' => 'Kiss',
-        'hug_squeeze' => 'Hug',
-        'party_spin' => 'Party',
-        'prayer_bounce' => 'Thanks',
-        'rose_sway' => 'Rose',
-        'fire_flicker' => 'Fire',
-        _ => 'Animation',
-      };
+    'heart_bounce' => 'Beating heart',
+    'laugh_shake' => 'Laughing',
+    'kiss_pulse' => 'Kiss',
+    'hug_squeeze' => 'Hug',
+    'party_spin' => 'Party',
+    'prayer_bounce' => 'Thanks',
+    'rose_sway' => 'Rose',
+    'fire_flicker' => 'Fire',
+    _ => 'Animation',
+  };
   @override
   String get chatReplySuggestionsTitle => 'Suggested replies';
   @override
@@ -846,7 +900,7 @@ class ZStringsEn extends ZStrings {
       return const [
         'I’m doing well, thank you 😊 And you?',
         'My day is going well. How about yours?',
-        'Thanks for asking 🙂'
+        'Thanks for asking 🙂',
       ];
     }
     if (RegExp(r'\b(marriage|relationship|commitment|serious|future)\b').hasMatch(text)) {
@@ -907,10 +961,10 @@ class ZStringsEn extends ZStrings {
   String get legalTitle => 'Legal documents';
   @override
   String legalKind(String kind) => switch (kind) {
-        'tos' => 'Terms of use',
-        'privacy' => 'Privacy policy',
-        _ => 'Community rules',
-      };
+    'tos' => 'Terms of use',
+    'privacy' => 'Privacy policy',
+    _ => 'Community rules',
+  };
   @override
   String legalVersion(String version, String date) => 'Version $version · published on $date';
   @override
@@ -945,7 +999,7 @@ class ZStringsEn extends ZStrings {
   @override
   String get exploreVisitedTitle => 'Profiles you visited';
   @override
-  String get exploreVisitedEmpty => 'Profiles you open will appear here.';
+  String get exploreVisitedEmpty => 'Open a profile to find it here later.';
   @override
   String get exploreLikedTitle => 'Profiles you liked';
   @override
@@ -957,7 +1011,7 @@ class ZStringsEn extends ZStrings {
   @override
   String get exploreReceivedLikesPremiumBody => 'See who liked your profile with ZAYA Premium.';
   @override
-  String get exploreReceivedLikesPremiumAction => 'View likes';
+  String get exploreReceivedLikesPremiumAction => 'View with Premium';
   @override
   String exploreReceivedLikesCount(int count) => count == 1 ? '1 like' : '$count likes';
   @override
@@ -981,7 +1035,7 @@ class ZStringsEn extends ZStrings {
   @override
   String get exploreComplimentSuggestionsEmpty => 'No new compatible profiles to compliment right now.';
   @override
-  String get exploreComplimentAction => 'Compliment';
+  String get exploreComplimentAction => 'Send';
   @override
   String exploreComplimentAlreadySent(String name) => 'You have already sent your interest to $name.';
   @override
@@ -989,7 +1043,7 @@ class ZStringsEn extends ZStrings {
   @override
   String get exploreNewMembersEmpty => 'New compatible members will appear here.';
   @override
-  String get exploreActivityUnavailable => 'This section is temporarily unavailable.';
+  String get exploreActivityUnavailable => 'Could not load this section. Check your connection and try again.';
   @override
   String get exploreDiscoverProfilesAction => 'Discover profiles';
   @override
@@ -1004,6 +1058,12 @@ class ZStringsEn extends ZStrings {
   String get exploreEventsEmptyTitle => 'No events yet';
   @override
   String get exploreEventsEmptyBody => 'Events posted in your communities will appear here.';
+  @override
+  String get communitiesUnavailableTitle => 'No communities available';
+  @override
+  String get communitiesUnavailableBody => 'Discussion spaces will appear here when they are available.';
+  @override
+  String get communityRetryAction => 'Retry';
   @override
   String get countryGuinea => 'Guinea';
   @override

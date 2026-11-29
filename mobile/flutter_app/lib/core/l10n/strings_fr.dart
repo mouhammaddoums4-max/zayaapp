@@ -79,28 +79,69 @@ class ZStringsFr extends ZStrings {
   String get marriageIntentGetToKnowLabel => 'Se connaître';
   @override
   String marriageIntentOption(String group, String key) => switch ('$group:$key') {
-        'know:1_2_months' => '1 à 2 mois',
-        'know:3_4_months' => '3 à 4 mois',
-        'know:4_12_months' => '4 à 12 mois',
-        'know:1_2_years' => '1 à 2 ans',
-        'family:immediately' => 'Immédiatement',
-        'family:together' => 'À définir ensemble',
-        'family:later' => 'Plus tard',
-        'plan:1_2_months' => '1 à 2 mois',
-        'plan:3_4_months' => '3 à 4 mois',
-        'plan:4_12_months' => '4 à 12 mois',
-        'plan:1_2_years' => '1 à 2 ans',
-        'plan:3_4_years' => '3 à 4 ans',
-        'plan:over_4_years' => 'Plus de 4 ans',
-        'plan:together' => 'À définir ensemble',
-        _ => key,
-      };
+    'know:1_2_months' => '1 à 2 mois',
+    'know:3_4_months' => '3 à 4 mois',
+    'know:4_12_months' => '4 à 12 mois',
+    'know:1_2_years' => '1 à 2 ans',
+    'family:immediately' => 'Immédiatement',
+    'family:together' => 'À définir ensemble',
+    'family:later' => 'Plus tard',
+    'plan:1_2_months' => '1 à 2 mois',
+    'plan:3_4_months' => '3 à 4 mois',
+    'plan:4_12_months' => '4 à 12 mois',
+    'plan:1_2_years' => '1 à 2 ans',
+    'plan:3_4_years' => '3 à 4 ans',
+    'plan:over_4_years' => 'Plus de 4 ans',
+    'plan:together' => 'À définir ensemble',
+    _ => key,
+  };
+  @override
+  String get profileVerificationBenefitsTitle => 'Pourquoi faire vérifier mon profil ?';
+  @override
+  String get profileVerificationBenefitsBody =>
+      'Après validation, votre profil peut être proposé aux personnes compatibles dans Mariage et recevoir des likes. '
+      'Le badge vérifié rassure les autres membres. Vous verrez le nombre de likes reçus ; l’identité des personnes '
+      'qui vous ont aimé dépend de votre abonnement. Vos photos sont examinées avant leur publication.';
+  @override
+  String get verificationCameraTitle => 'Vérification de présence';
+  @override
+  String get verificationCameraIntro => 'Placez votre visage dans le cercle et suivez le geste demandé.';
+  @override
+  String get verificationCameraPermission => 'Autorisez l’accès à la caméra dans les réglages du téléphone.';
+  @override
+  String get verificationCameraUnavailable =>
+      'La caméra n’est pas disponible. Vérifiez son autorisation puis réessayez.';
+  @override
+  String get verificationCameraNoFace => 'Placez un seul visage au centre du cercle.';
+  @override
+  String get verificationCameraMultipleFaces => 'Une seule personne doit apparaître dans le cadre.';
+  @override
+  String get verificationCameraCenterFace => 'Recentrez votre visage dans le cercle.';
+  @override
+  String get verificationCameraBlink => 'Clignez des yeux, puis gardez le visage face à l’écran.';
+  @override
+  String get verificationCameraTurnHead => 'Tournez doucement la tête, puis revenez face à l’écran.';
+  @override
+  String get verificationCameraReady => 'Présence confirmée. Vous pouvez prendre le selfie.';
+  @override
+  String get verificationCameraAnalyzing => 'Analyse en cours…';
+  @override
+  String get verificationCameraCapture => 'Prendre le selfie';
+  @override
+  String get verificationCameraRetake => 'Reprendre';
+  @override
+  String get verificationCameraUsePhoto => 'Utiliser ce selfie';
+  @override
+  String get verificationCameraRetry => 'Réessayer';
+  @override
+  String get verificationCameraLocalProcessing =>
+      'Le contrôle du visage se fait sur ce téléphone. Seul le selfie choisi est envoyé à l’équipe de vérification.';
   @override
   String genderLabel(String gender) => switch (gender) {
-        'femme' => 'Femme',
-        'homme' => 'Homme',
-        _ => 'Non renseigné',
-      };
+    'femme' => 'Femme',
+    'homme' => 'Homme',
+    _ => 'Non renseigné',
+  };
 
   @override
   String lastActiveLabel(DateTime lastActiveAt) {
@@ -139,7 +180,8 @@ class ZStringsFr extends ZStrings {
   @override
   String get settingsPhoneInfoTitle => 'Votre numéro de téléphone';
   @override
-  String get settingsPhoneInfoBody => 'Il sert uniquement à vous connecter et à sécuriser votre compte. Il n’apparaît '
+  String get settingsPhoneInfoBody =>
+      'Il sert uniquement à vous connecter et à sécuriser votre compte. Il n’apparaît '
       'jamais sur votre profil. Pour le changer, écrivez à l’assistance.';
   @override
   String get settingsChangePhone => 'Changer de numéro';
@@ -221,7 +263,8 @@ class ZStringsFr extends ZStrings {
   @override
   String get updateRequiredTitle => 'Mise à jour nécessaire';
   @override
-  String updateRequiredBody(String current, String latest) => 'Votre version ($current) n’est plus prise en '
+  String updateRequiredBody(String current, String latest) =>
+      'Votre version ($current) n’est plus prise en '
       'charge. Installez la version $latest pour continuer à utiliser ZAYA en toute sécurité.';
   @override
   String get updateNow => 'Mettre à jour';
@@ -256,7 +299,7 @@ class ZStringsFr extends ZStrings {
   String get profileVisitorsEmptyTitle => 'Aucune visite récente';
   @override
   String get profileVisitorsEmptyBody =>
-      'Les personnes apparaissent ici si elles autorisent l’identification de leur visite.';
+      'Aucune visite identifiable pour le moment. Les personnes en mode discret n’apparaissent pas ici.';
   @override
   String get profileVisitorsPremiumTitle => 'Découvrez qui visite votre profil';
   @override
@@ -320,7 +363,7 @@ class ZStringsFr extends ZStrings {
   @override
   String get flowerComplimentHint => 'Écrivez un mot sincère et respectueux (160 caractères maximum).';
   @override
-  String get flowerComplimentAction => 'Envoyer la fleur';
+  String get flowerComplimentAction => 'Envoyer';
   @override
   String flowerComplimentSentTo(String name) => 'Envoyé à $name.';
   @override
@@ -355,6 +398,9 @@ class ZStringsFr extends ZStrings {
   String notifVisit(int count) => count == 1 ? 'Quelqu’un a visité votre profil.' : '$count nouvelles visites.';
   @override
   String get notifPremium => 'Votre statut Premium a changé.';
+  @override
+  String get notifVerifiedProfile =>
+      'Votre profil a été vérifié et validé. Il peut maintenant apparaître aux membres compatibles.';
   @override
   String get notifRead => 'Lue';
   @override
@@ -414,6 +460,7 @@ class ZStringsFr extends ZStrings {
   @override
   String get notifCategoryPremium => 'Compte et Premium';
   @override
+  String get notifCategoryVerification => 'Vérification du profil';
   @override
   String get notifPreferencesSaved => 'Préférences enregistrées.';
   @override
@@ -440,7 +487,8 @@ class ZStringsFr extends ZStrings {
   @override
   String get walletAdCredits => 'Crédits publicitaires';
   @override
-  String get walletAdCreditsBody => 'Gagnés en regardant volontairement une publicité. Personnels, non transférables, '
+  String get walletAdCreditsBody =>
+      'Gagnés en regardant volontairement une publicité. Personnels, non transférables, '
       'jamais convertibles en argent.';
   @override
   String walletSwipes(int n) => '$n swipes supplémentaires gagnés';
@@ -469,7 +517,8 @@ class ZStringsFr extends ZStrings {
   @override
   String get rewardedConfirmTitle => 'Regarder une publicité ?';
   @override
-  String rewardedConfirmBody(String label, int amount) => 'Une courte publicité, puis $label +$amount, '
+  String rewardedConfirmBody(String label, int amount) =>
+      'Une courte publicité, puis $label +$amount, '
       'crédités après vérification par Google. La récompense est personnelle et non transférable.';
   @override
   String get rewardedWatch => 'Regarder';
@@ -562,8 +611,8 @@ class ZStringsFr extends ZStrings {
   String lockDelay(int seconds) => seconds == 0
       ? 'Immédiatement'
       : seconds < 120
-          ? 'Après 1 minute'
-          : 'Après ${seconds ~/ 60} minutes';
+      ? 'Après 1 minute'
+      : 'Après ${seconds ~/ 60} minutes';
 
   // ── Boutique
   @override
@@ -618,16 +667,17 @@ class ZStringsFr extends ZStrings {
   @override
   String get languageTitle => 'Langue de l’application';
   @override
-  String get languageIntro => 'Choisissez la langue des écrans de ZAYA. Elle ne change pas les langues parlées '
+  String get languageIntro =>
+      'Choisissez la langue des écrans de ZAYA. Elle ne change pas les langues parlées '
       'indiquées sur votre profil.';
   @override
   String languageName(AppLanguage language) => switch (language) {
-        AppLanguage.fr => 'Français',
-        AppLanguage.en => 'Anglais',
-        AppLanguage.pular => 'Poular',
-        AppLanguage.maninka => 'Malinké',
-        AppLanguage.soso => 'Soussou',
-      };
+    AppLanguage.fr => 'Français',
+    AppLanguage.en => 'Anglais',
+    AppLanguage.pular => 'Poular',
+    AppLanguage.maninka => 'Malinké',
+    AppLanguage.soso => 'Soussou',
+  };
   @override
   String get languageComingSoon => 'Bientôt disponible';
   @override
@@ -661,7 +711,8 @@ class ZStringsFr extends ZStrings {
   @override
   String get helpSafetyTitle => 'Un problème de sécurité ?';
   @override
-  String get helpSafetyBody => 'Menace, chantage, demande d’argent, photo diffusée sans accord : signalez-le, '
+  String get helpSafetyBody =>
+      'Menace, chantage, demande d’argent, photo diffusée sans accord : signalez-le, '
       'il sera traité en priorité.';
   @override
   String get helpSafetyButton => 'Signaler un problème de sécurité';
@@ -675,14 +726,14 @@ class ZStringsFr extends ZStrings {
   String get supportCategoryLabel => 'Sujet';
   @override
   String supportCategory(String category) => switch (category) {
-        'account' => 'Mon compte',
-        'verification' => 'Vérification du profil',
-        'payment' => 'Abonnement ou paiement',
-        'safety' => 'Problème de sécurité',
-        'translation' => 'Erreur de traduction',
-        'bug' => 'Problème technique',
-        _ => 'Autre',
-      };
+    'account' => 'Mon compte',
+    'verification' => 'Vérification du profil',
+    'payment' => 'Abonnement ou paiement',
+    'safety' => 'Problème de sécurité',
+    'translation' => 'Erreur de traduction',
+    'bug' => 'Problème technique',
+    _ => 'Autre',
+  };
   @override
   String get supportMessageHint => 'Décrivez votre demande…';
   @override
@@ -694,7 +745,8 @@ class ZStringsFr extends ZStrings {
   @override
   String get supportSent => 'Demande envoyée. Vous suivrez la réponse dans « Mes demandes ».';
   @override
-  String get supportRateLimited => 'Vous avez envoyé plusieurs demandes aujourd’hui. Réessayez demain, ou complétez '
+  String get supportRateLimited =>
+      'Vous avez envoyé plusieurs demandes aujourd’hui. Réessayez demain, ou complétez '
       'une demande existante.';
   @override
   String get supportMessageTooShort => 'Décrivez votre demande en quelques mots (10 caractères au moins).';
@@ -706,11 +758,11 @@ class ZStringsFr extends ZStrings {
   String get myRequestsEmptyBody => 'Vos demandes à l’assistance et leurs réponses apparaîtront ici.';
   @override
   String supportStatus(String status) => switch (status) {
-        'in_progress' => 'En cours de traitement',
-        'answered' => 'Réponse reçue',
-        'closed' => 'Clôturée',
-        _ => 'Envoyée',
-      };
+    'in_progress' => 'En cours de traitement',
+    'answered' => 'Réponse reçue',
+    'closed' => 'Clôturée',
+    _ => 'Envoyée',
+  };
   @override
   String get supportReplyLabel => 'Réponse de l’assistance';
 
@@ -730,22 +782,24 @@ class ZStringsFr extends ZStrings {
   @override
   String get onbProfessionOther => 'Autre profession (facultatif)';
   @override
-  String get onbListUnavailable => 'La liste n’a pas pu être chargée. Vous pouvez passer cette étape et compléter '
+  String get onbListUnavailable =>
+      'La liste n’a pas pu être chargée. Vous pouvez passer cette étape et compléter '
       'votre profil plus tard.';
 
   // ── Fin d'inscription et code de connexion
   @override
   String get signupDoneTitle => 'Votre profil est créé';
   @override
-  String get signupDoneBody => 'Il sera proposé aux autres membres une fois vérifié par l’équipe ZAYA : ajoutez vos '
+  String get signupDoneBody =>
+      'Il sera proposé aux autres membres une fois vérifié par l’équipe ZAYA : ajoutez vos '
       'photos, puis prenez un selfie de contrôle. Le selfie n’apparaît jamais sur votre profil.';
   @override
   List<String> get photoTips => const [
-        'Votre visage bien visible, sans lunettes de soleil',
-        'Vous seul(e) sur la photo principale',
-        'Des photos récentes, de vous uniquement',
-        'Rien de suggestif, ni coordonnées sur les photos',
-      ];
+    'Votre visage bien visible, sans lunettes de soleil',
+    'Vous seul(e) sur la photo principale',
+    'Des photos récentes, de vous uniquement',
+    'Rien de suggestif, ni coordonnées sur les photos',
+  ];
   @override
   String get signupDoneAddPhotos => 'Ajouter mes photos';
   @override
@@ -763,7 +817,8 @@ class ZStringsFr extends ZStrings {
   @override
   String get endedMatchesEntrySubtitle => 'Relire une ancienne conversation, signaler si besoin';
   @override
-  String get endedMatchesExplain => 'Quand un match prend fin, la conversation est fermée pour vous deux : plus aucun '
+  String get endedMatchesExplain =>
+      'Quand un match prend fin, la conversation est fermée pour vous deux : plus aucun '
       'message ne peut être envoyé. Vous pouvez relire vos anciens messages et signaler la personne si besoin. Ils '
       'sont conservés pour la sécurité et le traitement des signalements.';
   @override
@@ -827,16 +882,16 @@ class ZStringsFr extends ZStrings {
   String get chatAnimatedStickerHint => 'Touchez une animation pour l’envoyer';
   @override
   String chatAnimatedStickerName(String stickerId) => switch (stickerId) {
-        'heart_bounce' => 'Cœur qui bat',
-        'laugh_shake' => 'Rire',
-        'kiss_pulse' => 'Bisou',
-        'hug_squeeze' => 'Câlin',
-        'party_spin' => 'Fête',
-        'prayer_bounce' => 'Merci',
-        'rose_sway' => 'Rose',
-        'fire_flicker' => 'Feu',
-        _ => 'Animation',
-      };
+    'heart_bounce' => 'Cœur qui bat',
+    'laugh_shake' => 'Rire',
+    'kiss_pulse' => 'Bisou',
+    'hug_squeeze' => 'Câlin',
+    'party_spin' => 'Fête',
+    'prayer_bounce' => 'Merci',
+    'rose_sway' => 'Rose',
+    'fire_flicker' => 'Feu',
+    _ => 'Animation',
+  };
   @override
   String get chatReplySuggestionsTitle => 'Suggestions de réponse';
   @override
@@ -918,10 +973,10 @@ class ZStringsFr extends ZStrings {
   String get legalTitle => 'Documents légaux';
   @override
   String legalKind(String kind) => switch (kind) {
-        'tos' => 'Conditions d’utilisation',
-        'privacy' => 'Politique de confidentialité',
-        _ => 'Règles communautaires',
-      };
+    'tos' => 'Conditions d’utilisation',
+    'privacy' => 'Politique de confidentialité',
+    _ => 'Règles communautaires',
+  };
   @override
   String legalVersion(String version, String date) => 'Version $version · publiée le $date';
   @override
@@ -956,7 +1011,7 @@ class ZStringsFr extends ZStrings {
   @override
   String get exploreVisitedTitle => 'Profils visités';
   @override
-  String get exploreVisitedEmpty => 'Les profils que vous ouvrez apparaîtront ici.';
+  String get exploreVisitedEmpty => 'Ouvrez une fiche de profil pour la retrouver ici.';
   @override
   String get exploreLikedTitle => 'Profils aimés';
   @override
@@ -969,7 +1024,7 @@ class ZStringsFr extends ZStrings {
   String get exploreReceivedLikesPremiumBody =>
       'Les identités des personnes qui vous aiment sont réservées à ZAYA Premium.';
   @override
-  String get exploreReceivedLikesPremiumAction => 'Voir les likes';
+  String get exploreReceivedLikesPremiumAction => 'Voir avec Premium';
   @override
   String exploreReceivedLikesCount(int count) => count == 1 ? '1 like' : '$count likes';
   @override
@@ -993,7 +1048,7 @@ class ZStringsFr extends ZStrings {
   @override
   String get exploreComplimentSuggestionsEmpty => 'Aucun nouveau profil compatible à complimenter pour le moment.';
   @override
-  String get exploreComplimentAction => 'Complimenter';
+  String get exploreComplimentAction => 'Envoyer';
   @override
   String exploreComplimentAlreadySent(String name) => 'Votre intérêt pour $name a déjà été envoyé.';
   @override
@@ -1001,7 +1056,8 @@ class ZStringsFr extends ZStrings {
   @override
   String get exploreNewMembersEmpty => 'Les nouvelles inscriptions compatibles apparaîtront ici.';
   @override
-  String get exploreActivityUnavailable => 'Cette rubrique est momentanément indisponible.';
+  String get exploreActivityUnavailable =>
+      'Impossible de charger cette rubrique. Vérifiez la connexion puis réessayez.';
   @override
   String get exploreDiscoverProfilesAction => 'Découvrir des profils';
   @override
@@ -1016,6 +1072,12 @@ class ZStringsFr extends ZStrings {
   String get exploreEventsEmptyTitle => 'Aucun événement pour le moment';
   @override
   String get exploreEventsEmptyBody => 'Les événements publiés dans vos communautés apparaîtront ici.';
+  @override
+  String get communitiesUnavailableTitle => 'Aucune communauté disponible';
+  @override
+  String get communitiesUnavailableBody => 'Les espaces de discussion apparaîtront ici dès qu’ils seront disponibles.';
+  @override
+  String get communityRetryAction => 'Réessayer';
   @override
   String get countryGuinea => 'Guinée';
   @override

@@ -130,6 +130,7 @@ abstract class ZayaRepository {
   Future<List<DiscoveryProfile>> sentLikesActivity();
   Future<List<DiscoveryProfile>> viewedProfiles();
   Future<List<DiscoveryProfile>> newMembers();
+  Future<List<DiscoveryProfile>> nearbyProfiles();
 
   /// Compliments Fleur que j'ai envoyés, avec leur texte personnel filtré par le serveur.
   Future<List<DiscoveryProfile>> sentFlowers();

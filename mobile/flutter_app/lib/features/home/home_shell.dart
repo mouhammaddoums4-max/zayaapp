@@ -24,6 +24,7 @@ import '../mystery/mystery_box_screen.dart';
 import '../mystery/mystery_box_service.dart';
 import '../profile/profile_screen.dart';
 import '../profile/profile_visitors_screen.dart';
+import '../profile/verification_screen.dart';
 import '../likes/likes_screen.dart';
 import '../notifications/notifications_screen.dart';
 import '../notifications/notifications_service.dart';
@@ -154,6 +155,9 @@ class _HomeShellState extends State<HomeShell> with RouteAware, WidgetsBindingOb
         return;
       case 'premium':
         await Navigator.of(context).push(zRoute<void>(const PremiumScreen()));
+        return;
+      case 'verification':
+        await Navigator.of(context).push(zRoute<void>(const VerificationScreen()));
         return;
       case 'community':
         await Navigator.of(context).push(zRoute<void>(const CommunityScreen()));

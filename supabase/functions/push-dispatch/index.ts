@@ -13,10 +13,14 @@ const NOTIFIED_KINDS: Record<string, { title: string; body: string }> = {
   like: { title: 'Nouvel intérêt', body: 'Quelqu’un s’intéresse à votre profil.' },
   visit: { title: 'Visite de profil', body: 'Une personne a consulté votre profil.' },
   premium: { title: 'Mise à jour du compte', body: 'Les informations de votre compte ZAYA ont changé.' },
+  verification: {
+    title: 'Profil vérifié',
+    body: 'Votre profil a été vérifié et validé. Il peut maintenant apparaître aux membres compatibles.',
+  },
 };
 
 const DEFAULT_NOTIFICATION_PREFERENCES: Record<string, boolean> = {
-  message: true, match: true, like: true, visit: true, premium: true,
+  message: true, match: true, like: true, visit: true, premium: true, verification: true,
 };
 
 Deno.serve(async (request) => {

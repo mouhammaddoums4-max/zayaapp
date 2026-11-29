@@ -814,6 +814,13 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   Future<List<DiscoveryProfile>> discoveryFeed() => discoveryFeedFiltered(null);
 
   @override
+  Future<List<DiscoveryProfile>> nearbyProfiles() async {
+    final city = _profile?.city?.trim().toLowerCase();
+    if (city == null || city.isEmpty) return const <DiscoveryProfile>[];
+    return (await discoveryFeed()).where((profile) => profile.city?.trim().toLowerCase() == city).toList();
+  }
+
+  @override
   Future<List<DiscoveryProfile>> discoveryFeedFiltered(String? quickFilter) async {
     if (quickFilter != null && quickFilter != 'verified' && quickFilter != 'soon') {
       throw Exception('INVALID_DISCOVERY_FILTER');

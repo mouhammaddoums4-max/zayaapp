@@ -48,6 +48,24 @@ abstract class ZStrings {
   String get marriageIntentFamilyLabel;
   String get marriageIntentGetToKnowLabel;
   String marriageIntentOption(String group, String key);
+  String get profileVerificationBenefitsTitle;
+  String get profileVerificationBenefitsBody;
+  String get verificationCameraTitle;
+  String get verificationCameraIntro;
+  String get verificationCameraPermission;
+  String get verificationCameraUnavailable;
+  String get verificationCameraNoFace;
+  String get verificationCameraMultipleFaces;
+  String get verificationCameraCenterFace;
+  String get verificationCameraBlink;
+  String get verificationCameraTurnHead;
+  String get verificationCameraReady;
+  String get verificationCameraAnalyzing;
+  String get verificationCameraCapture;
+  String get verificationCameraRetake;
+  String get verificationCameraUsePhoto;
+  String get verificationCameraRetry;
+  String get verificationCameraLocalProcessing;
   String genderLabel(String gender);
   String lastActiveLabel(DateTime lastActiveAt);
 
@@ -168,6 +186,7 @@ abstract class ZStrings {
   String notifMessageFrom(String name, int count);
   String notifVisit(int count);
   String get notifPremium;
+  String get notifVerifiedProfile;
   String get notifRead;
   String get notifUnread;
   String get notifMarkAllRead;
@@ -197,6 +216,7 @@ abstract class ZStrings {
   String get notifCategoryLikes;
   String get notifCategoryVisits;
   String get notifCategoryPremium;
+  String get notifCategoryVerification;
   String get notifPreferencesSaved;
   String get notifPreferencesFailed;
   String inviteMessage(String url);
@@ -456,6 +476,9 @@ abstract class ZStrings {
   String get profileNewMemberBadge;
   String get exploreEventsEmptyTitle;
   String get exploreEventsEmptyBody;
+  String get communitiesUnavailableTitle;
+  String get communitiesUnavailableBody;
+  String get communityRetryAction;
   String get countryGuinea;
   String get distanceUnder5Km;
   String distanceApproximateKm(int distance);

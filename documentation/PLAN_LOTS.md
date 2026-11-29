@@ -164,3 +164,30 @@ Mise en ligne :
 | Communauté non vide de catégories | 0088 | Active la Communauté de préproduction et initialise les 8 espaces de discussion ; aucun faux post n'est créé | Appliquer la migration ; les publications apparaîtront quand les membres publieront |
 | Validation des photos par l'équipe | 0089 | Nouveaux envois forcés en attente ; anciennes photos repassées en attente ; file de revue dans Réglages, avec approbation/refus côté serveur et motif/audit | Appliquer la migration puis valider les photos avant leur retour dans les profils |
 | Annonces Événements et Mariage | 0090 | Emplacements directs et AdMob connectés à `my_ad_settings` ; paramètres serveur : événements tous les 6 éléments, Mariage après 10 profils passés | Appliquer la migration et créer/activer des campagnes dans la régie ; sans campagne ou identifiant AdMob, aucune annonce ne s'affiche |
+
+### Correctif du 29/11/2026 - Explorer / Pour toi
+
+| Bloc | Changement | Vérification / reste |
+|---|---|---|
+| Envoyer un compliment | Au plus 5 profils issus du fil de découverte admissible ; lignes compactes avec photo carrée ; bouton et confirmation libellés « Envoyer » | APK 0.1.21+24 à compiler et installer ; l'envoi reste soumis aux critères et à la validation serveur |
+| Près de toi | RPC `discovery_feed_nearby` cherche dans la même commune tout en conservant les filtres réciproques, les préférences Premium et les exclusions de sécurité | Migration 0091 à appliquer au projet lié ; avant cela l'application utilise un repli sur le fil limité |
+| Likes reçus | Photos des profils en carrés ; identités affichées selon la règle Premium existante | Vérifier les likes avec un compte qui en a réellement reçu ; l'absence de likes ne crée pas de profils fictifs |
+| Visites et Communauté vides | État vide avec action de réessai ; historique enregistré quand une fiche est consultée ; aucune visite ni publication fictive | L'historique dépend des RPC 0080/0084, des réglages de discrétion et des profils encore publiquement visibles ; les catégories Communauté nécessitent 0088 |
+| Largeur Explorer / Événements | Blocs étendus au bord de l'écran ; titres gardent une marge de lecture | Inclus dans l'APK 0.1.21+24 |
+
+### Correctif urgent — likes, intentions et visibilité des profils
+
+| Bloc | Changement | Vérification / reste |
+|---|---|---|
+| Likes reçus | Le chargement du compteur ne masque plus les erreurs derrière une ancienne valeur locale ; la migration 0092 empêche la création de nouveaux likes depuis un compte qui ne serait pas visible au destinataire | Appliquer `mise_a_jour_0092_0092.sql` ; les likes existants restent soumis à la règle de visibilité et de blocage |
+| Intentions de mariage | La sauvegarde vérifie qu'une ligne du profil a bien été modifiée ; le rafraîchissement de session ne transforme plus une sauvegarde réussie en erreur affichée | La migration 0086 doit être présente sur Supabase ; APK 0.1.22+25 à compiler |
+| Avantages de la vérification | Écran de validation : explique visibilité auprès de profils compatibles, réception de likes, badge et revue des photos ; rappelle que l'identité des likes reçus dépend de Premium | Validation réelle du compte 620000002 non exécutée : examen des photos et accès modérateur nécessaires |
+| Diagnostic 620000001 / 620000002 | Script SQL en lecture seule expose compatibilité des filtres, visibilité, interactions antérieures et likes réellement affichables | À exécuter dans SQL Editor du projet de préproduction ; la ville identique seule ne garantit pas l'éligibilité |
+
+### Ajout — selfie en direct et validation du profil
+
+| Bloc | Changement | État / reste |
+|---|---|---|
+| Selfie de vérification | Capture uniquement par caméra avant dans l'application ; cercle de cadrage, détection locale d'un visage, consigne aléatoire de clignement ou mouvement de tête ; aucune image de caméra en direct n'est envoyée | APK 0.1.24+27 compilée et installée sur Android ; parcours selfie à vérifier manuellement sur téléphone ; cette présence basique ne remplace pas une solution anti-usurpation certifiée ; revue manuelle maintenue (B2) |
+| Notification de validation | À la transition du statut vers `approved`, notification dans l'historique et push « Profil vérifié » ; nouvelle préférence de notification et ouverture de l'écran de vérification au toucher | Migration 0093 à appliquer au Supabase lié ; fonction `push-dispatch` à redéployer pour émettre la notification système |
+| Validation du compte 620000002 | Aucune approbation automatique ni validation sans examen des photos | Non exécutée : une personne autorisée doit examiner les photos et statuer dans l'outil d'administration |

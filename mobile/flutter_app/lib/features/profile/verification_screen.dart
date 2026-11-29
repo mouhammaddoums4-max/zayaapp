@@ -1,10 +1,14 @@
-import 'package:material_ui/material_ui.dart';
+import 'dart:typed_data';
+
 import 'package:image_picker/image_picker.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../app.dart';
+import '../../core/l10n/l10n.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/models.dart';
+import 'live_selfie_capture_screen.dart';
 
 /// Vérification du profil : 3 photos minimum, puis un selfie de contrôle examiné par la modération.
 /// Elle est nécessaire pour apparaître dans la découverte (cahier des charges §22.8).
@@ -42,15 +46,12 @@ class _VerificationScreenState extends State<VerificationScreen> {
   Future<void> _sendSelfie() async {
     final session = Session.read(context);
     try {
-      final file = await _picker.pickImage(
-          source: ImageSource.camera,
-          preferredCameraDevice: CameraDevice.front,
-          maxWidth: 1280,
-          maxHeight: 1280,
-          imageQuality: 85);
-      if (file == null || !mounted) return;
+      final bytes = await Navigator.of(context).push<Uint8List>(
+        MaterialPageRoute(builder: (_) => const LiveSelfieCaptureScreen()),
+      );
+      if (bytes == null || !mounted) return;
       setState(() => _busy = true);
-      final status = await session.repo.requestVerification(await file.readAsBytes());
+      final status = await session.repo.requestVerification(bytes);
       await session.refresh();
       if (!mounted) return;
       showZayaSnack(
@@ -81,6 +82,26 @@ class _VerificationScreenState extends State<VerificationScreen> {
       body: SafeArea(
         child: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 24), children: [
           _statusBanner(me),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: ZColors.primarySoft,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: ZColors.primary.withValues(alpha: 0.18)),
+            ),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Icon(Icons.verified_user_outlined, color: ZColors.primaryDark),
+              const SizedBox(width: 12),
+              Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(context.s.profileVerificationBenefitsTitle,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 5),
+                Text(context.s.profileVerificationBenefitsBody, style: Theme.of(context).textTheme.bodySmall),
+              ])),
+            ]),
+          ),
           const SizedBox(height: 18),
           _Step(
             number: 1,

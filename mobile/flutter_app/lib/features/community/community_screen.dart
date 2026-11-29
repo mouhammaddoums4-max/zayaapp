@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app.dart';
+import '../../core/l10n/l10n.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -217,7 +218,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
           const SizedBox(width: 4),
         ],
       ),
-      bottomNavigationBar: _disabled
+      bottomNavigationBar: _disabled || (_communities.isEmpty && !_loading)
           ? null
           : SafeArea(
               top: false,
@@ -284,7 +285,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                       onNotifications: () => _notifications(_selectedCommunity!),
                     ),
                   )
-                else if (!_loading && _error == null && !_communities.any((c) => c.joined))
+                else if (_communities.isNotEmpty && !_loading && _error == null && !_communities.any((c) => c.joined))
                   SliverToBoxAdapter(child: _JoinPrompt(onTap: _openCommunities)),
                 ..._feed(),
                 const SliverToBoxAdapter(child: SizedBox(height: 96)),
@@ -344,6 +345,19 @@ class _CommunityScreenState extends State<CommunityScreen> {
             title: 'Connexion interrompue',
             message: _error!,
             action: FilledButton(onPressed: _load, child: const Text('Réessayer')),
+          ),
+        ),
+      ];
+    }
+    if (_communities.isEmpty) {
+      return [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: EmptyState(
+            icon: Icons.groups_outlined,
+            title: context.s.communitiesUnavailableTitle,
+            message: context.s.communitiesUnavailableBody,
+            action: FilledButton(onPressed: _load, child: Text(context.s.communityRetryAction)),
           ),
         ),
       ];

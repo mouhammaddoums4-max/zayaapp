@@ -277,12 +277,24 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
     required String? planTiming,
     required String? note,
   }) async {
-    await _db.from('profiles').update({
-      'marriage_get_to_know_timing': getToKnowTiming,
-      'marriage_family_involvement': familyInvolvement,
-      'marriage_plan_timing': planTiming,
-      'marriage_intention_note': note?.trim().isEmpty == true ? null : note?.trim(),
-    }).eq('id', _uid);
+    try {
+      final updated = await _db
+          .from('profiles')
+          .update({
+            'marriage_get_to_know_timing': getToKnowTiming,
+            'marriage_family_involvement': familyInvolvement,
+            'marriage_plan_timing': planTiming,
+            'marriage_intention_note': note?.trim().isEmpty == true ? null : note?.trim(),
+          })
+          .eq('id', _uid)
+          .select('id');
+      if (updated.isEmpty) throw Exception('PROFILE_UPDATE_NOT_APPLIED');
+    } on PostgrestException catch (error) {
+      if (error.code == '42703' || error.code == 'PGRST204') {
+        throw Exception('MARRIAGE_INTENT_SCHEMA_MISSING');
+      }
+      rethrow;
+    }
   }
 
   @override
@@ -319,8 +331,7 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   }
 
   @override
-  Future<bool> canModerateProfilePhotos() async =>
-      (await _db.rpc('can_moderate_profile_photos')) as bool? ?? false;
+  Future<bool> canModerateProfilePhotos() async => (await _db.rpc('can_moderate_profile_photos')) as bool? ?? false;
 
   @override
   Future<List<ProfilePhotoReview>> pendingProfilePhotos() async {
@@ -478,6 +489,12 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
     final rows = filter == null
         ? await _db.rpc('discovery_feed', params: {'p_limit': 50}) as List
         : await _db.rpc('discovery_feed_quick_filter', params: {'p_filter': filter, 'p_limit': 30}) as List;
+    return [for (final r in rows) DiscoveryProfile.fromRow(Map<String, dynamic>.from(r as Map))];
+  }
+
+  @override
+  Future<List<DiscoveryProfile>> nearbyProfiles() async {
+    final rows = await _db.rpc('discovery_feed_nearby', params: {'p_limit': 50}) as List;
     return [for (final r in rows) DiscoveryProfile.fromRow(Map<String, dynamic>.from(r as Map))];
   }
 

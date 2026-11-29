@@ -492,6 +492,10 @@ void showZayaSnack(BuildContext context, String message, {bool error = false}) {
 const _knownErrors = <String, String>{
   'AGE_MINIMUM_18': 'ZAYA est réservé aux personnes de 18 ans et plus.',
   'PROFILE_NOT_ACTIVE': 'Votre profil doit être actif pour effectuer cette action.',
+  'PROFILE_NOT_READY': 'Complétez et faites valider votre profil et vos photos avant d’envoyer un like.',
+  'PROFILE_UPDATE_NOT_APPLIED': 'La mise à jour n’a pas été enregistrée. Vérifiez votre connexion et réessayez.',
+  'MARRIAGE_INTENT_SCHEMA_MISSING':
+      'La mise à jour des intentions n’est pas encore installée sur le serveur (migration 0086).',
   'TARGET_UNAVAILABLE': 'Ce profil n’est plus disponible.',
   'PROFILE_NOT_FOUND': 'Ce profil n’est plus disponible.',
   'MATCH_ENDED': 'Cette conversation est terminée.',

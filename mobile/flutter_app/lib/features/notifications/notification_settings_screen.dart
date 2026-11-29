@@ -135,6 +135,11 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                         value: preferences.categories['premium']!,
                         enabled: preferences.pushEnabled && !_saving,
                         onChanged: (v) => unawaited(_change(preferences, 'premium', v))),
+                    _PreferenceSwitch(
+                        title: s.notifCategoryVerification,
+                        value: preferences.categories['verification']!,
+                        enabled: preferences.pushEnabled && !_saving,
+                        onChanged: (v) => unawaited(_change(preferences, 'verification', v))),
                   ],
                 ),
                 if (_saving) ...[

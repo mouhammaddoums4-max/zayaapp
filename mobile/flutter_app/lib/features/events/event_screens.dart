@@ -94,7 +94,7 @@ class _EventsTabState extends State<EventsTab> {
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done && !snapshot.hasError) {
             return ListView.separated(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.zero,
               itemCount: 4,
               separatorBuilder: (_, __) => const SizedBox(height: 12),
               itemBuilder: (_, __) => const Skeleton(height: 152, radius: 20),
@@ -130,7 +130,7 @@ class _EventsTabState extends State<EventsTab> {
             ),
             if (data.canManage)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                padding: const EdgeInsets.fromLTRB(0, 0, 0, 8),
                 child: SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
@@ -158,7 +158,7 @@ class _EventsTabState extends State<EventsTab> {
                     : ListenableBuilder(
                         listenable: _ads,
                         builder: (context, _) => ListView(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                          padding: const EdgeInsets.fromLTRB(0, 12, 0, 24),
                           children: [
                             for (var index = 0; index < events.length; index++) ...[
                               _EventCard(
@@ -200,6 +200,7 @@ class _EventCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
+        margin: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => Navigator.of(context).push<void>(zRoute<void>(EventDetailScreen(event: event))),

@@ -2,6 +2,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app.dart';
+import '../../core/l10n/l10n.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -126,37 +127,44 @@ class _CommunitiesScreenState extends State<CommunitiesScreen> {
                   message: _error!,
                   action: FilledButton(onPressed: _load, child: const Text('Réessayer')),
                 ))
-          : RefreshIndicator(
-              color: ZColors.primary,
-              onRefresh: _load,
-              child: ListView.builder(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                itemCount: items.length + 1,
-                itemBuilder: (context, i) {
-                  if (i == 0) {
-                    return Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 0, 4, 14),
-                      child: Text(
-                        'Rejoignez les communautés qui vous intéressent : leurs publications composent votre fil '
-                        '« Pour vous ».',
-                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: ZColors.muted),
-                      ),
-                    );
-                  }
-                  final c = items[i - 1];
-                  return FadeSlideIn(
-                    index: i,
-                    child: _CommunityTile(
-                      community: c,
-                      busy: _busy.contains(c.id),
-                      onOpen: () => Navigator.of(context).pop(c.id),
-                      onToggle: () => _toggle(c),
-                      onNotifications: () => _notifications(c),
-                    ),
-                  );
-                },
-              ),
-            ),
+          : items.isEmpty
+              ? EmptyState(
+                  icon: Icons.groups_outlined,
+                  title: context.s.communitiesUnavailableTitle,
+                  message: context.s.communitiesUnavailableBody,
+                  action: FilledButton(onPressed: _load, child: Text(context.s.communityRetryAction)),
+                )
+              : RefreshIndicator(
+                  color: ZColors.primary,
+                  onRefresh: _load,
+                  child: ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                    itemCount: items.length + 1,
+                    itemBuilder: (context, i) {
+                      if (i == 0) {
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 0, 4, 14),
+                          child: Text(
+                            'Rejoignez les communautés qui vous intéressent : leurs publications composent votre fil '
+                            '« Pour vous ».',
+                            style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: ZColors.muted),
+                          ),
+                        );
+                      }
+                      final c = items[i - 1];
+                      return FadeSlideIn(
+                        index: i,
+                        child: _CommunityTile(
+                          community: c,
+                          busy: _busy.contains(c.id),
+                          onOpen: () => Navigator.of(context).pop(c.id),
+                          onToggle: () => _toggle(c),
+                          onNotifications: () => _notifications(c),
+                        ),
+                      );
+                    },
+                  ),
+                ),
     );
   }
 }

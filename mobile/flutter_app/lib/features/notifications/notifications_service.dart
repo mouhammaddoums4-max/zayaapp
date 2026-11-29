@@ -58,6 +58,7 @@ class NotificationPreferences {
           'like': true,
           'visit': true,
           'premium': true,
+          'verification': true,
         },
       );
 

@@ -46,6 +46,10 @@ const marqueurs = {
     and exists (select 1 from public.app_config where key = 'photo_auto_publish' and value = 'false'::jsonb)`,
   '0090_publicites_evenements_mariage': `exists (select 1 from public.app_config where key = 'ads_event_every')
     and exists (select 1 from pg_constraint where conname = 'ad_campaigns_placements_check')`,
+  '0091_profils_proches': `to_regprocedure('public.discovery_feed_nearby(integer)') is not null`,
+  '0092_likes_expediteur_visible': `position('PROFILE_NOT_READY' in pg_get_functiondef('public.send_like(uuid)'::regprocedure)) > 0`,
+  '0093_notification_profil_verifie': `exists (select 1 from pg_constraint where conrelid = 'public.member_notifications'::regclass
+    and conname = 'member_notifications_kind_check' and position('verification' in pg_get_constraintdef(oid)) > 0)`,
 };
 
 const lots = [
@@ -145,6 +149,15 @@ const lots = [
     apres: [],
   },
   {
+    fichier: 'mise_a_jour_0088_0088.sql',
+    titre: 'migration 0088 (initialisation des espaces CommunautÃ© sans changement de modÃ©ration des photos)',
+    prealable: [
+      [`to_regclass('public.communities') is null`, `La mise Ã  jour 0006 (CommunautÃ©) doit d'abord Ãªtre appliquÃ©e.`],
+    ],
+    migrations: ['0088_community_bootstrap'],
+    apres: [],
+  },
+  {
     fichier: 'mise_a_jour_0088_0090.sql',
     titre: 'migrations 0088 à 0090 (espaces Communauté, validation des photos, annonces Événements et Mariage)',
     prealable: [
@@ -154,6 +167,36 @@ const lots = [
       [`to_regclass('public.ad_campaigns') is null`, `La mise à jour 0015 (régie publicitaire) doit d'abord être appliquée.`],
     ],
     migrations: ['0088_community_bootstrap', '0089_photos_validation_admin', '0090_publicites_evenements_mariage'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0091_0091.sql',
+    titre: 'migration 0091 (profils compatibles de la même commune dans Pour toi)',
+    prealable: [
+      [`to_regprocedure('public.discovery_feed(integer)') is null`, `Les migrations de découverte de base doivent d''abord être appliquées.`],
+    ],
+    migrations: ['0091_profils_proches'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0092_0092.sql',
+    titre: 'migration 0092 (likes recus coherents avec la visibilite des profils)',
+    prealable: [
+      [`to_regprocedure('public.send_like(uuid)') is null`, `Les migrations de likes de base doivent d'abord etre appliquees.`],
+      [`to_regprocedure('public.consume_swipe(uuid,uuid,text)') is null`, `La migration 0016 (historique et quota des swipes) doit d'abord etre appliquee.`],
+    ],
+    migrations: ['0092_likes_expediteur_visible'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0093_0093.sql',
+    titre: 'migration 0093 (notification lors de la validation du profil)',
+    prealable: [
+      [`to_regclass('public.member_signals') is null`, `La mise à jour 0055 (signaux instantanés) doit d'abord être appliquée.`],
+      [`to_regclass('public.member_notification_preferences') is null`, `La mise à jour 0087 (préférences de notifications) doit d'abord être appliquée.`],
+      [`to_regprocedure('public.signal_member_event(uuid,text,uuid,uuid)') is null`, `La mise à jour 0080 (notifications) doit d'abord être appliquée.`],
+    ],
+    migrations: ['0093_notification_profil_verifie'],
     apres: [],
   },
 ];

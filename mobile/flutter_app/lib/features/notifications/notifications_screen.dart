@@ -18,6 +18,7 @@ import '../chat/conversations_screen.dart';
 import '../events/event_screens.dart';
 import '../premium/premium_screens.dart';
 import '../profile/profile_visitors_screen.dart';
+import '../profile/verification_screen.dart';
 import 'notification_settings_screen.dart';
 import 'notifications_service.dart';
 
@@ -44,7 +45,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> with WidgetsB
     // Une notification qui arrive pendant que l'écran est ouvert s'affiche aussitôt.
     if (widget.service == null) {
       _live = Session.read(context).signals.listen((kind) {
-        if (mounted && const {'like', 'match', 'message', 'visit', 'premium'}.contains(kind)) _reload();
+        if (mounted && const {'like', 'match', 'message', 'visit', 'premium', 'verification'}.contains(kind)) _reload();
       });
     }
   }
@@ -191,6 +192,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> with WidgetsB
     }
     if (n.kind == 'premium') {
       await Navigator.of(context).push(zRoute<void>(const PremiumScreen()));
+      return;
+    }
+    if (n.kind == 'verification') {
+      await Navigator.of(context).push(zRoute<void>(const VerificationScreen()));
       return;
     }
     if ((n.kind == 'message' || n.kind == 'match') && n.entityId != null) {
@@ -362,6 +367,7 @@ class _NotificationTile extends StatelessWidget {
           item.sourceName == null ? s.notifMessage(item.count) : s.notifMessageFrom(item.sourceName!, item.count)
         ),
       'visit' => (Icons.visibility_rounded, s.notifVisit(item.count)),
+      'verification' => (Icons.verified_rounded, s.notifVerifiedProfile),
       _ => (Icons.workspace_premium_rounded, s.notifPremium),
     };
     final unread = !item.read;

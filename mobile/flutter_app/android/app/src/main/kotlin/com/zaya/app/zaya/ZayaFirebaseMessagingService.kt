@@ -26,12 +26,14 @@ class ZayaFirebaseMessagingService : FlutterFirebaseMessagingService() {
             "message" -> sourceName?.let { "Nouveau message de $it" } ?: "Nouveau message"
             "match" -> sourceName?.let { "Nouveau match avec $it" } ?: "Nouveau match"
             "like" -> "Nouvel intérêt"
+            "verification" -> "Profil vérifié"
             else -> "Notification ZAYA"
         }
         val body = when (kind) {
             "message" -> "Touchez pour ouvrir la conversation et répondre."
             "match" -> "Une nouvelle rencontre vous attend."
             "like" -> "Quelqu’un s’intéresse à votre profil."
+            "verification" -> "Votre profil a été vérifié et validé. Il peut maintenant apparaître aux membres compatibles."
             else -> "Vous avez une nouvelle notification."
         }
         val matchId = data["match_id"]
