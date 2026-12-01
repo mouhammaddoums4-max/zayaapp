@@ -130,7 +130,7 @@ class SponsoredCard extends StatelessWidget {
       container: true,
       label: '${s.adSponsored}, ${ad.advertiserName}',
       child: Material(
-        color: Colors.white,
+        color: ZColors.surface,
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20), side: const BorderSide(color: ZColors.line)),
         clipBehavior: Clip.antiAlias,

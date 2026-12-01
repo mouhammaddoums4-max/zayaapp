@@ -383,8 +383,15 @@ class ZayaApp extends StatefulWidget {
 
 class _ZayaAppState extends State<ZayaApp> with WidgetsBindingObserver {
   late final Session _session = Session(widget.repository);
-  // Thème construit une seule fois : le reconstruire à chaque changement de langue recalculait toutes les polices.
+  // Thèmes construits une seule fois : les reconstruire à chaque changement de langue recalculait toutes les polices.
   late final ThemeData _theme = buildZayaTheme();
+  late final ThemeData _darkTheme = buildZayaTheme(dark: true);
+
+  /// Mode sombre du téléphone (01/12/2026) : l'application suit le réglage du système, y compris quand il change
+  /// pendant qu'elle est ouverte. Les couleurs ZAYA ([ZColor]) se résolvent au dessin ; pour qu'aucun écran ne
+  /// garde d'anciennes couleurs en mémoire, l'interface est reconstruite (retour à l'accueil, données conservées).
+  bool _dark = WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark;
+  int _themeEpoch = 0;
   final LanguageController _language = LanguageController();
 
   @override
@@ -394,6 +401,18 @@ class _ZayaAppState extends State<ZayaApp> with WidgetsBindingObserver {
     _language.restore();
     // Profil, réglages publics, fil, pastilles et premières photos, pendant l'écran de démarrage.
     _session.start();
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    final dark = WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark;
+    if (dark == _dark) return;
+    ZColor.dark = dark;
+    SystemChrome.setSystemUIOverlayStyle(zSystemUi);
+    setState(() {
+      _dark = dark;
+      _themeEpoch++;
+    });
   }
 
   @override
@@ -420,9 +439,10 @@ class _ZayaAppState extends State<ZayaApp> with WidgetsBindingObserver {
         child: ListenableBuilder(
           listenable: _language,
           builder: (context, _) => MaterialApp(
+            key: ValueKey<int>(_themeEpoch),
             title: 'ZAYA',
             debugShowCheckedModeBanner: false,
-            theme: _theme,
+            theme: (ZColor.dark = _dark) ? _darkTheme : _theme,
             locale: _language.locale,
             supportedLocales: const [Locale('fr'), Locale('en')],
             localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -449,7 +469,12 @@ class _ZayaAppState extends State<ZayaApp> with WidgetsBindingObserver {
                       right: 0,
                       bottom: 0,
                       height: MediaQuery.viewPaddingOf(context).bottom,
-                      child: const IgnorePointer(child: ColoredBox(color: Colors.white)),
+                      child: IgnorePointer(
+                        child: ValueListenableBuilder<Color?>(
+                          valueListenable: zNavBand,
+                          builder: (context, band, _) => ColoredBox(color: band ?? ZColors.bg),
+                        ),
+                      ),
                     ),
                 ],
               ),

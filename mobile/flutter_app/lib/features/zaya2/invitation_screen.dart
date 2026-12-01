@@ -165,7 +165,7 @@ class _InvitationScreenState extends State<InvitationScreen> {
                       Expanded(
                         child: FilledButton.icon(
                           style: FilledButton.styleFrom(
-                              backgroundColor: Colors.white, foregroundColor: ZColors.primaryDark),
+                              backgroundColor: ZColors.surface, foregroundColor: ZColors.primaryDark),
                           onPressed: () => _share(code),
                           icon: const Icon(Icons.share_rounded),
                           label: Text(tr(context, 'Partager', 'Share')),
@@ -248,7 +248,7 @@ class _Stat extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 14),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: ZColors.surface,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: ZColors.line),
           ),

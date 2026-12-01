@@ -159,7 +159,7 @@ class _PreferenceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
+        decoration: BoxDecoration(color: ZColors.surface, borderRadius: BorderRadius.circular(18)),
         child: Column(children: [
           for (var i = 0; i < children.length; i++) ...[
             children[i],

@@ -515,7 +515,7 @@ class _CommunityHeader extends StatelessWidget {
               FilledButton(
                 style: FilledButton.styleFrom(
                   minimumSize: const Size(0, 40),
-                  backgroundColor: Colors.white,
+                  backgroundColor: ZColors.surface,
                   foregroundColor: ZColors.primaryDark,
                 ),
                 onPressed: onToggle,
@@ -537,7 +537,7 @@ class _JoinPrompt extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         child: Material(
-          color: Colors.white,
+          color: ZColors.surface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
             side: const BorderSide(color: ZColors.line),

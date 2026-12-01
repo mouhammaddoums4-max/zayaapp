@@ -195,15 +195,12 @@ class _MyProfileScreenState extends State<MyProfileScreen> with SingleTickerProv
             if (me.isVerified) ...[const SizedBox(width: 6), const VerifiedBadge(size: 20)],
           ],
         ),
+        // Onglets en pastille : style commun du thème (refonte du 01/12/2026).
         bottom: TabBar(
           controller: _tabs,
-          labelColor: ZColors.ink,
-          unselectedLabelColor: ZColors.muted,
-          indicatorColor: ZColors.ink,
-          indicatorWeight: 3,
-          indicatorSize: TabBarIndicatorSize.tab,
-          labelStyle: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w700),
-          unselectedLabelStyle: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w600),
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+          labelStyle: GoogleFonts.inter(fontSize: 15.5, fontWeight: FontWeight.w700),
+          unselectedLabelStyle: GoogleFonts.inter(fontSize: 15.5, fontWeight: FontWeight.w600),
           tabs: const [
             Tab(text: 'Aperçu'),
             Tab(text: 'Modifier'),
@@ -402,7 +399,7 @@ class _PhotoTile extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.fromLTRB(10, 5, 12, 5),
                   decoration: const BoxDecoration(
-                    color: ZColors.ink,
+                    color: Color(0xE6111114),
                     borderRadius: BorderRadius.only(topRight: Radius.circular(12)),
                   ),
                   child: Text(
@@ -722,7 +719,7 @@ class _PreviewState extends State<_Preview> {
                 for (final (icon, text) in chips)
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(color: const Color(0xFFF0F0F3), borderRadius: BorderRadius.circular(99)),
+                    decoration: BoxDecoration(color: const ZColor(0xFFF0F0F3), borderRadius: BorderRadius.circular(99)),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -754,7 +751,7 @@ class _PreviewState extends State<_Preview> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF0F0F3),
+                          color: const ZColor(0xFFF0F0F3),
                           borderRadius: BorderRadius.circular(99),
                         ),
                         child: Text(
@@ -808,7 +805,7 @@ class _PreviewState extends State<_Preview> {
                     width: double.infinity,
                     margin: const EdgeInsets.only(bottom: 10),
                     padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(color: const Color(0xFFF0F0F3), borderRadius: BorderRadius.circular(16)),
+                    decoration: BoxDecoration(color: const ZColor(0xFFF0F0F3), borderRadius: BorderRadius.circular(16)),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

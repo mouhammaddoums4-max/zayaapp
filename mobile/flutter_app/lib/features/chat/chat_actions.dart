@@ -162,7 +162,7 @@ class _ReactionBar extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: ZColors.surface,
           borderRadius: BorderRadius.circular(99),
           boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 14, offset: Offset(0, 5))],
         ),
@@ -222,7 +222,7 @@ class _ActionMenu extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         width: width,
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: ZColors.surface,
           borderRadius: BorderRadius.circular(16),
           boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 16, offset: Offset(0, 6))],
         ),

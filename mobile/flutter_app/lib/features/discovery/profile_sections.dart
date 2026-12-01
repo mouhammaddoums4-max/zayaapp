@@ -726,7 +726,7 @@ class _InfoBox extends StatelessWidget {
     margin: const EdgeInsets.only(bottom: 12),
     padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: ZColors.surface,
       borderRadius: BorderRadius.circular(24),
       border: Border.all(color: ZColors.line),
       boxShadow: const [BoxShadow(color: Color(0x0A1B1020), blurRadius: 14, offset: Offset(0, 4))],

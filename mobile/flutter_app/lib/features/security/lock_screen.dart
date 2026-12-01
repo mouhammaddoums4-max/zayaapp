@@ -168,7 +168,7 @@ class _LockScreenState extends State<LockScreen> {
     final wait = widget.lock.waitRemaining;
     final message = wait != null ? s.lockWait(wait.inSeconds + 1) : _error;
     return Material(
-      color: Colors.white,
+      color: ZColors.surface,
       child: SafeArea(
         child: LayoutBuilder(
           builder: (context, box) => SingleChildScrollView(

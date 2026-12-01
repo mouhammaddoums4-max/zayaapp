@@ -184,7 +184,7 @@ class _VoiceNotePlayerState extends State<VoiceNotePlayer> {
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                             decoration: BoxDecoration(
-                              color: ZColors.ink.withValues(alpha: 0.55),
+                              color: Colors.black.withValues(alpha: 0.5),
                               borderRadius: BorderRadius.circular(99),
                             ),
                             child: Text(_speedLabel(_speed),
@@ -332,7 +332,7 @@ class VoiceRecorderPanel extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
       decoration: const BoxDecoration(
-        color: Colors.white,
+        color: ZColors.surface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
         boxShadow: [BoxShadow(color: Color(0x14000000), blurRadius: 12, offset: Offset(0, -2))],
       ),

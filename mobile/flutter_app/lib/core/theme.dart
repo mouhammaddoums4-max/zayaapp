@@ -2,8 +2,11 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// Les icônes de navigation du téléphone restent sombres sur une bande blanche, quel que soit l'écran affiché.
-const zSystemUi = SystemUiOverlayStyle(
+/// Barres du téléphone : transparentes en haut ; en bas, bande de la couleur des pages avec des icônes
+/// lisibles (sombres en mode clair, claires en mode sombre).
+SystemUiOverlayStyle get zSystemUi => ZColor.dark ? _systemUiDark : _systemUiLight;
+
+const _systemUiLight = SystemUiOverlayStyle(
   statusBarColor: Colors.transparent,
   statusBarIconBrightness: Brightness.dark,
   statusBarBrightness: Brightness.light,
@@ -14,17 +17,80 @@ const zSystemUi = SystemUiOverlayStyle(
   systemNavigationBarContrastEnforced: false,
 );
 
-/// Variante pour le contenu sombre : la barre système reste blanche, avec des icônes sombres.
-const zSystemUiOnBrand = SystemUiOverlayStyle(
+const _systemUiDark = SystemUiOverlayStyle(
   statusBarColor: Colors.transparent,
   statusBarIconBrightness: Brightness.light,
   statusBarBrightness: Brightness.dark,
   systemStatusBarContrastEnforced: false,
-  systemNavigationBarColor: Colors.white,
-  systemNavigationBarDividerColor: Colors.white,
-  systemNavigationBarIconBrightness: Brightness.dark,
+  systemNavigationBarColor: Color(0xFF111115),
+  systemNavigationBarDividerColor: Color(0xFF111115),
+  systemNavigationBarIconBrightness: Brightness.light,
   systemNavigationBarContrastEnforced: false,
 );
+
+/// Couleur de la bande posée sous les boutons de navigation du téléphone (voir `ZayaApp`). Par défaut celle des
+/// pages ; un écran immersif (Premium) la remplace le temps de son affichage, puis la remet à null.
+final ValueNotifier<Color?> zNavBand = ValueNotifier<Color?>(null);
+
+/// Variante pour un contenu sombre ou une photo en haut de l'écran : icônes d'état claires.
+SystemUiOverlayStyle get zSystemUiOnBrand =>
+    zSystemUi.copyWith(statusBarIconBrightness: Brightness.light, statusBarBrightness: Brightness.dark);
+
+/// Couleur ZAYA qui suit le thème du téléphone (mode sombre du 01/12/2026).
+///
+/// Reste une constante (utilisable dans les `const`) : la valeur claire est donnée à la construction, la valeur
+/// sombre est soit choisie à la main ([ZColor.pair]), soit calculée ([ZColor]) — un aplat clair devient un aplat
+/// sombre de même teinte. Le choix se fait au moment du dessin, d'après [ZColor.dark], posé par l'application
+/// au démarrage et à chaque changement de thème du téléphone (voir `ZayaApp`).
+class ZColor extends Color {
+  /// Couleur claire ; sa version sombre est calculée.
+  const ZColor(int light) : _light = light, _dark = null, super(light);
+
+  /// Couleur claire et couleur sombre choisies à la main.
+  const ZColor.pair(int light, int dark) : _light = light, _dark = dark, super(light);
+
+  final int _light;
+  final int? _dark;
+
+  /// Vrai quand le téléphone est en mode sombre.
+  static bool dark = false;
+
+  static final Map<int, Color> _computed = <int, Color>{};
+
+  /// Valeur claire, quel que soit le thème.
+  Color get light => Color(_light);
+
+  /// Valeur sombre, quel que soit le thème.
+  Color get night {
+    final d = _dark;
+    if (d != null) return Color(d);
+    return _computed[_light] ??= _darken(Color(_light));
+  }
+
+  /// Aplat clair → aplat sombre de même teinte, peu saturé ; couleur foncée → couleur claire.
+  static Color _darken(Color c) {
+    final hsl = HSLColor.fromColor(c);
+    if (hsl.lightness >= 0.5) {
+      return hsl
+          .withLightness((0.12 + (1 - hsl.lightness) * 0.45).clamp(0.1, 0.32))
+          .withSaturation((hsl.saturation * 0.45).clamp(0.0, 0.5))
+          .toColor();
+    }
+    return hsl.withLightness((1 - hsl.lightness).clamp(0.7, 0.95)).toColor();
+  }
+
+  @override
+  double get a => dark ? night.a : super.a;
+
+  @override
+  double get r => dark ? night.r : super.r;
+
+  @override
+  double get g => dark ? night.g : super.g;
+
+  @override
+  double get b => dark ? night.b : super.b;
+}
 
 /// Tokens de couleur ZAYA — voir documentation/design/DESIGN_SYSTEM.md.
 ///
@@ -33,11 +99,15 @@ const zSystemUiOnBrand = SystemUiOverlayStyle(
 /// principal, au bouton d'envoi de la messagerie, aux pastilles de nouveauté et au « J'aime ». Jamais pour du texte.
 /// [primary], [primaryDark] et [primarySoft] restent pour les écrans existants, mais désignent désormais l'encre
 /// et un gris très clair : les icônes, liens et éléments sélectionnés de toute l'application deviennent neutres.
+///
+/// Mode sombre (01/12/2026) : chaque token neutre a sa valeur sombre (fond presque noir, texte presque blanc). Les
+/// couleurs de marque (rose, or, turquoise, bleu vérifié) restent identiques. [inverse] / [onInverse] servent aux
+/// éléments « pleins » (pastille d'onglet, puce forte) : encre sur blanc en clair, blanc cassé sur noir en sombre.
 class ZColors {
-  // ── Marque
+  // ── Marque (identique dans les deux thèmes)
   static const brand = Color(0xFFF23B78);
   static const brandDark = Color(0xFFD72B63);
-  static const brandSoft = Color(0xFFFCEAF0);
+  static const brandSoft = ZColor.pair(0xFFFCEAF0, 0xFF3A1F2A);
   static const coral = Color(0xFFF36D5D);
   static const gradientStart = Color(0xFFFA3976);
   static const gradientEnd = coral;
@@ -48,30 +118,36 @@ class ZColors {
   );
 
   // ── Interface neutre
-  static const ink = Color(0xFF111114);
-  static const ink2 = Color(0xFF3B3B42);
-  static const muted = Color(0xFF6B6B74);
-  static const subtle = Color(0xFF9B9BA3);
-  static const line = Color(0xFFEAEAEE);
+  static const ink = ZColor.pair(0xFF111114, 0xFFF3F3F6);
+  static const ink2 = ZColor.pair(0xFF3B3B42, 0xFFD2D2DA);
+  static const muted = ZColor.pair(0xFF6B6B74, 0xFFA3A3AD);
+  static const subtle = ZColor.pair(0xFF9B9BA3, 0xFF73737D);
+  static const line = ZColor.pair(0xFFEAEAEE, 0xFF2B2B33);
 
   /// Fond des champs, puces et surfaces secondaires.
-  static const fill = Color(0xFFF3F3F6);
+  static const fill = ZColor.pair(0xFFF3F3F6, 0xFF24242B);
 
   /// Accent d'interface (icônes actives, liens, sélection) : l'encre, plus le rose.
   static const primary = ink;
   static const primaryDark = ink;
-  static const primarySoft = Color(0xFFF2F2F5);
+  static const primarySoft = ZColor.pair(0xFFF2F2F5, 0xFF26262D);
 
-  /// Fond de toutes les pages : blanc pur (demande du propriétaire), sans teinte.
-  static const bg = Colors.white;
-  static const surface = Colors.white;
+  /// Élément plein (pastille d'onglet, puce forte, bulle envoyée) et son contenu.
+  static const inverse = ZColor.pair(0xFF111114, 0xFFF3F3F6);
+  static const onInverse = ZColor.pair(0xFFFFFFFF, 0xFF111114);
+
+  /// Fond de toutes les pages : blanc pur en clair (demande du propriétaire), presque noir en sombre.
+  static const bg = ZColor.pair(0xFFFFFFFF, 0xFF111115);
+
+  /// Cartes et feuilles posées sur la page.
+  static const surface = ZColor.pair(0xFFFFFFFF, 0xFF1C1C22);
   static const verified = Color(0xFF1D7FE0);
   static const premium = Color(0xFFC8962E);
-  static const danger = Color(0xFFD92D20);
-  static const dangerSoft = Color(0xFFFEECEB);
-  static const success = Color(0xFF12805C);
-  static const warningSoft = Color(0xFFFFF6E0);
-  static const warning = Color(0xFF7A5300);
+  static const danger = ZColor.pair(0xFFD92D20, 0xFFFF6B5E);
+  static const dangerSoft = ZColor.pair(0xFFFEECEB, 0xFF3A1D1B);
+  static const success = ZColor.pair(0xFF12805C, 0xFF3CC891);
+  static const warningSoft = ZColor.pair(0xFFFFF6E0, 0xFF352B14);
+  static const warning = ZColor.pair(0xFF7A5300, 0xFFF0C468);
 
   /// Point « en ligne ».
   static const online = Color(0xFF22C55E);
@@ -84,17 +160,52 @@ class ZColors {
   );
 
   /// Avatar sans photo : gris doux, initiale foncée.
-  static const placeholder = Color(0xFFE9E9EE);
+  static const placeholder = ZColor.pair(0xFFE9E9EE, 0xFF2A2A31);
   static const placeholderGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0xFFEDEDF1), Color(0xFFDCDCE2)],
+    colors: [ZColor.pair(0xFFEDEDF1, 0xFF2C2C34), ZColor.pair(0xFFDCDCE2, 0xFF222229)],
+  );
+
+  // ── Refonte « plate » du 01/12/2026 : panneaux sable qui regroupent des cartes blanches, aplats doux pour les
+  // illustrations, une couleur franche par action secondaire (fleurs, boost) et l'or pour Premium.
+  /// Panneau qui regroupe une section (cartes blanches posées dessus).
+  static const sand = ZColor.pair(0xFFF5F1EA, 0xFF19181A);
+  static const sandDeep = ZColor.pair(0xFFEDE6DB, 0xFF2A2724);
+
+  /// Aplats des illustrations et des tuiles de rubrique.
+  static const blush = ZColor.pair(0xFFFAC3D2, 0xFF4A2433);
+  static const blushSoft = ZColor.pair(0xFFFDE8EE, 0xFF35212A);
+  static const mint = ZColor.pair(0xFFCFEDE5, 0xFF1B3832);
+  static const sky = ZColor.pair(0xFFD9E8FB, 0xFF1D2B3E);
+  static const lilac = ZColor.pair(0xFFE4E0F7, 0xFF292640);
+  static const peach = ZColor.pair(0xFFFFE3CC, 0xFF3B2A1C);
+  static const lemon = ZColor.pair(0xFFFFF1C2, 0xFF36301C);
+
+  /// Actions secondaires : fleurs (indigo) et boost (turquoise).
+  static const indigo = ZColor.pair(0xFF45457E, 0xFF7C7CD6);
+  static const teal = Color(0xFF0FB69A);
+
+  /// Bandeau Premium : or chaud, sobre.
+  static const gold = ZColor.pair(0xFFA27F1C, 0xFFD9B24A);
+  static const goldGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFF8E6E14), Color(0xFFB8922E)],
+  );
+
+  /// Fond de l'écran de match : prune profonde vers le rose de marque.
+  static const matchGradient = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [Color(0xFF2A0D1F), Color(0xFF6E1640), Color(0xFFE0336F)],
+    stops: [0, 0.55, 1],
   );
 
   // ── Messagerie
-  static const chatBg = Color(0xFFF5F3F0);
-  static const bubbleMine = Color(0xFF151515);
-  static const bubbleTheirs = Colors.white;
+  static const chatBg = ZColor.pair(0xFFF5F3F0, 0xFF0E0E11);
+  static const bubbleMine = ZColor.pair(0xFF151515, 0xFF34343E);
+  static const bubbleTheirs = ZColor.pair(0xFFFFFFFF, 0xFF1F1F26);
   static const tickRead = Color(0xFF1D8CF0);
 }
 
@@ -119,9 +230,13 @@ class ZPageTransitionsBuilder extends PageTransitionsBuilder {
   Duration get reverseTransitionDuration => const Duration(milliseconds: 280);
 
   @override
-  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation,
-          Animation<double> secondaryAnimation, Widget child) =>
-      ZSlideTransition(animation: animation, secondaryAnimation: secondaryAnimation, child: child);
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => ZSlideTransition(animation: animation, secondaryAnimation: secondaryAnimation, child: child);
 }
 
 class ZSlideTransition extends StatelessWidget {
@@ -137,8 +252,11 @@ class ZSlideTransition extends StatelessWidget {
   Widget build(BuildContext context) {
     if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) return child;
     final primary = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
-    final secondary =
-        CurvedAnimation(parent: secondaryAnimation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+    final secondary = CurvedAnimation(
+      parent: secondaryAnimation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
     return SlideTransition(
       position: _out.animate(secondary),
       child: SlideTransition(
@@ -155,26 +273,58 @@ class ZSlideTransition extends StatelessWidget {
   }
 }
 
-ThemeData buildZayaTheme() {
+/// Indicateur d'onglet en pastille, légèrement en retrait de la case de l'onglet.
+class ZPillIndicator extends Decoration {
+  const ZPillIndicator({
+    this.color = ZColors.ink,
+    this.insets = const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+  });
+  final Color color;
+  final EdgeInsets insets;
+
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) => _ZPillPainter(this);
+}
+
+class _ZPillPainter extends BoxPainter {
+  _ZPillPainter(this.decoration);
+  final ZPillIndicator decoration;
+
+  @override
+  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
+    final size = configuration.size;
+    if (size == null) return;
+    final rect = decoration.insets.deflateRect(offset & size);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, Radius.circular(rect.height / 2)),
+      Paint()
+        ..color = decoration.color
+        ..isAntiAlias = true,
+    );
+  }
+}
+
+ThemeData buildZayaTheme({bool dark = false}) {
   final base = ThemeData(
     useMaterial3: true,
     // Surfaces neutres : Material 3 teinterait sinon feuilles, dialogues et menus avec la couleur de départ.
     colorScheme: ColorScheme.fromSeed(
-      seedColor: ZColors.ink,
+      seedColor: ZColors.ink.light,
+      brightness: dark ? Brightness.dark : Brightness.light,
       primary: ZColors.ink,
-      onPrimary: Colors.white,
+      onPrimary: ZColors.onInverse,
       secondary: ZColors.brand,
       onSecondary: Colors.white,
       surface: ZColors.surface,
       onSurface: ZColors.ink,
       onSurfaceVariant: ZColors.muted,
       surfaceTint: Colors.transparent,
-      surfaceContainerLowest: Colors.white,
-      surfaceContainerLow: Colors.white,
-      surfaceContainer: const Color(0xFFF7F7F9),
-      surfaceContainerHigh: Colors.white,
+      surfaceContainerLowest: ZColors.surface,
+      surfaceContainerLow: ZColors.surface,
+      surfaceContainer: const ZColor.pair(0xFFF7F7F9, 0xFF1F1F25),
+      surfaceContainerHigh: ZColors.surface,
       surfaceContainerHighest: ZColors.fill,
-      outline: const Color(0xFFD9D9DF),
+      outline: const ZColor.pair(0xFFD9D9DF, 0xFF3A3A44),
       outlineVariant: ZColors.line,
       error: ZColors.danger,
       primaryContainer: ZColors.primarySoft,
@@ -213,9 +363,9 @@ ThemeData buildZayaTheme() {
 
   final pill = RoundedRectangleBorder(borderRadius: BorderRadius.circular(99));
   OutlineInputBorder field(Color color, [double width = 1]) => OutlineInputBorder(
-        borderRadius: BorderRadius.circular(ZRadius.md),
-        borderSide: color == Colors.transparent ? BorderSide.none : BorderSide(color: color, width: width),
-      );
+    borderRadius: BorderRadius.circular(ZRadius.md),
+    borderSide: color == Colors.transparent ? BorderSide.none : BorderSide(color: color, width: width),
+  );
 
   return base.copyWith(
     textTheme: text.copyWith(
@@ -226,20 +376,22 @@ ThemeData buildZayaTheme() {
       bodyLarge: text.bodyLarge?.copyWith(fontSize: 15, height: 1.45),
       bodyMedium: text.bodyMedium?.copyWith(fontSize: 13.5, height: 1.4, color: ZColors.muted),
     ),
-    pageTransitionsTheme: const PageTransitionsTheme(builders: <TargetPlatform, PageTransitionsBuilder>{
-      TargetPlatform.android: ZPageTransitionsBuilder(),
-      TargetPlatform.iOS: ZPageTransitionsBuilder(),
-      TargetPlatform.windows: ZPageTransitionsBuilder(),
-      TargetPlatform.linux: ZPageTransitionsBuilder(),
-      TargetPlatform.macOS: ZPageTransitionsBuilder(),
-    }),
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: <TargetPlatform, PageTransitionsBuilder>{
+        TargetPlatform.android: ZPageTransitionsBuilder(),
+        TargetPlatform.iOS: ZPageTransitionsBuilder(),
+        TargetPlatform.windows: ZPageTransitionsBuilder(),
+        TargetPlatform.linux: ZPageTransitionsBuilder(),
+        TargetPlatform.macOS: ZPageTransitionsBuilder(),
+      },
+    ),
     appBarTheme: AppBarTheme(
       backgroundColor: ZColors.bg,
       foregroundColor: ZColors.ink,
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
-      titleTextStyle: sora(19, FontWeight.w700),
+      titleTextStyle: sora(20, FontWeight.w700),
       iconTheme: const IconThemeData(color: ZColors.ink),
       actionsIconTheme: const IconThemeData(color: ZColors.ink),
     ),
@@ -270,7 +422,7 @@ ThemeData buildZayaTheme() {
       style: OutlinedButton.styleFrom(
         foregroundColor: ZColors.ink,
         minimumSize: const Size.fromHeight(52),
-        side: const BorderSide(color: Color(0xFFDCDCE2), width: 1.2),
+        side: const BorderSide(color: ZColor.pair(0xFFDCDCE2, 0xFF3A3A44), width: 1.2),
         shape: pill,
         textStyle: interStyle(16, FontWeight.w600),
       ),
@@ -303,9 +455,11 @@ ThemeData buildZayaTheme() {
       selectionHandleColor: ZColors.ink,
     ),
     switchTheme: SwitchThemeData(
-      thumbColor: const WidgetStatePropertyAll(Colors.white),
+      thumbColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected) ? ZColors.onInverse : Colors.white,
+      ),
       trackColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected) ? ZColors.primary : const Color(0xFFD8D4D8),
+        (states) => states.contains(WidgetState.selected) ? ZColors.primary : const ZColor.pair(0xFFD8D4D8, 0xFF3A3A42),
       ),
       trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
       overlayColor: WidgetStateProperty.resolveWith(
@@ -320,13 +474,13 @@ ThemeData buildZayaTheme() {
       fillColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected) ? ZColors.ink : Colors.transparent,
       ),
-      checkColor: const WidgetStatePropertyAll(Colors.white),
-      side: const BorderSide(color: Color(0xFFC4C4CC), width: 1.6),
+      checkColor: const WidgetStatePropertyAll(ZColors.onInverse),
+      side: const BorderSide(color: ZColor.pair(0xFFC4C4CC, 0xFF5A5A64), width: 1.6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
     ),
     radioTheme: RadioThemeData(
       fillColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected) ? ZColors.ink : const Color(0xFFC4C4CC),
+        (states) => states.contains(WidgetState.selected) ? ZColors.ink : const ZColor.pair(0xFFC4C4CC, 0xFF5A5A64),
       ),
     ),
     progressIndicatorTheme: const ProgressIndicatorThemeData(
@@ -341,7 +495,7 @@ ThemeData buildZayaTheme() {
       overlayColor: Color(0x14111114),
     ),
     chipTheme: ChipThemeData(
-      backgroundColor: Colors.white,
+      backgroundColor: ZColors.surface,
       selectedColor: ZColors.primarySoft,
       checkmarkColor: ZColors.ink,
       side: const BorderSide(color: ZColors.line),
@@ -350,7 +504,7 @@ ThemeData buildZayaTheme() {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: Colors.white,
+      backgroundColor: ZColors.surface,
       indicatorColor: Colors.transparent,
       height: 64,
       labelTextStyle: WidgetStateProperty.resolveWith(
@@ -364,13 +518,21 @@ ThemeData buildZayaTheme() {
         (states) => IconThemeData(color: states.contains(WidgetState.selected) ? ZColors.ink : ZColors.muted),
       ),
     ),
+    // Onglets en pastille (refonte du 01/12/2026) : l'onglet ouvert est une pastille foncée qui glisse d'un
+    // onglet à l'autre ; plus de trait de séparation sous la barre.
     tabBarTheme: TabBarThemeData(
-      labelColor: ZColors.ink,
+      labelColor: ZColors.onInverse,
       unselectedLabelColor: ZColors.muted,
-      indicatorColor: ZColors.ink,
-      dividerColor: ZColors.line,
+      indicator: const ZPillIndicator(),
+      indicatorSize: TabBarIndicatorSize.tab,
+      indicatorAnimation: TabIndicatorAnimation.elastic,
+      dividerColor: Colors.transparent,
+      dividerHeight: 0,
+      splashBorderRadius: BorderRadius.circular(99),
+      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+      labelPadding: const EdgeInsets.symmetric(horizontal: 12),
       labelStyle: interStyle(14.5, FontWeight.w700),
-      unselectedLabelStyle: interStyle(14.5, FontWeight.w500),
+      unselectedLabelStyle: interStyle(14.5, FontWeight.w600),
     ),
     listTileTheme: ListTileThemeData(
       iconColor: ZColors.ink,
@@ -379,26 +541,23 @@ ThemeData buildZayaTheme() {
       subtitleTextStyle: interStyle(13, FontWeight.w400, ZColors.muted),
     ),
     cardTheme: CardThemeData(
-      color: Colors.white,
+      color: ZColors.sand,
       elevation: 0,
       margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(ZRadius.lg),
-        side: const BorderSide(color: ZColors.line),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(ZRadius.lg + 2)),
     ),
     dividerTheme: const DividerThemeData(color: ZColors.line, space: 1, thickness: 1),
     bottomSheetTheme: const BottomSheetThemeData(
-      backgroundColor: Colors.white,
+      backgroundColor: ZColors.surface,
       surfaceTintColor: Colors.transparent,
-      modalBackgroundColor: Colors.white,
+      modalBackgroundColor: ZColors.surface,
       modalBarrierColor: Color(0x66000000),
-      dragHandleColor: Color(0xFFD6D6DC),
+      dragHandleColor: ZColor.pair(0xFFD6D6DC, 0xFF44444C),
       dragHandleSize: Size(36, 4),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: Colors.white,
+      backgroundColor: ZColors.surface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       titleTextStyle: interStyle(18, FontWeight.w700),
@@ -406,7 +565,7 @@ ThemeData buildZayaTheme() {
       iconColor: ZColors.ink,
     ),
     popupMenuTheme: PopupMenuThemeData(
-      color: Colors.white,
+      color: ZColors.surface,
       surfaceTintColor: Colors.transparent,
       elevation: 8,
       shadowColor: const Color(0x33000000),
@@ -416,14 +575,14 @@ ThemeData buildZayaTheme() {
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: ZColors.ink,
-      contentTextStyle: interStyle(14, FontWeight.w500, Colors.white),
-      actionTextColor: Colors.white,
+      contentTextStyle: interStyle(14, FontWeight.w500, ZColors.onInverse),
+      actionTextColor: ZColors.onInverse,
       elevation: 0,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
     tooltipTheme: TooltipThemeData(
       decoration: BoxDecoration(color: ZColors.ink, borderRadius: BorderRadius.circular(8)),
-      textStyle: interStyle(12.5, FontWeight.w500, Colors.white),
+      textStyle: interStyle(12.5, FontWeight.w500, ZColors.onInverse),
     ),
     floatingActionButtonTheme: const FloatingActionButtonThemeData(
       backgroundColor: ZColors.brand,

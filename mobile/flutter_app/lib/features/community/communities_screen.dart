@@ -193,7 +193,7 @@ class _CommunityTile extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(
-        color: Colors.white,
+        color: ZColors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
           side: BorderSide(color: c.joined ? ZColors.primary : ZColors.line, width: c.joined ? 1.5 : 1),
@@ -248,7 +248,7 @@ class _CommunityTile extends StatelessWidget {
                       : FilledButton(
                           key: const ValueKey('join'),
                           style: FilledButton.styleFrom(
-                              minimumSize: const Size(0, 40), backgroundColor: ZColors.primaryDark),
+                              minimumSize: const Size(0, 40), backgroundColor: ZColors.inverse, foregroundColor: ZColors.onInverse),
                           onPressed: busy ? null : onToggle,
                           child: const Text('Rejoindre'),
                         ),

@@ -47,12 +47,21 @@ void main() {
     await settle(tester);
     await finishOnboarding(tester);
 
-    await tapText(tester, 'Profil');
-    await tapText(tester, 'ZAYA+');
+    // Refonte du 01/12/2026 : l'onglet Foyer remplace Zaya+ (parcours, match du jour, rubriques, chaque jour).
+    await tapText(tester, 'Foyer');
+    expect(find.text('Votre parcours'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Match du jour'), 200, scrollable: find.byType(Scrollable).first);
+    await settle(tester);
     expect(find.text('Match du jour'), findsOneWidget);
-    expect(find.textContaining('pas une garantie de compatibilité'), findsOneWidget);
+    await tester.scrollUntilVisible(
+        find.textContaining('pas une garantie de compatibilité'), 200, scrollable: find.byType(Scrollable).first);
+    await settle(tester);
+    expect(find.text('Projet de mariage'), findsWidgets, reason: 'rubriques du chemin vers le mariage');
 
     // Surprise : chances réelles affichées avant l'ouverture, puis une question à laquelle répondre.
+    await tester.scrollUntilVisible(find.textContaining('Chances réelles'), 200,
+        scrollable: find.byType(Scrollable).first);
+    await settle(tester);
     expect(find.textContaining('Chances réelles'), findsOneWidget);
     await tapText(tester, 'Ouvrir la surprise');
     expect(find.textContaining('une question pour mieux vous connaître'), findsOneWidget);
@@ -68,7 +77,7 @@ void main() {
     await goBack(tester);
 
     // Défis : « Découvrez 5 profils » est réalisé en démo, on le valide une fois.
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -500));
+    await tester.scrollUntilVisible(find.text('Découvrez 5 profils'), 200, scrollable: find.byType(Scrollable).first);
     await settle(tester);
     expect(find.text('Découvrez 5 profils'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Valider').last);

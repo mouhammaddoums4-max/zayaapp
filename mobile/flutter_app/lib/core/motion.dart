@@ -54,21 +54,18 @@ Route<T> zRoute<T>(Widget page) {
 /// Ouverture d'une fiche profil sans déplacement latéral de tout l'écran.
 /// Le fondu léger garde la transition Hero de la photo lisible dans les listes d'activité.
 Route<T> zProfileRoute<T>(Widget page) => PageRouteBuilder<T>(
-      transitionDuration: const Duration(milliseconds: 260),
-      reverseTransitionDuration: const Duration(milliseconds: 210),
-      pageBuilder: (_, __, ___) => page,
-      transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) return child;
-        final eased = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
-        return FadeTransition(
-          opacity: eased,
-          child: ScaleTransition(
-            scale: Tween<double>(begin: 0.985, end: 1).animate(eased),
-            child: child,
-          ),
-        );
-      },
+  transitionDuration: const Duration(milliseconds: 260),
+  reverseTransitionDuration: const Duration(milliseconds: 210),
+  pageBuilder: (_, __, ___) => page,
+  transitionsBuilder: (context, animation, secondaryAnimation, child) {
+    if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) return child;
+    final eased = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+    return FadeTransition(
+      opacity: eased,
+      child: ScaleTransition(scale: Tween<double>(begin: 0.985, end: 1).animate(eased), child: child),
     );
+  },
+);
 
 /// Apparition en fondu, en cascade selon [index], uniquement pour les premiers éléments et juste après l'ouverture
 /// de l'écran. Un élément qui revient à l'écran pendant un défilement s'affiche tout de suite : avant, chaque
@@ -145,6 +142,184 @@ class _PressScaleState extends State<PressScale> {
   }
 }
 
+/// Reflet lumineux qui balaie l'élément en diagonale (cartes et boutons Premium). Quelques passages espacés,
+/// puis l'élément reste immobile : pas de boucle permanente. Coupé si le téléphone réduit les animations.
+class ZShine extends StatefulWidget {
+  const ZShine({
+    super.key,
+    required this.child,
+    this.radius = 0,
+    this.passes = 3,
+    this.pause = const Duration(milliseconds: 2600),
+    this.delay = const Duration(milliseconds: 500),
+    this.opacity = 0.32,
+  });
+  final Widget child;
+  final double radius;
+
+  /// Nombre de passages du reflet (0 = aucun).
+  final int passes;
+  final Duration pause;
+  final Duration delay;
+  final double opacity;
+
+  @override
+  State<ZShine> createState() => _ZShineState();
+}
+
+class _ZShineState extends State<ZShine> with SingleTickerProviderStateMixin {
+  static const _sweepMs = 1100;
+
+  // Un seul contrôleur couvre l'attente, les passages et les pauses : aucune minuterie à annuler.
+  late final int _totalMs =
+      widget.delay.inMilliseconds +
+      widget.passes * _sweepMs +
+      (widget.passes > 1 ? (widget.passes - 1) * widget.pause.inMilliseconds : 0);
+  late final AnimationController _clock = AnimationController(
+    vsync: this,
+    duration: Duration(milliseconds: _totalMs < 1 ? 1 : _totalMs),
+  );
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started || ZMotion.reduced(context) || widget.passes <= 0) return;
+    _started = true;
+    _clock.forward();
+  }
+
+  @override
+  void dispose() {
+    _clock.dispose();
+    super.dispose();
+  }
+
+  /// Avancement du passage en cours (0 à 1), ou null entre deux passages.
+  double? _sweepAt(double clock) {
+    final t = clock * _totalMs - widget.delay.inMilliseconds;
+    if (t <= 0) return null;
+    final cycle = _sweepMs + widget.pause.inMilliseconds;
+    final k = t ~/ cycle;
+    if (k >= widget.passes) return null;
+    final inCycle = t - k * cycle;
+    return inCycle >= _sweepMs ? null : inCycle / _sweepMs;
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      widget.child,
+      Positioned.fill(
+        child: IgnorePointer(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(widget.radius),
+            child: AnimatedBuilder(
+              animation: _clock,
+              builder: (context, _) {
+                final v = _sweepAt(_clock.value);
+                if (v == null) return const SizedBox.shrink();
+                final x = -2.2 + 4.4 * Curves.easeInOutSine.transform(v);
+                return DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment(x - 0.7, -1),
+                      end: Alignment(x + 0.7, 1),
+                      colors: [
+                        Colors.white.withValues(alpha: 0),
+                        Colors.white.withValues(alpha: widget.opacity),
+                        Colors.white.withValues(alpha: 0),
+                      ],
+                      stops: const [0.3, 0.5, 0.7],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+/// Étincelles qui scintillent (en-têtes Premium, écran de match) pendant quelques secondes, puis s'éteignent
+/// doucement. Positions fixes et déterministes : rien ne saute d'une image à l'autre.
+class ZSparkles extends StatefulWidget {
+  const ZSparkles({super.key, this.count = 14, this.color = Colors.white, this.duration = const Duration(seconds: 6)});
+  final int count;
+  final Color color;
+  final Duration duration;
+
+  @override
+  State<ZSparkles> createState() => _ZSparklesState();
+}
+
+class _ZSparklesState extends State<ZSparkles> with SingleTickerProviderStateMixin {
+  late final AnimationController _t = AnimationController(vsync: this, duration: widget.duration);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!ZMotion.reduced(context) && !_t.isAnimating && _t.value == 0) _t.forward();
+  }
+
+  @override
+  void dispose() {
+    _t.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (ZMotion.reduced(context)) return const SizedBox.shrink();
+    return IgnorePointer(
+      child: AnimatedBuilder(
+        animation: _t,
+        builder: (context, _) => CustomPaint(
+          size: Size.infinite,
+          painter: _SparklePainter(progress: _t.value, count: widget.count, color: widget.color),
+        ),
+      ),
+    );
+  }
+}
+
+class _SparklePainter extends CustomPainter {
+  _SparklePainter({required this.progress, required this.count, required this.color});
+  final double progress;
+  final int count;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress <= 0 || progress >= 1) return;
+    // Extinction progressive sur la dernière seconde.
+    final fade = progress > 0.8 ? (1 - progress) / 0.2 : 1.0;
+    for (var i = 0; i < count; i++) {
+      final x = size.width * (((i * 37) % 100) / 100 * 0.92 + 0.04);
+      final y = size.height * (((i * 61 + 13) % 100) / 100 * 0.86 + 0.07);
+      final phase = (progress * 5 + i * 0.37) % 1;
+      final twinkle = phase < 0.5 ? phase * 2 : (1 - phase) * 2;
+      final r = 1.6 + (i % 4) * 1.1;
+      final paint = Paint()..color = color.withValues(alpha: (0.25 + 0.75 * twinkle) * fade * 0.9);
+      // Étoile à quatre branches : deux losanges fins croisés.
+      final s = r * (0.6 + 0.6 * twinkle);
+      final star = Path()
+        ..moveTo(x, y - s * 2.2)
+        ..quadraticBezierTo(x, y, x + s * 2.2, y)
+        ..quadraticBezierTo(x, y, x, y + s * 2.2)
+        ..quadraticBezierTo(x, y, x - s * 2.2, y)
+        ..quadraticBezierTo(x, y, x, y - s * 2.2)
+        ..close();
+      canvas.drawPath(star, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SparklePainter old) => old.progress != progress;
+}
+
 /// Bloc de chargement animé (reflet qui traverse), utilisé à la place d'un indicateur tournant.
 class Skeleton extends StatefulWidget {
   const Skeleton({super.key, this.width, this.height, this.radius = 14});
@@ -157,8 +332,10 @@ class Skeleton extends StatefulWidget {
 }
 
 class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin {
-  late final AnimationController _controller =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  );
 
   @override
   void didChangeDependencies() {
@@ -190,7 +367,7 @@ class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin
             gradient: LinearGradient(
               begin: Alignment(shift - 1, 0),
               end: Alignment(shift + 1, 0),
-              colors: const [ZColors.fill, Color(0xFFFAFAFC), ZColors.fill],
+              colors: const [ZColors.fill, ZColor(0xFFFAFAFC), ZColors.fill],
             ),
           ),
         );

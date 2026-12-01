@@ -13,7 +13,7 @@ enum SwipeAction { rewind, pass, like, flower }
 const _buttonFill = Color(0xF0231A27);
 
 /// Or du bouton « Revenir », éclairci pour rester lisible sur fond sombre.
-const _rewindGold = Color(0xFFF2C25C);
+const _rewindGold = ZColor(0xFFF2C25C);
 
 /// Bouton rond d'action, alternative accessible au geste de glissement.
 ///
@@ -259,8 +259,8 @@ class _BurstPainter extends CustomPainter {
   final SwipeAction action;
 
   static const _likeColors = [ZColors.gradientStart, ZColors.gradientEnd, Color(0xFFFF7AA2)];
-  static const _flowerColors = [ZColors.premium, Color(0xFFFFD27A), ZColors.gradientStart];
-  static const _rewindColors = [_rewindGold, Color(0xFFFFE3A3)];
+  static const _flowerColors = [ZColors.premium, ZColor(0xFFFFD27A), ZColors.gradientStart];
+  static const _rewindColors = [_rewindGold, ZColor(0xFFFFE3A3)];
 
   @override
   void paint(Canvas canvas, Size size) {

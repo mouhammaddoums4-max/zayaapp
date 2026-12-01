@@ -633,7 +633,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
           padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
           child: Row(
             children: [
-              const Icon(Icons.verified_outlined, color: Color(0xFFFFD27A), size: 22),
+              const Icon(Icons.verified_outlined, color: ZColor(0xFFFFD27A), size: 22),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -650,7 +650,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
                 const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(99)),
+                  decoration: BoxDecoration(color: ZColors.surface, borderRadius: BorderRadius.circular(99)),
                   child: Text(
                     'Vérifier',
                     style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700, color: ZColors.ink),

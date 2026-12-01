@@ -56,6 +56,11 @@ Explorer, achats, publicité ».
 | Communaute : bouton Publier plus visible, fixe en bas et pleine largeur | S1 | en cours | Remplace le bouton flottant qui se placait mal ; a verifier sur telephone |
 | Retirer les « bientôt disponible » et les infos peu utiles | S1 + S2 | à faire | Chaque session sur ses écrans ; on garde les avertissements de sécurité et les mentions légales |
 | Écran Profil/Menu d'après les captures, « en mieux » | S2 | en cours | Sans compte à rebours d'offre (addendum V6.4 §1.6) |
+| Refonte totale du design, « fluide, rapide, plat », inspirée des captures (01/12/2026) | zaya-app-85 | fait localement, APK à installer | Panneaux sable + cartes blanches, pilules, onglets en pastille glissante, Profil redessiné, état vide illustré, réglages plats. Voir `design/DESIGN_SYSTEM.md`. 27 tests de widgets échouaient déjà avant (inscription, version, langue) : aucun échec nouveau |
+| Remplacer Zaya+ dans la barre par des rubriques importantes pour l'objectif ZAYA (01/12/2026) | zaya-app-85 | fait localement | Onglet **Foyer** (après un séparateur) : parcours vers un profil sérieux, match du jour, rubriques du mariage, surprise et défis. Communauté non réintroduite (C13). À valider par le propriétaire sur le téléphone |
+| Animation de match « superbe » (01/12/2026) | zaya-app-85 | fait localement | Photos qui se percutent, onde de choc, cœur, confettis, vibration ; 2,2 s, jamais bloquante |
+| Écrans de paiement premium « niveau des grandes applis » (01/12/2026) | zaya-app-85 | fait localement | Premium immersif (carrousel, formules en cartes, bouton blanc), Mes abonnements (carte or, frise), Mes paiements (reçus). Achats toujours fermés (C7) : « Continuer » l'explique |
+| L'application suit le mode sombre du téléphone (01/12/2026) | zaya-app-85 | fait localement | Palette claire/sombre (`ZColor`), changement pris en compte pendant l'utilisation (l'interface revient à l'accueil, données conservées). Écrans de match, Premium et appels sombres dans les deux thèmes. Écrans d'événements et de notifications convertis après les sessions qui les modifient |
 | Formules Premium semaine / mois / trimestre, avec des noms ZAYA | S2 | à faire | Prix fixés par l'administration, jamais en dur |
 | Partage de profil | S2 | à faire | CDC 17 : lien opaque, durée limitée, révocable |
 | Proches (cercle de confiance) | S2 | à faire | CDC §8 |

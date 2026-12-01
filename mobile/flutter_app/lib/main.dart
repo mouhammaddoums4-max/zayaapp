@@ -29,6 +29,8 @@ Future<void> main() async {
   await SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
   // Le contenu passe sous la barre système ; une bande blanche globale garde les boutons de navigation lisibles.
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  // Mode sombre : suit le réglage du téléphone dès le premier écran (voir ZColor et ZayaApp).
+  ZColor.dark = WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark;
   SystemChrome.setSystemUIOverlayStyle(zSystemUi);
   _registerFontLicenses();
   late final ZayaRepository repository;

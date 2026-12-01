@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 /// bulles pour « Messages ». Dessins propres à ZAYA, sur une grille de 24 × 24 comme les icônes Material, en version
 /// contour (onglet inactif) ou pleine (onglet actif). Les découpes sont transparentes : l'icône reste nette sur
 /// n'importe quel fond (pastille rose de l'onglet actif, fond blanc).
-enum ZGlyph { ring, hearts, chat }
+enum ZGlyph { ring, hearts, chat, home }
 
 class ZIcon extends StatelessWidget {
   const ZIcon(this.glyph, {super.key, this.filled = false, this.size = 24, this.color});
@@ -71,8 +71,32 @@ class _GlyphPainter extends CustomPainter {
         _hearts(canvas);
       case ZGlyph.chat:
         _chat(canvas);
+      case ZGlyph.home:
+        _home(canvas);
     }
     canvas.restore();
+  }
+
+  // ── Foyer : une maison au toit arrondi, avec un cœur à l'intérieur (fonder un foyer).
+  void _home(Canvas canvas) {
+    final house = Path()
+      ..moveTo(3.4, 10.6)
+      ..lineTo(12, 3.2)
+      ..lineTo(20.6, 10.6)
+      ..lineTo(20.6, 19)
+      ..quadraticBezierTo(20.6, 21, 18.6, 21)
+      ..lineTo(5.4, 21)
+      ..quadraticBezierTo(3.4, 21, 3.4, 19)
+      ..close();
+    final heart = _heart(const Rect.fromLTWH(8, 10.2, 8, 7.6));
+    if (filled) {
+      canvas.drawPath(house, _fill);
+      canvas.drawPath(house, _stroke(1.4));
+      canvas.drawPath(heart, _clear());
+    } else {
+      canvas.drawPath(house, _stroke(1.8));
+      canvas.drawPath(heart, _stroke(1.5));
+    }
   }
 
   // ── Bague : anneau surmonté d'une pierre taillée.

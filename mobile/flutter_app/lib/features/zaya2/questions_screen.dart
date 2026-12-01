@@ -100,7 +100,7 @@ class _QuestionsScreenState extends State<QuestionsScreen> {
                       child: Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: ZColors.surface,
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(
                               color: q.answer == null ? ZColors.line : ZColors.primary.withValues(alpha: 0.4)),

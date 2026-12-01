@@ -96,7 +96,7 @@ class AdFrame extends StatelessWidget {
           width: double.infinity,
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: ZColors.surface,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(color: ZColors.line),
           ),

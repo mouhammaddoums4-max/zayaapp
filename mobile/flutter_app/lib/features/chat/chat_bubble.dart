@@ -526,7 +526,7 @@ class _ReactionPill extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(
-              color: mine ? const Color(0xFFF1F1F4) : Colors.white,
+              color: mine ? const ZColor(0xFFF1F1F4) : Colors.white,
               borderRadius: BorderRadius.circular(999),
               border: Border.all(color: Colors.white, width: 1.5),
               boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 3, offset: Offset(0, 1))],
@@ -724,7 +724,7 @@ class DateChip extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: ZColors.surface,
               borderRadius: BorderRadius.circular(10),
               boxShadow: const [BoxShadow(color: Color(0x12000000), blurRadius: 2, offset: Offset(0, 1))],
             ),
@@ -763,7 +763,7 @@ class SystemNote extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(28, 6, 28, 6),
         child: Center(
           child: Material(
-            color: const Color(0xFFFFF8E6),
+            color: const ZColor(0xFFFFF8E6),
             borderRadius: BorderRadius.circular(10),
             child: InkWell(
               borderRadius: BorderRadius.circular(10),

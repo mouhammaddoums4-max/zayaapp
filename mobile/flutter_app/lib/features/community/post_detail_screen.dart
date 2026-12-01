@@ -325,8 +325,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                 const SizedBox(width: 8),
                 IconButton(
                   style: IconButton.styleFrom(
-                    backgroundColor: ZColors.primaryDark,
-                    disabledBackgroundColor: ZColors.primaryDark,
+                    backgroundColor: ZColors.brand,
+                    disabledBackgroundColor: ZColors.brand,
                     minimumSize: const Size(52, 52),
                   ),
                   icon: _sending

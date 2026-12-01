@@ -349,7 +349,7 @@ class _ForYouTabState extends State<ForYouTab> {
         _sectionHeading(context.s.premiumStandOutTitle),
         const SizedBox(height: 10),
         Material(
-          color: const Color(0xFFFFEEF3),
+          color: const ZColor(0xFFFFEEF3),
           borderRadius: BorderRadius.circular(20),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -361,7 +361,7 @@ class _ForYouTabState extends State<ForYouTab> {
                   Container(
                     width: 94,
                     height: double.infinity,
-                    color: const Color(0xFFF8C8D5),
+                    color: const ZColor(0xFFF8C8D5),
                     padding: const EdgeInsets.all(7),
                     child: Image.asset('assets/for_you/couple_romantique.png', fit: BoxFit.contain),
                   ),
@@ -430,7 +430,7 @@ class _ForYouTabState extends State<ForYouTab> {
       padding: const EdgeInsets.only(bottom: 22),
       child: Container(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
-        decoration: BoxDecoration(color: const Color(0xFFF5F2EB), borderRadius: BorderRadius.circular(24)),
+        decoration: BoxDecoration(color: const ZColor(0xFFF5F2EB), borderRadius: BorderRadius.circular(24)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -473,7 +473,7 @@ class _ForYouTabState extends State<ForYouTab> {
               title: context.s.premiumRevealFiltersTitle,
               body: context.s.premiumRevealFiltersBody,
               icon: Icons.tune_rounded,
-              illustrationColor: const Color(0xFFD7EEEA),
+              illustrationColor: const ZColor(0xFFD7EEEA),
               onTap: _openPremium,
             ),
             const SizedBox(height: 10),
@@ -481,7 +481,7 @@ class _ForYouTabState extends State<ForYouTab> {
               title: context.s.premiumAdvancedFiltersTitle,
               body: context.s.premiumAdvancedFiltersBody,
               icon: Icons.filter_alt_rounded,
-              illustrationColor: const Color(0xFFF8D4DF),
+              illustrationColor: const ZColor(0xFFF8D4DF),
               onTap: _openPremium,
             ),
           ],
@@ -796,7 +796,7 @@ class _ForYouTabState extends State<ForYouTab> {
     child: Container(
       height: 102,
       padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-      decoration: BoxDecoration(color: const Color(0xFFFFEFF3), borderRadius: BorderRadius.circular(18)),
+      decoration: BoxDecoration(color: const ZColor(0xFFFFEFF3), borderRadius: BorderRadius.circular(18)),
       child: Row(
         children: [
           Expanded(
@@ -854,9 +854,9 @@ class _BoostInfoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(10),
-    decoration: BoxDecoration(color: const Color(0xFFF5F2EB), borderRadius: BorderRadius.circular(24)),
+    decoration: BoxDecoration(color: const ZColor(0xFFF5F2EB), borderRadius: BorderRadius.circular(24)),
     child: Material(
-      color: Colors.white,
+      color: ZColors.surface,
       borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -868,7 +868,7 @@ class _BoostInfoCard extends StatelessWidget {
               Container(
                 width: 82,
                 height: double.infinity,
-                color: const Color(0xFFFFDDE6),
+                color: const ZColor(0xFFFFDDE6),
                 child: const Icon(Icons.local_fire_department_rounded, color: ZColors.brandDark, size: 34),
               ),
               Expanded(
@@ -932,7 +932,7 @@ class _PremiumFeatureCard extends StatelessWidget {
     width: double.infinity,
     height: 132,
     child: Material(
-      color: Colors.white,
+      color: ZColors.surface,
       borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -988,7 +988,7 @@ class _ForYouDecorationCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     height: 158,
     padding: const EdgeInsets.all(10),
-    decoration: BoxDecoration(color: const Color(0xFFF5F2EB), borderRadius: BorderRadius.circular(24)),
+    decoration: BoxDecoration(color: const ZColor(0xFFF5F2EB), borderRadius: BorderRadius.circular(24)),
     child: Row(
       children: [
         Expanded(
@@ -1126,7 +1126,7 @@ class _OnlineAvailableTile extends StatelessWidget {
             top: 9,
             child: Container(
               padding: const EdgeInsets.all(4),
-              decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+              decoration: const BoxDecoration(color: ZColors.surface, shape: BoxShape.circle),
               child: const OnlineDot(size: 11),
             ),
           ),
@@ -1135,7 +1135,7 @@ class _OnlineAvailableTile extends StatelessWidget {
               child: Container(
                 width: 40,
                 height: 40,
-                decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                decoration: const BoxDecoration(color: ZColors.surface, shape: BoxShape.circle),
                 child: const Icon(Icons.lock_rounded, color: ZColors.ink, size: 20),
               ),
             ),

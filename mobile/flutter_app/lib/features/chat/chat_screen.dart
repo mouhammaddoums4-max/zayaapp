@@ -2150,7 +2150,7 @@ class _Bubble extends StatelessWidget {
             ? null
             : BoxDecoration(
                 // Bulle envoyée noire, reçue gris clair.
-                color: mine ? ZColors.bubbleMine : const Color(0xFFF0F0F3),
+                color: mine ? ZColors.bubbleMine : const ZColor(0xFFF0F0F3),
                 borderRadius: BorderRadius.only(
                   topLeft: const Radius.circular(18),
                   topRight: const Radius.circular(18),
@@ -2238,7 +2238,7 @@ class _Bubble extends StatelessWidget {
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: ZColors.surface,
                             borderRadius: BorderRadius.circular(999),
                             border: Border.all(color: e.key == myEmoji ? ZColors.primary : ZColors.line),
                           ),
