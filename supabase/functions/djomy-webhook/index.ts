@@ -18,6 +18,8 @@ import {
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const MAX_BODY_BYTES = 65536;
+// Secret de signature propre au webhook, si l'espace Djomy en fournit un (secret Edge, jamais dans Git).
+const WEBHOOK_SECRET = Deno.env.get('DJOMY_WEBHOOK_SECRET') ?? '';
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -36,16 +38,23 @@ async function checkSignature(rawBody: string, headers: Headers): Promise<{ ok: 
   const headerName = SIGNATURE_HEADERS.find((name) => headers.get(name));
   const value = (headerName ? headers.get(headerName) ?? '' : '').trim();
   const presented = value.replace(/^(v1[:=]|sha256=)/i, '');
-  const expectedHex = await hmacSha256Hex(DJOMY_CLIENT_SECRET, rawBody);
-  const ok = presented.length > 0 && (
-    constantTimeEqual(expectedHex, presented.toLowerCase()) || constantTimeEqual(hexToBase64(expectedHex), presented)
-  );
+  // Clé de signature : le secret de webhook s'il est fourni par Djomy, sinon le secret marchand.
+  let matchedKey = 'aucune';
+  for (const [label, key] of [['webhook', WEBHOOK_SECRET], ['client', DJOMY_CLIENT_SECRET]] as const) {
+    if (!key || key.length < 16 || !presented) continue;
+    const expectedHex = await hmacSha256Hex(key, rawBody);
+    if (constantTimeEqual(expectedHex, presented.toLowerCase()) || constantTimeEqual(hexToBase64(expectedHex), presented)) {
+      matchedKey = label;
+      break;
+    }
+  }
+  const ok = matchedKey !== 'aucune';
   // Diagnostic sans aucune valeur secrète : noms d'en-têtes, préfixe et forme de la signature reçue.
   const shape = /^[0-9a-f]+$/i.test(presented) ? 'hex' : /^[A-Za-z0-9+/=_-]+$/.test(presented) ? 'base64?' : 'autre';
   const prefix = value.slice(0, value.length - presented.length) || 'aucun';
   const names = [...headers.keys()].filter((name) => !/^(cf-|x-forwarded|x-real-ip|accept|connection|host|content-length|user-agent|baggage|sb-|traceparent)/.test(name));
   const diagnostic = `entete=${headerName ?? 'absent'} prefixe=${prefix} forme=${shape} longueur=${presented.length} ` +
-    `entetes_recus=${names.join(',')}`;
+    `cle=${matchedKey} secret_webhook=${WEBHOOK_SECRET ? 'present' : 'absent'} entetes_recus=${names.join(',')}`;
   return { ok, diagnostic };
 }
 
