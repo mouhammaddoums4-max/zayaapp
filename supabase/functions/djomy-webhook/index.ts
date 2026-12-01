@@ -23,11 +23,30 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 }
 
-async function validSignature(rawBody: string, header: string | null): Promise<boolean> {
-  const match = /^v1:([0-9a-f]{64})$/i.exec((header ?? '').trim());
-  if (!match) return false;
-  const expected = await hmacSha256Hex(DJOMY_CLIENT_SECRET, rawBody);
-  return constantTimeEqual(expected, match[1].toLowerCase());
+const SIGNATURE_HEADERS = ['x-webhook-signature', 'x-djomy-signature', 'x-signature', 'signature'];
+
+function hexToBase64(hexValue: string): string {
+  const bytes = new Uint8Array(hexValue.match(/../g)!.map((pair) => parseInt(pair, 16)));
+  return btoa(String.fromCharCode(...bytes));
+}
+
+/** Seule la signature HMAC-SHA256 du corps brut avec le secret marchand est acceptée ; on tolère seulement son
+ *  écriture (hexadécimal ou base64, préfixe « v1: », « v1= » ou « sha256= »), ce qui ne change pas la sécurité. */
+async function checkSignature(rawBody: string, headers: Headers): Promise<{ ok: boolean; diagnostic: string }> {
+  const headerName = SIGNATURE_HEADERS.find((name) => headers.get(name));
+  const value = (headerName ? headers.get(headerName) ?? '' : '').trim();
+  const presented = value.replace(/^(v1[:=]|sha256=)/i, '');
+  const expectedHex = await hmacSha256Hex(DJOMY_CLIENT_SECRET, rawBody);
+  const ok = presented.length > 0 && (
+    constantTimeEqual(expectedHex, presented.toLowerCase()) || constantTimeEqual(hexToBase64(expectedHex), presented)
+  );
+  // Diagnostic sans aucune valeur secrète : noms d'en-têtes, préfixe et forme de la signature reçue.
+  const shape = /^[0-9a-f]+$/i.test(presented) ? 'hex' : /^[A-Za-z0-9+/=_-]+$/.test(presented) ? 'base64?' : 'autre';
+  const prefix = value.slice(0, value.length - presented.length) || 'aucun';
+  const names = [...headers.keys()].filter((name) => !/^(cf-|x-forwarded|x-real-ip|accept|connection|host|content-length|user-agent|baggage|sb-|traceparent)/.test(name));
+  const diagnostic = `entete=${headerName ?? 'absent'} prefixe=${prefix} forme=${shape} longueur=${presented.length} ` +
+    `entetes_recus=${names.join(',')}`;
+  return { ok, diagnostic };
 }
 
 Deno.serve(async (req) => {
@@ -37,9 +56,12 @@ Deno.serve(async (req) => {
   if (declaredLength > MAX_BODY_BYTES) return json({ error: 'payload_too_large' }, 413);
   const rawBody = await req.text();
   if (rawBody.length > MAX_BODY_BYTES) return json({ error: 'payload_too_large' }, 413);
-  if (!(await validSignature(rawBody, req.headers.get('x-webhook-signature')))) {
+  const signature = await checkSignature(rawBody, req.headers);
+  if (!signature.ok) {
+    console.warn(`djomy-webhook signature refusée : ${signature.diagnostic}`);
     return json({ error: 'invalid_signature' }, 401);
   }
+  console.log(`djomy-webhook signature valide : ${signature.diagnostic}`);
 
   let payload: Record<string, unknown>;
   try {
