@@ -430,7 +430,12 @@ class ZStringsEn extends ZStrings {
   String get premiumCompareTitle => 'Compare benefits';
   @override
   String get premiumPaymentsPaused =>
-      'Subscriptions are not available yet. Plans and prices will be shown before purchases open.';
+      'Prices are shown. Premium purchases are not open yet; dedicated payment processing still needs to be configured.';
+  @override
+  String get premiumOffersTitle => 'Premium plans and prices';
+  @override
+  String get boostPaymentsPaused =>
+      'The Boost price is set. Boost purchases will be available after dedicated payment processing is configured.';
   @override
   String get likesLeftTitle => 'Swipes left';
   @override

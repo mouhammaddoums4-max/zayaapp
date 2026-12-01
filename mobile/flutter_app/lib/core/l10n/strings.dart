@@ -205,6 +205,8 @@ abstract class ZStrings {
   String get premiumVisitsBody;
   String get premiumCompareTitle;
   String get premiumPaymentsPaused;
+  String get premiumOffersTitle;
+  String get boostPaymentsPaused;
   String get likesLeftTitle;
   String likesRenewAt(String time);
   String get likesMore;

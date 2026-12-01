@@ -1,7 +1,7 @@
 name: zaya
 description: ZAYA — rencontres sérieuses en vue du mariage.
 publish_to: none
-version: 0.1.36+40
+version: 0.1.37+41
 
 environment:
   sdk: ^3.12.0

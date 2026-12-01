@@ -23,7 +23,7 @@ Tant qu'une décision n'est pas confirmée, elle reste **configurable** (`app_co
 | C4 | Quota de likes gratuits / jour et heure de renouvellement | 20 / 00:00 UTC |
 | C5 | Nombre minimum de photos | 3 |
 | C6 | Durée d'édition / annulation d'un message | 15 min |
-| C7 | Prix Premium (7 / 30 / 90 jours) et Boost | Non définis → achat désactivé (`payments_enabled = false`) |
+| C7 | Prix Premium (7 / 30 / 90 jours) et Boost | Prix confirmés et publiés par migration 0116 le 01/12/2026 : Premium 7 jours = 6 250 GNF (1/4 de 25 000), 30 jours = 25 000 GNF, 90 jours = 75 000 GNF ; Boost = 5 000 GNF. Achats Premium/Boost toujours fermés jusqu'à la mise en place d'un parcours de paiement serveur dédié ; la durée du Boost reste à confirmer. |
 | C8 | Moyens de paiement actifs par pays | Aucun actif |
 | C9 | Numéro WhatsApp officiel du support | Vide → bouton masqué |
 | C10 | Pays ouverts | Guinée uniquement |
@@ -67,7 +67,7 @@ promise tant que son montant n'est pas fixé (montant 0 = rien n'est crédité n
 | D18 | Code oublié | SMS valable 5 minutes (réglage Auth `sms_otp_exp = 300`), nouveau code exigé dans les 5 minutes | 0071 + réglage Auth |
 | D19 | Numéro inconnu à la connexion | L'application propose de créer un profil ; l'existence d'un numéro est donc révélée (choix du propriétaire), freiné par 30 vérifications / 10 min par adresse IP | 0071 |
 | C23 | Localisation pour lancer la recherche et distance affichée | Décision du propriétaire : le service de localisation du téléphone doit être activé avant de charger Découvrir, sans lecture ni stockage des coordonnées précises. La recherche reste fondée sur la ville du profil. Dans Mariage, la distance affichée est une estimation entre centres de villes/communes, arrondie à 5 km et à vol d'oiseau ; aucune position GPS n'est utilisée. | Mobile, migration aucune |
-| C27 | Événements, réservations et billets | Djomy est choisi pour éprouver les billets payants en sandbox uniquement. ZAYA crée le billet après webhook signé et contrôle du montant/devise ; le navigateur ouvre le portail Djomy sandbox. Aucun paiement live, Premium ou Boost n'est activé. Les tarifs Premium/Boost, frais marchands et règles de remboursement restent à confirmer avant une mise en production des paiements. | 0082 ; 0112 en préparation, sandbox non configurée |
+| C27 | Événements, réservations et billets | Djomy est choisi pour éprouver les billets payants en sandbox uniquement. ZAYA crée le billet après webhook signé et contrôle du montant/devise ; le navigateur ouvre le portail Djomy sandbox. Aucun paiement live, Premium ou Boost n'est activé. Les tarifs Premium/Boost sont confirmés ; frais marchands, durée du Boost et règles de remboursement restent à confirmer avant une mise en production des paiements. | 0082 ; 0112 en préparation, sandbox non configurée |
 | C24 | Position dans une conversation | L’envoi est ponctuel, déclenché volontairement, précédé d’une confirmation claire ; les coordonnées restent uniquement dans le message privé entre les deux membres et ne servent ni au profil ni à la recherche. Aucun suivi en arrière-plan. | 0077 |
 
 | C25 | Moderation des messages et infractions consecutives | Les termes graves et phrases de menace sont filtres cote serveur ; trois tentatives bloquees consecutives sans message conforme entre elles entrainent un bannissement serveur. Seuil configurable par `message_violation_ban_after` (defaut 3). La tentative est journalisee sans conserver le texte bloque. | 0079 |

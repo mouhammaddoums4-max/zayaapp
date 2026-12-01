@@ -5,7 +5,11 @@ l'est pas. Lots et priorités : cahier des charges V6.4 §22.18 (lots A à D), �
 l'ouverture publique). Décisions en attente : [DECISIONS_A_CONFIRMER.md](DECISIONS_A_CONFIRMER.md).
 Écrans : [CARTE_ECRANS.md](design/CARTE_ECRANS.md).
 
-Mis à jour le 29/11/2026.
+Mis à jour le 01/12/2026.
+
+Mise à jour du 01/12/2026 : migration 0116 appliquée au projet Supabase `wocgmmwwopzrgleeevof` ; une lecture distante
+a confirmé Premium à 6 250 / 25 000 / 75 000 GNF et Boost à 5 000 GNF. Les achats Premium/Boost restent fermés :
+l'intégration Djomy sandbox existante ne concerne que les billets d'événement.
 
 **Statuts.** *Vérifié* : un test automatique a été exécuté et a réussi (cité dans la colonne Preuve).
 *Non vérifié* : réalisé, mais jamais essayé dans la condition indiquée (vrai serveur, vrai téléphone…).
@@ -60,6 +64,7 @@ Critères d'acceptation : cahier des charges §18 (tests fonctionnels), §36 et 
 | A14 | Protection anti-capture des écrans sensibles (Android) | À faire | — | Empêcher les captures sur profils, photos et messagerie ; masquer l'aperçu dans les applications récentes |
 | A15 | Site vitrine, FAQ, politiques, assistance | En partie : aide, questions fréquentes, demandes à l'assistance et documents légaux dans l'application (A12b) | — | Site vitrine ; textes juridiques définitifs (B1) |
 | A16 | Essais sur Android d'entrée de gamme et réseau lent ; accessibilité ; charge | À faire | — | Exigé avant l'activation de chaque lot (§22.18) |
+| A17 | Catalogue Premium/Boost : tarifs Guinée | Catalogue appliqué et tarifs vérifiés par lecture distante | Supabase `wocgmmwwopzrgleeevof` : Premium 7/30/90 j et Boost 5 000 GNF | Parcours serveur d'achat ; durée du Boost à confirmer |
 
 ## 3. Lots suivants (§22.18)
 

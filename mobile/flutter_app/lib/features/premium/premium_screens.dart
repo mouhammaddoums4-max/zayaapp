@@ -33,6 +33,14 @@ class PremiumScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final premium = Session.of(context).me?.isPremium ?? false;
+    final config = Session.of(context).publicConfigCache;
+    final premiumPlans =
+        (config['premium_plans'] as List? ?? const <dynamic>[])
+            .whereType<Map>()
+            .map((row) => Map<String, Object?>.from(row))
+            .where((row) => _toInt(row['price_gnf']) > 0)
+            .toList()
+          ..sort((a, b) => ((a['position'] as num?)?.toInt() ?? 0).compareTo((b['position'] as num?)?.toInt() ?? 0));
     return Scaffold(
       appBar: AppBar(title: Text(context.s.premiumPageTitle)),
       body: SafeArea(
@@ -109,6 +117,22 @@ class PremiumScreen extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 16),
+            if (config['premium_offers_enabled'] == true && premiumPlans.isNotEmpty) ...[
+              _PremiumFeatureGroup(
+                title: context.s.premiumOffersTitle,
+                children: [
+                  for (var index = 0; index < premiumPlans.length; index++) ...[
+                    if (index > 0) const SizedBox(height: 9),
+                    _PremiumPlanPriceCard(plan: premiumPlans[index]),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 16),
+            ],
+            if (!premium) ...[
+              InfoBanner(tone: BannerTone.warning, icon: Icons.schedule, text: context.s.premiumPaymentsPaused),
+              const SizedBox(height: 10),
+            ],
             Container(
               decoration: BoxDecoration(
                 color: Colors.white,
@@ -165,11 +189,6 @@ class PremiumScreen extends StatelessWidget {
                   'et ne garantit ni match, ni réponse, ni relation.',
             ),
             const SizedBox(height: 10),
-            InfoBanner(
-              tone: BannerTone.warning,
-              icon: Icons.schedule,
-              text: premium ? context.s.planPremiumBody : context.s.premiumPaymentsPaused,
-            ),
             if (premium) ...[
               const SizedBox(height: 12),
               OutlinedButton(
@@ -185,6 +204,60 @@ class PremiumScreen extends StatelessWidget {
 
   static TextStyle _head(Color color) => GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700, color: color);
 }
+
+class _PremiumPlanPriceCard extends StatelessWidget {
+  const _PremiumPlanPriceCard({required this.plan});
+
+  final Map<String, Object?> plan;
+
+  @override
+  Widget build(BuildContext context) {
+    final english = Localizations.localeOf(context).languageCode == 'en';
+    final name = (english ? plan['name_en'] : plan['name_fr']) as String? ?? 'Premium';
+    final days = _toInt(plan['duration_days']);
+    final price = _toInt(plan['price_gnf']);
+    final duration = switch (days) {
+      7 => english ? '7 days' : '7 jours',
+      30 => english ? '30 days' : '30 jours',
+      90 => english ? '90 days' : '90 jours',
+      _ => english ? '$days days' : '$days jours',
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: ZColors.line),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.workspace_premium_rounded, color: ZColors.premium),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  style: GoogleFonts.sora(fontWeight: FontWeight.w700, color: ZColors.ink),
+                ),
+                Text(duration, style: GoogleFonts.inter(fontSize: 12, color: ZColors.muted)),
+              ],
+            ),
+          ),
+          Text(
+            '${_formatGnf(price)} FG',
+            style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w700, color: ZColors.brandDark),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+int _toInt(Object? value) => value is num ? value.toInt() : int.tryParse('$value') ?? 0;
+
+String _formatGnf(int amount) => amount.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ' ');
 
 class _PremiumFeatureGroup extends StatelessWidget {
   const _PremiumFeatureGroup({required this.title, required this.children});

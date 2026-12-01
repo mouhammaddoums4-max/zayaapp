@@ -87,6 +87,7 @@ const marqueurs = {
   '0113_activate_livekit_calls': "exists (select 1 from public.app_config where key = 'calls_enabled' and value = 'true'::jsonb)",
   '0114_retire_destiny': "exists (select 1 from public.app_config where key = 'destiny_enabled' and value = 'false'::jsonb) and not has_function_privilege('authenticated', 'public.destiny_recommendations(jsonb,integer)', 'EXECUTE')",
   '0115_fix_profile_visitors_verification_status': "position('verification_status = ''approved''' in pg_get_functiondef('public.my_profile_visitors(integer)'::regprocedure)) > 0",
+  '0116_tarifs_boost_premium': "(select count(*) from public.premium_plans where (code = 'week' and price_gnf = 6250) or (code = 'month' and price_gnf = 25000) or (code = 'quarter' and price_gnf = 75000)) = 3 and exists (select 1 from public.app_config where key = 'boost_offer_price_gnf' and value = '5000'::jsonb) and exists (select 1 from public.app_config where key = 'boost_offer_enabled' and value = 'true'::jsonb) and exists (select 1 from public.app_config where key = 'premium_offers_enabled' and value = 'true'::jsonb)",
 };
 
 const lots = [
@@ -424,6 +425,16 @@ const lots = [
       ["to_regprocedure('public.my_profile_visitors(integer)') is null", "La migration 0080 des visites de profil doit d'abord être appliquée."],
     ],
     migrations: ['0115_fix_profile_visitors_verification_status'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0116_0116.sql',
+    titre: 'migration 0116 (tarifs Premium et Boost en GNF)',
+    prealable: [
+      ["to_regclass('public.premium_plans') is null or to_regclass('public.app_config') is null", "Les formules Premium (0022) et la configuration ZAYA doivent d'abord etre installees."],
+      ["(select count(*) from public.premium_plans where code in ('week', 'month', 'quarter')) <> 3", "Les trois formules Premium (semaine, mois, trimestre) doivent etre presentes."],
+    ],
+    migrations: ['0116_tarifs_boost_premium'],
     apres: [],
   },
 ];

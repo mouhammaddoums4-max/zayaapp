@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../app.dart';
+import '../../core/l10n/l10n.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -94,17 +95,19 @@ class _Flame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ShaderMask(
-        blendMode: BlendMode.srcIn,
-        shaderCallback: (bounds) => ZColors.brandGradient.createShader(bounds),
-        child: Icon(Icons.local_fire_department_rounded, size: size, color: Colors.white),
-      );
+    blendMode: BlendMode.srcIn,
+    shaderCallback: (bounds) => ZColors.brandGradient.createShader(bounds),
+    child: Icon(Icons.local_fire_department_rounded, size: size, color: Colors.white),
+  );
 }
 
-/// Explique le Boost. L'achat reste fermé tant que le prix, la durée et les paiements ne sont pas
-/// activés depuis l'administration (CDC §22.6, décision C7 : `payments_enabled = false`) :
-/// aucun prix ni aucune durée n'est écrit dans l'application.
+/// Présente le tarif Boost configuré côté serveur. L'achat reste fermé tant que le paiement Boost
+/// n'a pas de parcours serveur dédié ; le point d'entrée Djomy actuel est réservé aux billets.
 Future<void> showBoostSheet(BuildContext context) {
   final verified = Session.read(context).me?.isVerified ?? false;
+  final config = Session.read(context).publicConfigCache;
+  final boostEnabled = config['boost_offer_enabled'] == true;
+  final boostPrice = (config['boost_offer_price_gnf'] as num?)?.toInt();
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -112,41 +115,50 @@ Future<void> showBoostSheet(BuildContext context) {
     builder: (sheetContext) => SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Center(
-            child: Container(
-              width: 72,
-              height: 72,
-              decoration: const BoxDecoration(color: ZColors.primarySoft, shape: BoxShape.circle),
-              child: const Center(child: _Flame(size: 38)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 72,
+                height: 72,
+                decoration: const BoxDecoration(color: ZColors.primarySoft, shape: BoxShape.circle),
+                child: const Center(child: _Flame(size: 38)),
+              ),
             ),
-          ),
-          const SizedBox(height: 16),
-          Text('Booster mon profil', textAlign: TextAlign.center, style: Theme.of(sheetContext).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          Text(
-            'Pendant une durée limitée, votre profil gagne en visibilité auprès des membres qui correspondent '
-            'à vos préférences. Le Boost ne contourne jamais leurs filtres, leurs blocages ni leurs réglages '
-            'de confidentialité.',
-            textAlign: TextAlign.center,
-            style: Theme.of(sheetContext).textTheme.bodyLarge,
-          ),
-          const SizedBox(height: 16),
-          const InfoBanner(
-            icon: Icons.schedule,
-            text: 'Bientôt disponible : le prix et les moyens de paiement ne sont pas encore activés.',
-          ),
-          if (!verified) ...[
+            const SizedBox(height: 16),
+            Text('Booster mon profil', textAlign: TextAlign.center, style: Theme.of(sheetContext).textTheme.titleLarge),
+            if (boostEnabled && boostPrice != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                '${boostPrice.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ' ')} FG',
+                textAlign: TextAlign.center,
+                style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(color: ZColors.brandDark),
+              ),
+            ],
             const SizedBox(height: 8),
-            const InfoBanner(
-              tone: BannerTone.warning,
-              icon: Icons.verified_outlined,
-              text: 'Votre profil doit d’abord être vérifié pour apparaître dans Découvrir.',
+            Text(
+              'Pendant une durée limitée, votre profil gagne en visibilité auprès des membres qui correspondent '
+              'à vos préférences. Le Boost ne contourne jamais leurs filtres, leurs blocages ni leurs réglages '
+              'de confidentialité.',
+              textAlign: TextAlign.center,
+              style: Theme.of(sheetContext).textTheme.bodyLarge,
             ),
+            const SizedBox(height: 16),
+            InfoBanner(icon: Icons.schedule, text: sheetContext.s.boostPaymentsPaused),
+            if (!verified) ...[
+              const SizedBox(height: 8),
+              const InfoBanner(
+                tone: BannerTone.warning,
+                icon: Icons.verified_outlined,
+                text: 'Votre profil doit d’abord être vérifié pour apparaître dans Découvrir.',
+              ),
+            ],
+            const SizedBox(height: 20),
+            FilledButton(onPressed: () => Navigator.of(sheetContext).pop(), child: const Text('Compris')),
           ],
-          const SizedBox(height: 20),
-          FilledButton(onPressed: () => Navigator.of(sheetContext).pop(), child: const Text('Compris')),
-        ]),
+        ),
       ),
     ),
   );

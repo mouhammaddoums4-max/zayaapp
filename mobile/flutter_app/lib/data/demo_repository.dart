@@ -325,6 +325,14 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   Future<Map<String, Object?>> publicConfig() async => const <String, Object?>{
     'active_languages': ['fr', 'en'],
     'support_whatsapp': '',
+    'boost_offer_price_gnf': 5000,
+    'boost_offer_enabled': true,
+    'premium_offers_enabled': true,
+    'premium_plans': [
+      {'code': 'week', 'name_fr': 'Étincelle', 'name_en': 'Spark', 'duration_days': 7, 'price_gnf': 6250},
+      {'code': 'month', 'name_fr': 'Flamme', 'name_en': 'Flame', 'duration_days': 30, 'price_gnf': 25000},
+      {'code': 'quarter', 'name_fr': 'Alliance', 'name_en': 'Alliance', 'duration_days': 90, 'price_gnf': 75000},
+    ],
     // ZAYA 2.0 et demandes du 25/11/2026 (migrations 0067 à 0071) : tout est actif en démo.
     'feature_match_of_day_enabled': true,
     'feature_pulse_enabled': true,

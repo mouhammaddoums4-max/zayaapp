@@ -437,7 +437,12 @@ class ZStringsFr extends ZStrings {
   String get premiumCompareTitle => 'Comparer les avantages';
   @override
   String get premiumPaymentsPaused =>
-      'Les abonnements ne sont pas encore disponibles. Les formules et leurs tarifs seront affichés avant l’ouverture des achats.';
+      'Les tarifs sont affichés. Les achats Premium ne sont pas encore ouverts : le paiement dédié doit être configuré.';
+  @override
+  String get premiumOffersTitle => 'Formules Premium et tarifs';
+  @override
+  String get boostPaymentsPaused =>
+      'Le tarif du Boost est défini. Son achat sera disponible après configuration du paiement dédié.';
   @override
   String get likesLeftTitle => 'Swipes restants';
   @override

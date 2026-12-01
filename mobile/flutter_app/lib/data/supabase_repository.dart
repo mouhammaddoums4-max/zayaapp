@@ -33,7 +33,18 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   @override
   Future<Map<String, Object?>> publicConfig() async {
     final rows = await _db.from('app_config').select('key, value');
-    return {for (final r in rows) r['key'] as String: r['value']};
+    final config = {for (final r in rows) r['key'] as String: r['value']};
+    try {
+      final plans = await _db
+          .from('premium_plans')
+          .select('code, name_fr, name_en, duration_days, price_gnf, position')
+          .eq('active', true)
+          .order('position');
+      config['premium_plans'] = plans;
+    } catch (_) {
+      config['premium_plans'] = const <Map<String, Object?>>[];
+    }
+    return config;
   }
 
   String get _uid {

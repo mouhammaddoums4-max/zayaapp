@@ -9103,6 +9103,1888 @@ Votre nom de profil et les éléments explicitement affichés peuvent être visi
 $community$)
 on conflict (kind, version, lang) do nothing;
 
+-- ════════════════════════ 0096_localisation_ville_appareils.sql
+-- Localisation de sécurité ponctuelle : seul le modèle simplifié et la ville sont conservés par ZAYA.
+-- Le géocodeur fourni par la plateforme peut traiter brièvement la position ; aucune coordonnée n'est envoyée à ZAYA.
+
+create table if not exists public.member_device_presence (
+  session_id text primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  device_label text not null check (length(device_label) between 1 and 100),
+  city text check (city is null or length(city) <= 120),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.member_device_presence enable row level security;
+revoke all on public.member_device_presence from public, anon, authenticated;
+
+create or replace function public.update_my_device_presence(p_device_label text, p_city text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $function$
+declare
+  v_user_id uuid := auth.uid();
+  v_session_id text := auth.jwt() ->> 'session_id';
+begin
+  if v_user_id is null or v_session_id is null then
+    raise exception 'NOT_AUTHENTICATED';
+  end if;
+  if length(btrim(coalesce(p_device_label, ''))) not between 1 and 100 then
+    raise exception 'INVALID_DEVICE_LABEL';
+  end if;
+  if length(coalesce(p_city, '')) > 120 then
+    raise exception 'INVALID_DEVICE_CITY';
+  end if;
+  if not exists (
+    select 1 from auth.sessions s
+    where s.id::text = v_session_id and s.user_id = v_user_id
+      and (s.not_after is null or s.not_after > now())
+  ) then
+    raise exception 'SESSION_NOT_FOUND';
+  end if;
+
+  -- Les métadonnées des sessions révoquées/expirées sont purgées à la prochaine ouverture.
+  delete from public.member_device_presence d
+  where d.user_id = v_user_id
+    and not exists (
+      select 1 from auth.sessions s
+      where s.id::text = d.session_id and s.user_id = v_user_id
+        and (s.not_after is null or s.not_after > now())
+    );
+
+  insert into public.member_device_presence(session_id, user_id, device_label, city, updated_at)
+  values (v_session_id, v_user_id, btrim(p_device_label), nullif(btrim(coalesce(p_city, '')), ''), now())
+  on conflict (session_id) do update set
+    user_id = excluded.user_id,
+    device_label = excluded.device_label,
+    city = excluded.city,
+    updated_at = excluded.updated_at;
+end;
+$function$;
+
+drop function if exists public.my_auth_device_sessions();
+create function public.my_auth_device_sessions()
+returns table (
+  session_id text,
+  started_at timestamptz,
+  last_active_at timestamptz,
+  device_label text,
+  city text,
+  is_current boolean
+)
+language sql
+stable
+security definer
+set search_path = public
+as $function$
+  select
+    s.id::text,
+    s.created_at,
+    greatest(s.updated_at, coalesce(s.refreshed_at, s.updated_at)),
+    d.device_label,
+    d.city,
+    coalesce(s.id::text = (auth.jwt() ->> 'session_id'), false)
+  from auth.sessions as s
+  left join public.member_device_presence as d
+    on d.session_id = s.id::text and d.user_id = s.user_id
+  where s.user_id = auth.uid()
+    and (s.not_after is null or s.not_after > now())
+  order by greatest(s.updated_at, coalesce(s.refreshed_at, s.updated_at)) desc
+  limit 20;
+$function$;
+
+revoke all on function public.update_my_device_presence(text, text) from public, anon;
+revoke all on function public.my_auth_device_sessions() from public, anon;
+grant execute on function public.update_my_device_presence(text, text) to authenticated;
+grant execute on function public.my_auth_device_sessions() to authenticated;
+
+-- ════════════════════════ 0097_storage_verification_owner_upload.sql
+-- Répare le dépôt des selfies sans rendre le bucket public ni autoriser l'accès aux dossiers d'autres membres.
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('verification', 'verification', false, 10485760, array['image/jpeg']::text[])
+on conflict (id) do update set
+  name = excluded.name,
+  public = false,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists verification_owner_insert on storage.objects;
+create policy verification_owner_insert
+on storage.objects for insert to authenticated
+with check (
+  bucket_id = 'verification'
+  and (storage.foldername(name))[1] = (select auth.uid()::text)
+);
+
+-- ════════════════════════ 0098_storage_policy_helper_permissions.sql
+-- Keep internal configuration helpers private while preventing unrelated Storage
+-- uploads from evaluating the chat-media policy branch.
+
+create or replace function public.can_upload_chat_media() returns boolean
+language sql stable security definer set search_path = public as $function$
+  select public.cfg_bool('chat_media_enabled', false)
+    and (select count(*) from storage.objects o
+         where o.bucket_id = 'chat-media' and o.owner_id = auth.uid()::text
+           and o.created_at > now() - interval '1 minute') < public.cfg_int('message_rate_per_minute', 20);
+$function$;
+
+revoke execute on function public.can_upload_chat_media() from public, anon;
+grant execute on function public.can_upload_chat_media() to authenticated;
+
+drop policy if exists chat_media_upload_match_member on storage.objects;
+create policy chat_media_upload_match_member on storage.objects
+  for insert to authenticated with check (
+    case when bucket_id = 'chat-media' then
+      cardinality(storage.foldername(name)) = 2
+      and (storage.foldername(name))[2] = auth.uid()::text
+      and exists (
+        select 1 from public.matches m where m.id::text = (storage.foldername(name))[1]
+          and auth.uid() in (m.user_a, m.user_b) and m.ended_at is null
+          and not public.blocked_between(m.user_a, m.user_b)
+      )
+      and exists (select 1 from public.profiles p where p.id = auth.uid() and p.status = 'active')
+      and public.can_upload_chat_media()
+    else false end
+  );
+
+-- ════════════════════════ 0099_presence_check_required_signup.sql
+-- 0099 : contrôle de présence immédiat à l'inscription, avec modération des photos indépendante.
+-- La détection ML Kit reste sur le téléphone : aucune vidéo, mesure faciale ou photo de selfie n'est conservée.
+-- Ce contrôle ne confirme pas l'identité civile et n'est pas une certification anti-usurpation.
+
+alter table public.profiles add column if not exists presence_checked_at timestamptz;
+update public.profiles p
+   set presence_checked_at = coalesce((
+     select r.decided_at from public.verification_requests r
+      where r.user_id = p.id and r.status = 'approved'
+      order by r.decided_at desc nulls last, r.created_at desc limit 1
+   ), p.updated_at, p.created_at)
+ where p.verification_status = 'approved' and p.presence_checked_at is null;
+
+create or replace function public.complete_onboarding() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_me public.profiles;
+  v_missing text[] := '{}';
+  v_kind text;
+begin
+  select * into v_me from public.profiles where id = auth.uid();
+  if not found then raise exception 'PROFILE_NOT_FOUND'; end if;
+  if v_me.status <> 'draft' then return jsonb_build_object('status', v_me.status); end if;
+
+  if v_me.display_name is null then v_missing := v_missing || 'display_name'; end if;
+  if v_me.birth_date is null then v_missing := v_missing || 'birth_date'; end if;
+  if v_me.gender is null then v_missing := v_missing || 'gender'; end if;
+  if v_me.seeking_gender is null then v_missing := v_missing || 'seeking_gender'; end if;
+  if v_me.country_code is null then v_missing := v_missing || 'country_code'; end if;
+  if v_me.city_id is null then v_missing := v_missing || 'city_id'; end if;
+  foreach v_kind in array array['tos', 'privacy', 'community'] loop
+    if not coalesce((select c.granted from public.consents c where c.user_id = v_me.id and c.kind = v_kind
+                     order by c.created_at desc, c.id desc limit 1), false) then
+      v_missing := v_missing || ('consent_' || v_kind);
+    end if;
+  end loop;
+  if not exists (select 1 from auth.users u where u.id = v_me.id and u.phone_confirmed_at is not null) then
+    v_missing := v_missing || 'phone_verification';
+  end if;
+  if array_length(v_missing, 1) > 0 then
+    return jsonb_build_object('status', 'incomplete', 'missing', to_jsonb(v_missing));
+  end if;
+
+  perform set_config('zaya.internal', '1', true);
+  update public.profiles
+     set status = 'draft', verification_status = 'pending', is_phone_verified = true
+   where id = v_me.id;
+  perform set_config('zaya.internal', '0', true);
+  insert into public.discovery_preferences (user_id) values (v_me.id) on conflict do nothing;
+  return jsonb_build_object('status', 'presence_check_required');
+end;
+$$;
+
+create or replace function public.complete_presence_check() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_me uuid := auth.uid();
+  v_status public.profile_status;
+  v_presence_checked_at timestamptz;
+  v_min int := public.cfg_int('min_profile_photos', 3);
+  v_photo_count int;
+begin
+  if v_me is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(v_me::text, 9901));
+
+  select p.status, p.presence_checked_at into v_status, v_presence_checked_at
+    from public.profiles p where p.id = v_me and p.account_type = 'candidate' for update;
+  if not found then raise exception 'PROFILE_NOT_FOUND'; end if;
+  if v_status not in ('draft', 'active') then raise exception 'ACCOUNT_NOT_ELIGIBLE'; end if;
+  if not coalesce((select c.granted from public.consents c
+                   where c.user_id = v_me and c.kind = 'biometric'
+                   order by c.created_at desc, c.id desc limit 1), false) then
+    raise exception 'BIOMETRIC_CONSENT_REQUIRED';
+  end if;
+  if v_presence_checked_at is not null then
+    return jsonb_build_object(
+      'status', 'presence_confirmed', 'already_checked', true,
+      'photos_pending_review', (select count(*)::int from public.profile_photos
+                                where user_id = v_me and moderation = 'pending'),
+      'approved_photo_count', public.approved_photo_count(v_me));
+  end if;
+
+  select count(*)::int into v_photo_count from public.profile_photos
+   where user_id = v_me and moderation <> 'rejected';
+  if v_photo_count < v_min then
+    return jsonb_build_object('status', 'not_enough_photos', 'required', v_min, 'current', v_photo_count);
+  end if;
+
+  perform set_config('zaya.internal', '1', true);
+  update public.profiles
+     set presence_checked_at = now(),
+         verification_status = case
+           when public.approved_photo_count(v_me) >= v_min then 'approved'::public.verification_status
+           else 'pending'::public.verification_status end,
+         status = case when status = 'draft' then 'active' else status end
+   where id = v_me;
+  perform set_config('zaya.internal', '0', true);
+
+  perform public.write_audit(
+    'verification.presence_confirmed', 'profiles', v_me::text,
+    jsonb_build_object('profile_status', v_status, 'presence_checked_at', null),
+    jsonb_build_object('profile_status', 'active', 'presence_checked_at', now(),
+                       'fully_validated', public.approved_photo_count(v_me) >= v_min),
+    'Détection locale ML Kit : un visage a suivi la consigne caméra. Contrôle de présence uniquement.'
+  );
+  return jsonb_build_object(
+    'status', 'presence_confirmed',
+    'photos_pending_review', (select count(*)::int from public.profile_photos
+                              where user_id = v_me and moderation = 'pending'),
+    'approved_photo_count', public.approved_photo_count(v_me)
+  );
+end;
+$$;
+
+revoke execute on function public.complete_presence_check() from public, anon;
+grant execute on function public.complete_presence_check() to authenticated;
+
+-- Les anciennes versions de l'app déposent déjà un selfie puis appellent request_verification.
+-- Elles obtiennent le nouveau résultat automatique après leur test caméra local; le nouveau client ne dépose plus de selfie.
+create or replace function public.request_verification(p_selfie_path text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_me uuid := auth.uid();
+begin
+  if v_me is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  if p_selfie_path is null or p_selfie_path !~ ('^' || v_me::text || '/selfie-[0-9]+\.jpg$') then
+    raise exception 'INVALID_SELFIE_PATH';
+  end if;
+  if not exists (select 1 from storage.objects o
+                 where o.bucket_id = 'verification' and o.name = p_selfie_path) then
+    raise exception 'SELFIE_NOT_FOUND';
+  end if;
+  return public.complete_presence_check();
+end;
+$$;
+
+-- Une décision de vérification ne vaut jamais approbation de photos de profil.
+create or replace function public.admin_decide_verification(
+  p_request uuid, p_status public.verification_status, p_reason text
+) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  v_req public.verification_requests;
+begin
+  if not public.auth_is_staff(array['super_admin', 'admin', 'moderator']::public.staff_role[]) then
+    raise exception 'FORBIDDEN';
+  end if;
+  if p_status not in ('approved', 'rejected', 'more_info_required', 'redo') then raise exception 'INVALID_STATUS'; end if;
+  if p_status <> 'approved' and coalesce(trim(p_reason), '') = '' then raise exception 'REASON_REQUIRED'; end if;
+  select * into v_req from public.verification_requests where id = p_request for update;
+  if not found then raise exception 'REQUEST_NOT_FOUND'; end if;
+
+  update public.verification_requests
+     set status = p_status, decided_by = auth.uid(), decided_at = now(), decision_reason = p_reason
+   where id = p_request;
+  perform set_config('zaya.internal', '1', true);
+  update public.profiles
+     set presence_checked_at = case when p_status = 'approved' then coalesce(presence_checked_at, now())
+                                    when p_status in ('rejected', 'redo') then null
+                                    else presence_checked_at end,
+         verification_status = case
+           when p_status = 'approved'
+             and public.approved_photo_count(v_req.user_id) >= public.cfg_int('min_profile_photos', 3)
+             then 'approved'::public.verification_status
+           when p_status = 'approved' then 'pending'::public.verification_status
+           else p_status end,
+         status = case when p_status = 'approved' and status = 'draft' then 'active' else status end
+   where id = v_req.user_id;
+  perform set_config('zaya.internal', '0', true);
+  perform public.write_audit('verification.' || p_status::text, 'verification_requests', p_request::text,
+    jsonb_build_object('status', v_req.status), jsonb_build_object('status', p_status), p_reason);
+end;
+$$;
+
+-- La confirmation de présence est indépendante des photos. La découverte reste protégée par is_discoverable(),
+-- qui exige toujours au moins min_profile_photos photos approuvées par l'équipe.
+create or replace function public.photos_after_change() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  v_user uuid := coalesce(old.user_id, new.user_id);
+  v_count int;
+begin
+  select count(*)::int into v_count from public.profile_photos
+   where user_id = v_user and moderation = 'approved';
+  perform set_config('zaya.internal', '1', true);
+  if v_count >= public.cfg_int('min_profile_photos', 3)
+     and exists (select 1 from public.profiles where id = v_user and presence_checked_at is not null) then
+    update public.profiles set verification_status = 'approved',
+      status = case when status = 'draft' then 'active' else status end
+     where id = v_user and verification_status <> 'approved';
+  elsif v_count < public.cfg_int('min_profile_photos', 3) then
+    update public.profiles set verification_status = 'pending'
+     where id = v_user and verification_status = 'approved';
+  end if;
+  perform set_config('zaya.internal', '0', true);
+  return null;
+end;
+$$;
+
+-- Défense en profondeur : un compte en aperçu ne peut pas contourner l'interface en appelant
+-- une ancienne RPC ou en écrivant directement dans les tables d'interaction.
+create or replace function public.require_discoverable_action_member() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  v_member uuid := nullif(to_jsonb(new) ->> tg_argv[0], '')::uuid;
+  v_is_staff boolean := public.auth_is_staff(array['super_admin', 'admin', 'moderator']::public.staff_role[]);
+begin
+  if v_member is null then raise exception 'ACTION_MEMBER_REQUIRED'; end if;
+  if auth.uid() is not null and v_member <> auth.uid() and not v_is_staff then
+    raise exception 'ACTION_OWNER_MISMATCH';
+  end if;
+  if auth.uid() = v_member and not v_is_staff and not public.is_discoverable(v_member) then
+    raise exception 'PROFILE_NOT_READY';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger preview_guard_interests before insert on public.interests
+  for each row execute function public.require_discoverable_action_member('from_user');
+create trigger preview_guard_passes before insert on public.passes
+  for each row execute function public.require_discoverable_action_member('from_user');
+create trigger preview_guard_messages before insert on public.messages
+  for each row execute function public.require_discoverable_action_member('sender_id');
+create trigger preview_guard_posts before insert on public.posts
+  for each row execute function public.require_discoverable_action_member('author_id');
+create trigger preview_guard_comments before insert on public.comments
+  for each row execute function public.require_discoverable_action_member('author_id');
+create trigger preview_guard_community_members before insert on public.community_members
+  for each row execute function public.require_discoverable_action_member('user_id');
+create trigger preview_guard_post_reactions before insert on public.post_reactions
+  for each row execute function public.require_discoverable_action_member('user_id');
+create trigger preview_guard_saved_posts before insert on public.saved_posts
+  for each row execute function public.require_discoverable_action_member('user_id');
+create trigger preview_guard_chat_media before insert on public.chat_media_submissions
+  for each row execute function public.require_discoverable_action_member('sender_id');
+create trigger preview_guard_event_orders before insert on public.event_orders
+  for each row execute function public.require_discoverable_action_member('user_id');
+create trigger preview_guard_event_promos before insert on public.event_promo_redemptions
+  for each row execute function public.require_discoverable_action_member('user_id');
+
+revoke execute on function public.require_discoverable_action_member() from public, anon, authenticated;
+
+-- Un membre en aperçu peut lire le fil, mais ni passer ni réouvrir des profils avant l'approbation des photos.
+create or replace function public.pass_profile(p_target uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  v_me uuid := auth.uid();
+  v_swipe jsonb;
+begin
+  if v_me is null or v_me = p_target then raise exception 'INVALID_TARGET'; end if;
+  if not public.is_discoverable(v_me) then raise exception 'PROFILE_NOT_READY'; end if;
+  if not public.is_discoverable(p_target) or public.blocked_between(v_me, p_target) then
+    raise exception 'TARGET_UNAVAILABLE';
+  end if;
+  v_swipe := public.consume_swipe(v_me, p_target, 'pass');
+  if not (v_swipe ->> 'ok')::boolean then raise exception 'SWIPE_QUOTA_REACHED'; end if;
+  insert into public.passes (from_user, to_user) values (v_me, p_target)
+    on conflict (from_user, to_user) do update set created_at = now();
+end;
+$$;
+
+create or replace function public.rewind_last_pass() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_me uuid := auth.uid();
+  v_depth int;
+  v_target uuid;
+begin
+  if v_me is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  if not public.is_discoverable(v_me) then raise exception 'PROFILE_NOT_READY'; end if;
+  v_depth := case when public.is_premium(v_me) then public.cfg_int('rewind_depth_premium', 10)
+                  else public.cfg_int('rewind_depth_free', 1) end;
+  select r.target_id into v_target
+  from (select e.target_id, e.created_at from public.swipe_events e
+        where e.user_id = v_me and e.action = 'pass'
+        order by e.created_at desc, e.id desc limit greatest(v_depth, 0)) r
+  where exists (select 1 from public.passes x where x.from_user = v_me and x.to_user = r.target_id)
+    and public.is_discoverable(r.target_id) and not public.blocked_between(v_me, r.target_id)
+  order by r.created_at desc limit 1;
+  if v_target is null then return jsonb_build_object('status', 'nothing'); end if;
+
+  delete from public.passes where from_user = v_me and to_user = v_target;
+  return (
+    select jsonb_build_object(
+      'status', 'rewound', 'id', c.id, 'display_name', c.display_name,
+      'age', public.age_of(c.birth_date), 'city', ci.name, 'country_code', c.country_code,
+      'bio', c.bio, 'marriage_horizon', c.marriage_horizon,
+      'profession', coalesce(pr.label_fr, c.profession_other),
+      'languages', to_jsonb(c.languages), 'interests', to_jsonb(c.interests),
+      'is_verified', true, 'is_premium', public.is_premium(c.id),
+      'photo_path', (select ph.storage_path from public.profile_photos ph
+                     where ph.user_id = c.id and ph.moderation = 'approved' and ph.visibility = 'public'
+                     order by ph.position limit 1))
+    from public.profiles c
+    left join public.cities ci on ci.id = c.city_id
+    left join public.professions pr on pr.id = c.profession_id
+    where c.id = v_target);
+end;
+$$;
+
+-- L’aperçu est en lecture seule : les réservations (même gratuites) attendent aussi la validation complète.
+create or replace function public.my_event_quote(
+  p_event uuid, p_quantity int, p_promo_code text default null
+) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_me uuid := auth.uid();
+  v_event public.zaya_events;
+  v_subtotal bigint;
+  v_discount bigint := 0;
+  v_promo_valid boolean := false;
+  v_code text := nullif(upper(btrim(p_promo_code)), '');
+begin
+  if v_me is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  if not public.is_discoverable(v_me) then raise exception 'PROFILE_NOT_READY'; end if;
+  if p_quantity not between 1 and 8 then raise exception 'INVALID_EVENT_QUANTITY'; end if;
+  select * into v_event from public.zaya_events e
+   where e.id = p_event and e.status = 'published' and e.starts_at > now();
+  if not found then raise exception 'EVENT_NOT_FOUND'; end if;
+  if v_event.reserved_count + p_quantity > v_event.capacity then raise exception 'EVENT_SOLD_OUT'; end if;
+  v_subtotal := v_event.ticket_price_gnf * p_quantity;
+  if v_code is not null and v_event.promo_code = v_code and v_event.promo_percent is not null
+     and (v_event.promo_limit is null or (select count(*) from public.event_promo_redemptions r where r.event_id = p_event) < v_event.promo_limit)
+     and not exists (select 1 from public.event_promo_redemptions r where r.event_id = p_event and r.user_id = v_me) then
+    v_promo_valid := true;
+    v_discount := floor(v_subtotal * v_event.promo_percent / 100.0)::bigint;
+  end if;
+  return jsonb_build_object('subtotal_gnf', v_subtotal, 'discount_gnf', v_discount,
+                            'total_gnf', v_subtotal - v_discount, 'promo_valid', v_promo_valid);
+end;
+$$;
+
+create or replace function public.my_event_reserve_free(
+  p_event uuid, p_quantity int, p_promo_code text default null
+) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_me uuid := auth.uid();
+  v_event public.zaya_events;
+  v_quote jsonb;
+  v_order uuid;
+  v_reference text;
+  v_subtotal bigint;
+  v_discount bigint;
+  v_total bigint;
+  v_promo_valid boolean;
+begin
+  if v_me is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  if not public.is_discoverable(v_me) then raise exception 'PROFILE_NOT_READY'; end if;
+  if p_quantity not between 1 and 8 then raise exception 'INVALID_EVENT_QUANTITY'; end if;
+  select * into v_event from public.zaya_events e
+   where e.id = p_event and e.status = 'published' and e.starts_at > now() for update;
+  if not found then raise exception 'EVENT_NOT_FOUND'; end if;
+  if v_event.reserved_count + p_quantity > v_event.capacity then raise exception 'EVENT_SOLD_OUT'; end if;
+  v_quote := public.my_event_quote(p_event, p_quantity, p_promo_code);
+  v_subtotal := (v_quote ->> 'subtotal_gnf')::bigint;
+  v_discount := (v_quote ->> 'discount_gnf')::bigint;
+  v_total := (v_quote ->> 'total_gnf')::bigint;
+  v_promo_valid := (v_quote ->> 'promo_valid')::boolean;
+  if v_total > 0 then raise exception 'EVENT_PAYMENT_NOT_CONFIGURED'; end if;
+  update public.zaya_events set reserved_count = reserved_count + p_quantity where id = p_event;
+  v_reference := 'ZE-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 12));
+  insert into public.event_orders(reference, idempotency_key, user_id, event_id, quantity, unit_price_gnf,
+                                  subtotal_gnf, discount_gnf, total_gnf, promo_code)
+  values (v_reference, gen_random_uuid(), v_me, p_event, p_quantity, v_event.ticket_price_gnf,
+          v_subtotal, v_discount, v_total, case when v_promo_valid then upper(btrim(p_promo_code)) end)
+  returning id into v_order;
+  insert into public.event_order_events(order_id, status, source, actor)
+    values (v_order, 'reserved', 'free_reservation', v_me);
+  if v_promo_valid and v_discount > 0 then
+    insert into public.event_promo_redemptions(event_id, order_id, user_id, code, discount_gnf)
+    values (p_event, v_order, v_me, upper(btrim(p_promo_code)), v_discount);
+  end if;
+  return jsonb_build_object('reference', v_reference, 'quantity', p_quantity);
+end;
+$$;
+
+comment on function public.complete_presence_check() is
+  'Confirme le contrôle local de présence seulement; ne confirme pas une identité et ne modifie pas la modération des photos.';
+comment on function public.photos_after_change() is
+  'Le statut de validation complète suit la présence confirmée et le seuil de photos approuvées; les nouveaux comptes restent en lecture seule jusque-là.';
+
+-- ════════════════════════ 0100_destiny_magic_admin_community_retirement.sql
+-- ZAYA Destiny/Magic: recommandations explicables, configuration admin, retrait de Communauté.
+-- Les recommandations réutilisent le fil sécurisé (réciprocité, visibilité, blocages, photos approuvées).
+-- Aucun attribut sensible ni score déduit n'entre dans le classement.
+
+insert into public.app_config (key, value, description, is_public) values
+  ('community_enabled', 'false'::jsonb, 'Communauté retirée de l’application ; son historique est conservé', true),
+  ('destiny_enabled', 'true'::jsonb, 'Activer les recommandations Zaya Destiny', true),
+  ('magic_enabled', 'true'::jsonb, 'Activer l’assistant vocal et textuel Magic', true),
+  ('destiny_max_profiles', '5'::jsonb, 'Nombre maximal de profils réels proposés par Destiny (1 à 5)', true),
+  ('destiny_weights', '{"same_city":20,"soon":30,"interest":10,"language":5}'::jsonb,
+    'Poids internes des critères explicites non sensibles de Destiny', false)
+on conflict (key) do update set value = excluded.value, description = excluded.description,
+  is_public = excluded.is_public, updated_at = now();
+
+-- Les publications historiques sont conservées ; les endpoints destinés aux membres sont désactivés.
+revoke execute on function public.list_communities() from public, anon, authenticated;
+revoke execute on function public.join_community(uuid) from public, anon, authenticated;
+revoke execute on function public.leave_community(uuid) from public, anon, authenticated;
+revoke execute on function public.set_community_notifications(uuid, public.community_notif_level) from public, anon, authenticated;
+revoke execute on function public.community_feed(uuid, timestamptz, integer) from public, anon, authenticated;
+revoke execute on function public.community_post(uuid) from public, anon, authenticated;
+revoke execute on function public.saved_community_posts(timestamptz, integer) from public, anon, authenticated;
+revoke execute on function public.post_comments(uuid) from public, anon, authenticated;
+revoke execute on function public.create_post(uuid, public.post_kind, text) from public, anon, authenticated;
+revoke execute on function public.edit_post(uuid, text) from public, anon, authenticated;
+revoke execute on function public.delete_post(uuid) from public, anon, authenticated;
+revoke execute on function public.set_post_comments(uuid, boolean) from public, anon, authenticated;
+revoke execute on function public.react_to_post(uuid, boolean) from public, anon, authenticated;
+revoke execute on function public.save_post(uuid, boolean) from public, anon, authenticated;
+revoke execute on function public.hide_post(uuid) from public, anon, authenticated;
+revoke execute on function public.add_comment(uuid, text) from public, anon, authenticated;
+revoke execute on function public.edit_comment(uuid, text) from public, anon, authenticated;
+revoke execute on function public.delete_comment(uuid) from public, anon, authenticated;
+revoke execute on function public.report_post(uuid, text, text) from public, anon, authenticated;
+revoke execute on function public.report_comment(uuid, text, text) from public, anon, authenticated;
+
+create or replace function public.destiny_recommendations(
+  p_criteria jsonb default '{}'::jsonb,
+  p_limit integer default 5
+) returns table (
+  id uuid, display_name text, age integer, city text, country_code text, bio text,
+  marriage_horizon text, profession text, languages text[], interests text[],
+  is_verified boolean, is_premium boolean, photo_path text, reasons text[]
+)
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_me public.profiles%rowtype;
+  v_weights jsonb;
+  v_interests text[] := '{}'::text[];
+  v_limit integer;
+begin
+  if auth.uid() is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  if not public.cfg_bool('destiny_enabled', true) then raise exception 'DESTINY_DISABLED'; end if;
+  if coalesce(jsonb_typeof(p_criteria), '') <> 'object' then raise exception 'INVALID_CRITERIA'; end if;
+  if (p_criteria ? 'nearby' and jsonb_typeof(p_criteria -> 'nearby') <> 'boolean')
+     or (p_criteria ? 'marriage_soon' and jsonb_typeof(p_criteria -> 'marriage_soon') <> 'boolean')
+     or (p_criteria ? 'interests' and jsonb_typeof(p_criteria -> 'interests') <> 'array') then
+    raise exception 'INVALID_CRITERIA';
+  end if;
+  if p_criteria ? 'interests' and jsonb_array_length(p_criteria -> 'interests') > 5 then
+    raise exception 'INVALID_CRITERIA';
+  end if;
+  if p_criteria ? 'interests' and exists (
+    select 1 from jsonb_array_elements_text(p_criteria -> 'interests') x(value)
+    where char_length(btrim(x.value)) not between 1 and 40
+  ) then raise exception 'INVALID_CRITERIA'; end if;
+
+  select p.* into v_me from public.profiles p
+   where p.id = auth.uid() and p.account_type = 'candidate' and p.status = 'active'
+     and p.presence_checked_at is not null;
+  if not found then raise exception 'ACCOUNT_NOT_READY'; end if;
+  if p_criteria ? 'interests' then
+    select coalesce(array_agg(lower(btrim(x.value))), '{}'::text[]) into v_interests
+      from jsonb_array_elements_text(p_criteria -> 'interests') x(value);
+  end if;
+  select value into v_weights from public.app_config where key = 'destiny_weights';
+  v_weights := coalesce(v_weights, '{"same_city":20,"soon":30,"interest":10,"language":5}'::jsonb);
+  v_limit := least(greatest(coalesce(p_limit, 5), 1), greatest(1, least(public.cfg_int('destiny_max_profiles', 5), 5)));
+
+  return query
+  with feed as (select d.* from public.discovery_feed(50) d),
+  candidates as (
+    select f.*, c.city_id, c.last_active_at,
+      (select count(*)::integer from unnest(coalesce(f.interests, '{}'::text[])) i
+        where i = any(coalesce(v_me.interests, '{}'::text[]))) as shared_interests,
+      (select count(*)::integer from unnest(coalesce(f.languages, '{}'::text[])) l
+        where l = any(coalesce(v_me.languages, '{}'::text[]))) as shared_languages,
+      exists (select 1 from unnest(coalesce(f.interests, '{}'::text[])) i where lower(i) = any(v_interests))
+        as requested_interest
+    from feed f join public.profiles c on c.id = f.id
+  ), ranked as (
+    select c.*,
+      least(100,
+        (case when v_me.city_id is not null and c.city_id = v_me.city_id
+          then coalesce((v_weights ->> 'same_city')::integer, 20) else 0 end)
+        + (case when c.marriage_horizon::text = 'soon'
+          then coalesce((v_weights ->> 'soon')::integer, 30) else 0 end)
+        + least(c.shared_interests, 3) * coalesce((v_weights ->> 'interest')::integer, 10)
+        + least(c.shared_languages, 2) * coalesce((v_weights ->> 'language')::integer, 5)
+      ) as score,
+      array_remove(array[
+        case when v_me.city_id is not null and c.city_id = v_me.city_id then 'Même commune' end,
+        case when c.marriage_horizon::text = 'soon' then 'Projet de mariage à court terme' end,
+        (select 'Centre d’intérêt partagé : ' || string_agg(x.interest, ', ' order by x.interest)
+          from (select i as interest from unnest(coalesce(c.interests, '{}'::text[])) i
+                where i = any(coalesce(v_me.interests, '{}'::text[])) order by i limit 2) x),
+        (select 'Langue en commun : ' || string_agg(x.language, ', ' order by x.language)
+          from (select l as language from unnest(coalesce(c.languages, '{}'::text[])) l
+                where l = any(coalesce(v_me.languages, '{}'::text[])) order by l limit 2) x)
+      ], null)::text[] as explanations
+    from candidates c
+    where (not coalesce((p_criteria ->> 'nearby')::boolean, false)
+           or (v_me.city_id is not null and c.city_id = v_me.city_id))
+      and (not coalesce((p_criteria ->> 'marriage_soon')::boolean, false)
+           or c.marriage_horizon::text = 'soon')
+      and (cardinality(v_interests) = 0 or c.requested_interest)
+  )
+  select r.id, r.display_name, r.age, r.city, r.country_code, r.bio,
+         r.marriage_horizon::text, r.profession, r.languages, r.interests,
+         r.is_verified, r.is_premium, r.photo_path, r.explanations
+  from ranked r
+  order by r.score desc, r.last_active_at desc, r.id
+  limit v_limit;
+end;
+$$;
+revoke execute on function public.destiny_recommendations(jsonb, integer) from public, anon;
+grant execute on function public.destiny_recommendations(jsonb, integer) to authenticated;
+
+create or replace function public.admin_get_runtime_config() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  if not public.auth_is_staff(array['super_admin', 'admin']::public.staff_role[]) then raise exception 'FORBIDDEN'; end if;
+  return coalesce((select jsonb_object_agg(c.key, c.value) from public.app_config c
+    where c.key = any(array['community_enabled', 'destiny_enabled', 'magic_enabled', 'destiny_max_profiles',
+      'destiny_weights', 'flowers_enabled', 'flower_compliments_enabled', 'flowers_per_day'])), '{}'::jsonb);
+end;
+$$;
+revoke execute on function public.admin_get_runtime_config() from public, anon;
+grant execute on function public.admin_get_runtime_config() to authenticated;
+
+create or replace function public.admin_update_runtime_config(p_key text, p_value jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  v_old jsonb;
+  v_public boolean;
+begin
+  if auth.uid() is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  if not public.auth_is_staff(array['super_admin', 'admin']::public.staff_role[]) then raise exception 'FORBIDDEN'; end if;
+  if p_key in ('destiny_enabled', 'magic_enabled', 'flowers_enabled', 'flower_compliments_enabled') then
+    if jsonb_typeof(p_value) <> 'boolean' then raise exception 'INVALID_CONFIG'; end if;
+    v_public := true;
+  elsif p_key = 'destiny_max_profiles' then
+    if jsonb_typeof(p_value) <> 'number' or (p_value #>> '{}')::integer not between 1 and 5 then
+      raise exception 'INVALID_CONFIG';
+    end if;
+    v_public := true;
+  elsif p_key = 'flowers_per_day' then
+    if jsonb_typeof(p_value) <> 'number' or (p_value #>> '{}')::integer not between 0 and 50 then
+      raise exception 'INVALID_CONFIG';
+    end if;
+    v_public := true;
+  elsif p_key = 'destiny_weights' then
+    if jsonb_typeof(p_value) <> 'object'
+       or exists (select 1 from jsonb_each(p_value) x(key, value)
+         where x.key not in ('same_city', 'soon', 'interest', 'language')
+           or jsonb_typeof(x.value) <> 'number' or (x.value #>> '{}')::integer not between 0 and 100)
+       or not (p_value ? 'same_city' and p_value ? 'soon' and p_value ? 'interest' and p_value ? 'language')
+       or ((p_value ->> 'same_city')::integer + (p_value ->> 'soon')::integer
+         + (p_value ->> 'interest')::integer + (p_value ->> 'language')::integer) = 0 then
+      raise exception 'INVALID_CONFIG';
+    end if;
+    v_public := false;
+  else
+    raise exception 'CONFIG_KEY_NOT_ALLOWED';
+  end if;
+  select value into v_old from public.app_config where key = p_key;
+  insert into public.app_config(key, value, description, is_public, updated_at, updated_by)
+    values (p_key, p_value, 'Réglage Destiny/Magic validé par l’administration', v_public, now(), auth.uid())
+  on conflict (key) do update set value = excluded.value, is_public = excluded.is_public,
+    updated_at = now(), updated_by = auth.uid();
+  perform public.write_audit('runtime_config.update', 'app_config', p_key, v_old, p_value, null);
+end;
+$$;
+revoke execute on function public.admin_update_runtime_config(text, jsonb) from public, anon;
+grant execute on function public.admin_update_runtime_config(text, jsonb) to authenticated;
+
+create or replace function public.admin_list_events(p_limit integer default 100) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  if not public.can_manage_events() then raise exception 'FORBIDDEN'; end if;
+  return coalesce((select jsonb_agg(to_jsonb(e) order by e.starts_at desc) from (
+    select id, title, category, description, city, country_code, starts_at, poster_url, ticket_price_gnf,
+      capacity, reserved_count, promo_code, promo_percent, promo_limit, status
+    from public.zaya_events order by starts_at desc limit greatest(1, least(coalesce(p_limit, 100), 200))
+  ) e), '[]'::jsonb);
+end;
+$$;
+revoke execute on function public.admin_list_events(integer) from public, anon;
+grant execute on function public.admin_list_events(integer) to authenticated;
+
+create or replace function public.admin_list_system_notifications(p_limit integer default 100) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  if not public.can_manage_system_notifications() then raise exception 'FORBIDDEN'; end if;
+  return coalesce((select jsonb_agg(to_jsonb(s) order by s.starts_at desc) from (
+    select id, kind, title, body, target_url, starts_at, ends_at, status, created_at
+    from public.system_notifications order by starts_at desc limit greatest(1, least(coalesce(p_limit, 100), 200))
+  ) s), '[]'::jsonb);
+end;
+$$;
+revoke execute on function public.admin_list_system_notifications(integer) from public, anon;
+grant execute on function public.admin_list_system_notifications(integer) to authenticated;
+
+-- ════════════════════════ 0101_admin_console_security.sql
+-- Console d'administration : périmètres serveur, utilisateurs, signalements,
+-- rôles du personnel, annonces, paiements et journal d'audit.
+-- Toute écriture privilégiée passe par une fonction qui contrôle auth.uid() et le rôle.
+
+create or replace function public.admin_permissions() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  return jsonb_build_object(
+    'photos', public.can_moderate_profile_photos(),
+    'events', public.can_manage_events(),
+    'notifications', public.can_manage_system_notifications(),
+    'settings', public.auth_is_staff(array['super_admin', 'admin']::public.staff_role[]),
+    'users', public.auth_is_staff(array['super_admin', 'admin', 'support']::public.staff_role[]),
+    'manage_users', public.auth_is_staff(array['super_admin', 'admin']::public.staff_role[]),
+    'reports', public.auth_is_staff(array['super_admin', 'admin', 'moderator']::public.staff_role[]),
+    'staff', public.auth_is_staff(array['super_admin']::public.staff_role[]),
+    'ads', public.auth_is_staff(array['super_admin', 'admin', 'ads']::public.staff_role[]),
+    'payments', public.auth_is_staff(array['super_admin', 'admin', 'finance']::public.staff_role[]),
+    'audit', public.auth_is_staff(array['super_admin', 'tech']::public.staff_role[])
+  );
+end;
+$$;
+revoke execute on function public.admin_permissions() from public, anon;
+grant execute on function public.admin_permissions() to authenticated;
+
+create or replace function public.admin_list_staff() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null or not public.auth_is_staff(array['super_admin']::public.staff_role[]) then
+    raise exception 'FORBIDDEN';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'user_id', s.user_id, 'email', u.email, 'display_name', p.display_name,
+      'role', s.role::text, 'created_at', s.created_at
+    ) order by s.role, u.email)
+    from public.staff_roles s
+    join auth.users u on u.id = s.user_id
+    left join public.profiles p on p.id = s.user_id
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function public.admin_list_staff() from public, anon;
+grant execute on function public.admin_list_staff() to authenticated;
+
+create or replace function public.admin_set_staff_role(
+  p_user uuid, p_role public.staff_role, p_enabled boolean, p_reason text
+) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  v_changed boolean := false;
+begin
+  if auth.uid() is null or not public.auth_is_staff(array['super_admin']::public.staff_role[]) then
+    raise exception 'FORBIDDEN';
+  end if;
+  if p_user is null or p_user = auth.uid() then raise exception 'CANNOT_CHANGE_OWN_ROLE'; end if;
+  if p_role not in ('admin', 'moderator', 'support', 'finance', 'ads', 'tech') then
+    raise exception 'ROLE_NOT_MANAGEABLE';
+  end if;
+  if coalesce(char_length(btrim(p_reason)), 0) not between 3 and 500 then raise exception 'REASON_REQUIRED'; end if;
+  if not exists (select 1 from auth.users where id = p_user) then raise exception 'USER_NOT_FOUND'; end if;
+
+  if p_enabled then
+    insert into public.staff_roles(user_id, role) values (p_user, p_role)
+      on conflict (user_id, role) do nothing;
+    v_changed := found;
+  else
+    delete from public.staff_roles where user_id = p_user and role = p_role;
+    v_changed := found;
+  end if;
+  if v_changed then
+    perform public.write_audit(
+      case when p_enabled then 'staff.role_granted' else 'staff.role_revoked' end,
+      'staff_roles', p_user::text, null,
+      jsonb_build_object('role', p_role::text, 'enabled', p_enabled), btrim(p_reason)
+    );
+  end if;
+end;
+$$;
+revoke execute on function public.admin_set_staff_role(uuid, public.staff_role, boolean, text) from public, anon;
+grant execute on function public.admin_set_staff_role(uuid, public.staff_role, boolean, text) to authenticated;
+
+create or replace function public.admin_list_users(
+  p_query text default null, p_status text default null, p_limit integer default 50, p_offset integer default 0
+) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare v_query text := nullif(btrim(p_query), '');
+begin
+  if auth.uid() is null or not public.auth_is_staff(array['super_admin', 'admin', 'support']::public.staff_role[]) then
+    raise exception 'FORBIDDEN';
+  end if;
+  if p_status is not null and p_status not in ('draft', 'active', 'paused', 'hidden', 'suspended', 'banned', 'deleted') then
+    raise exception 'INVALID_STATUS';
+  end if;
+  if v_query is not null and char_length(v_query) > 80 then raise exception 'QUERY_TOO_LONG'; end if;
+  return coalesce((
+    select jsonb_agg(to_jsonb(x) order by x.created_at desc)
+    from (
+      select p.id, p.display_name, p.status::text as status, p.verification_status::text as verification_status,
+        p.country_code, c.name as city, p.created_at, p.last_active_at,
+        public.approved_photo_count(p.id) as approved_photo_count
+      from public.profiles p
+      left join public.cities c on c.id = p.city_id
+      where (p_status is null or p.status::text = p_status)
+        and (v_query is null or p.display_name ilike '%' || replace(replace(v_query, '%', '\%'), '_', '\_') || '%'
+             or p.id::text = v_query)
+      order by p.created_at desc
+      limit greatest(1, least(coalesce(p_limit, 50), 100))
+      offset greatest(coalesce(p_offset, 0), 0)
+    ) x
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function public.admin_list_users(text, text, integer, integer) from public, anon;
+grant execute on function public.admin_list_users(text, text, integer, integer) to authenticated;
+
+create or replace function public.admin_set_profile_status(p_user uuid, p_status text, p_reason text) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  v_old public.profile_status;
+begin
+  if auth.uid() is null or not public.auth_is_staff(array['super_admin', 'admin']::public.staff_role[]) then
+    raise exception 'FORBIDDEN';
+  end if;
+  if p_user is null or p_user = auth.uid() then raise exception 'INVALID_TARGET'; end if;
+  if p_status is null or p_status not in ('active', 'suspended', 'banned') then raise exception 'INVALID_STATUS'; end if;
+  if coalesce(char_length(btrim(p_reason)), 0) not between 3 and 500 then raise exception 'REASON_REQUIRED'; end if;
+  select status into v_old from public.profiles where id = p_user for update;
+  if not found then raise exception 'USER_NOT_FOUND'; end if;
+  if v_old::text = p_status then return; end if;
+
+  if p_status in ('suspended', 'banned') then
+    insert into public.sanctions(user_id, kind, reason, starts_at, created_by)
+      values (p_user, case when p_status = 'banned' then 'ban'::public.sanction_kind else 'suspension'::public.sanction_kind end,
+              btrim(p_reason), now(), auth.uid());
+  elsif v_old not in ('suspended', 'banned') then
+    raise exception 'RESTORE_ONLY_SUSPENDED_OR_BANNED';
+  end if;
+
+  perform set_config('zaya.internal', '1', true);
+  update public.profiles set status = p_status::public.profile_status where id = p_user;
+  perform set_config('zaya.internal', '0', true);
+  perform public.write_audit('profile.status_changed', 'profiles', p_user::text,
+    jsonb_build_object('status', v_old::text), jsonb_build_object('status', p_status), btrim(p_reason));
+end;
+$$;
+revoke execute on function public.admin_set_profile_status(uuid, text, text) from public, anon;
+grant execute on function public.admin_set_profile_status(uuid, text, text) to authenticated;
+
+create or replace function public.admin_list_reports(p_status text default 'open', p_limit integer default 100) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null or not public.auth_is_staff(array['super_admin', 'admin', 'moderator']::public.staff_role[]) then
+    raise exception 'FORBIDDEN';
+  end if;
+  if p_status is not null and p_status not in ('open', 'in_review', 'resolved', 'dismissed', 'all') then
+    raise exception 'INVALID_STATUS';
+  end if;
+  return coalesce((
+    select jsonb_agg(to_jsonb(x) order by x.priority_rank, x.created_at)
+    from (
+      select r.id, r.reporter, rp.display_name as reporter_name, r.reported_user, tp.display_name as reported_name,
+        r.context, r.reason, r.details, r.match_id, r.priority::text as priority, r.status::text as status,
+        r.assigned_to, r.resolution, r.created_at, r.resolved_at,
+        case r.priority when 'critical' then 1 when 'high' then 2 when 'normal' then 3 else 4 end as priority_rank
+      from public.reports r
+      join public.profiles rp on rp.id = r.reporter
+      join public.profiles tp on tp.id = r.reported_user
+      where p_status = 'all' or r.status::text = coalesce(p_status, 'open')
+      order by case r.priority when 'critical' then 1 when 'high' then 2 when 'normal' then 3 else 4 end, r.created_at
+      limit greatest(1, least(coalesce(p_limit, 100), 200))
+    ) x
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function public.admin_list_reports(text, integer) from public, anon;
+grant execute on function public.admin_list_reports(text, integer) to authenticated;
+
+create or replace function public.admin_update_report(p_report uuid, p_status text, p_resolution text) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_old public.report_status;
+begin
+  if auth.uid() is null or not public.auth_is_staff(array['super_admin', 'admin', 'moderator']::public.staff_role[]) then
+    raise exception 'FORBIDDEN';
+  end if;
+  if p_report is null then raise exception 'REPORT_NOT_FOUND'; end if;
+  if p_status is null or p_status not in ('in_review', 'resolved', 'dismissed') then raise exception 'INVALID_STATUS'; end if;
+  if coalesce(char_length(btrim(p_resolution)), 0) not between 3 and 1000 then raise exception 'RESOLUTION_REQUIRED'; end if;
+  select status into v_old from public.reports where id = p_report for update;
+  if not found then raise exception 'REPORT_NOT_FOUND'; end if;
+  update public.reports set status = p_status::public.report_status,
+    assigned_to = case when p_status = 'in_review' then auth.uid() else coalesce(assigned_to, auth.uid()) end,
+    resolution = btrim(p_resolution), resolved_at = case when p_status in ('resolved', 'dismissed') then now() else null end
+    where id = p_report;
+  perform public.write_audit('report.reviewed', 'reports', p_report::text,
+    jsonb_build_object('status', v_old::text), jsonb_build_object('status', p_status), btrim(p_resolution));
+end;
+$$;
+revoke execute on function public.admin_update_report(uuid, text, text) from public, anon;
+grant execute on function public.admin_update_report(uuid, text, text) to authenticated;
+
+create or replace function public.admin_list_ad_campaigns(p_limit integer default 100) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null or not public.auth_is_staff(array['super_admin', 'admin', 'ads']::public.staff_role[]) then
+    raise exception 'FORBIDDEN';
+  end if;
+  return coalesce((
+    select jsonb_agg(to_jsonb(x) order by x.created_at desc)
+    from (
+      select c.id, c.name, c.status::text as status, c.placements, c.headline, c.body, c.cta_label,
+        c.destination_url, c.starts_at, c.ends_at, c.budget_gnf, c.amount_paid_gnf, c.payment_status,
+        c.created_at, a.name as advertiser,
+        count(e.id) filter (where e.kind = 'impression')::bigint as impressions,
+        count(e.id) filter (where e.kind = 'click')::bigint as clicks
+      from public.ad_campaigns c
+      join public.advertisers a on a.id = c.advertiser_id
+      left join public.ad_events e on e.campaign_id = c.id
+      group by c.id, a.name
+      order by c.created_at desc limit greatest(1, least(coalesce(p_limit, 100), 200))
+    ) x
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function public.admin_list_ad_campaigns(integer) from public, anon;
+grant execute on function public.admin_list_ad_campaigns(integer) to authenticated;
+
+create or replace function public.admin_list_transactions(
+  p_status text default null, p_limit integer default 100, p_offset integer default 0
+) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null or not public.auth_is_staff(array['super_admin', 'admin', 'finance']::public.staff_role[]) then
+    raise exception 'FORBIDDEN';
+  end if;
+  if p_status is not null and p_status not in ('pending', 'processing', 'confirmed', 'failed', 'cancelled', 'refunded', 'partially_refunded', 'disputed') then
+    raise exception 'INVALID_STATUS';
+  end if;
+  return coalesce((
+    select jsonb_agg(to_jsonb(x) order by x.created_at desc)
+    from (
+      select t.id, t.reference, t.user_id, p.display_name, t.service, t.order_ref, t.amount, t.currency,
+        t.method, t.provider, t.status::text as status, t.fees, t.net_amount, t.created_at, t.confirmed_at
+      from public.transactions t join public.profiles p on p.id = t.user_id
+      where p_status is null or t.status::text = p_status
+      order by t.created_at desc
+      limit greatest(1, least(coalesce(p_limit, 100), 200)) offset greatest(coalesce(p_offset, 0), 0)
+    ) x
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function public.admin_list_transactions(text, integer, integer) from public, anon;
+grant execute on function public.admin_list_transactions(text, integer, integer) to authenticated;
+
+create or replace function public.admin_payment_overview() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null or not public.auth_is_staff(array['super_admin', 'admin', 'finance']::public.staff_role[]) then
+    raise exception 'FORBIDDEN';
+  end if;
+  return (
+    select jsonb_build_object(
+      'count_total', count(*),
+      'count_pending', count(*) filter (where status in ('pending', 'processing')),
+      'count_confirmed', count(*) filter (where status = 'confirmed'),
+      'count_failed', count(*) filter (where status in ('failed', 'cancelled', 'disputed')),
+      'amount_confirmed', coalesce(sum(amount) filter (where status = 'confirmed'), 0),
+      'currency', 'GNF'
+    ) from public.transactions
+  );
+end;
+$$;
+revoke execute on function public.admin_payment_overview() from public, anon;
+grant execute on function public.admin_payment_overview() to authenticated;
+
+create or replace function public.admin_list_audit(p_limit integer default 100, p_before bigint default null) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null or not public.auth_is_staff(array['super_admin', 'tech']::public.staff_role[]) then
+    raise exception 'FORBIDDEN';
+  end if;
+  return coalesce((
+    select jsonb_agg(to_jsonb(x) order by x.id desc)
+    from (
+      select id, actor, action, entity, entity_id, reason, created_at
+      from public.audit_log where p_before is null or id < p_before
+      order by id desc limit greatest(1, least(coalesce(p_limit, 100), 200))
+    ) x
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function public.admin_list_audit(integer, bigint) from public, anon;
+grant execute on function public.admin_list_audit(integer, bigint) to authenticated;
+
+-- ════════════════════════ 0102_admin_batch_photo_review.sql
+-- Revue atomique de plusieurs photos depuis la console admin.
+-- La liste est limitée à la file pending et chaque décision est auditée par admin_moderate_photo.
+
+create or replace function public.admin_moderate_photos(
+  p_photos uuid[], p_status public.moderation_status, p_reason text default null
+) returns integer
+language plpgsql security definer set search_path = public as $$
+declare
+  v_photo uuid;
+  v_count integer := 0;
+  v_requested integer := coalesce(cardinality(p_photos), 0);
+begin
+  if auth.uid() is null or not public.auth_is_staff(array['super_admin', 'admin', 'moderator']::public.staff_role[]) then
+    raise exception 'FORBIDDEN';
+  end if;
+  if p_status is null or p_status not in ('approved', 'rejected') then raise exception 'INVALID_STATUS'; end if;
+  if v_requested < 1 or v_requested > 200 or array_position(p_photos, null) is not null then
+    raise exception 'INVALID_PHOTO_SELECTION';
+  end if;
+  if (select count(distinct photo_id) from unnest(p_photos) as selected(photo_id)) <> v_requested then
+    raise exception 'DUPLICATE_PHOTO';
+  end if;
+  if p_status = 'rejected' and coalesce(char_length(btrim(p_reason)), 0) not between 3 and 500 then
+    raise exception 'REASON_REQUIRED';
+  end if;
+  if exists (
+    select 1
+    from unnest(p_photos) as selected(photo_id)
+    left join public.profile_photos ph on ph.id = selected.photo_id
+    where ph.id is null or ph.moderation <> 'pending'
+  ) then
+    raise exception 'PHOTO_NOT_PENDING';
+  end if;
+
+  foreach v_photo in array p_photos loop
+    perform public.admin_moderate_photo(v_photo, p_status, p_reason);
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+revoke execute on function public.admin_moderate_photos(uuid[], public.moderation_status, text) from public, anon;
+grant execute on function public.admin_moderate_photos(uuid[], public.moderation_status, text) to authenticated;
+
+-- Permet de retrouver un membre par numéro depuis la page Utilisateurs sans exposer son numéro.
+create or replace function public.admin_list_users(
+  p_query text default null, p_status text default null, p_limit integer default 50, p_offset integer default 0
+) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_query text := nullif(btrim(p_query), '');
+  v_digits text := regexp_replace(coalesce(p_query, ''), '[^0-9]', '', 'g');
+begin
+  if auth.uid() is null or not public.auth_is_staff(array['super_admin', 'admin', 'support']::public.staff_role[]) then
+    raise exception 'FORBIDDEN';
+  end if;
+  if p_status is not null and p_status not in ('draft', 'active', 'paused', 'hidden', 'suspended', 'banned', 'deleted') then
+    raise exception 'INVALID_STATUS';
+  end if;
+  if v_query is not null and char_length(v_query) > 80 then raise exception 'QUERY_TOO_LONG'; end if;
+  return coalesce((
+    select jsonb_agg(to_jsonb(x) order by x.created_at desc)
+    from (
+      select p.id, p.display_name, p.status::text as status, p.verification_status::text as verification_status,
+        p.country_code, c.name as city, p.created_at, p.last_active_at,
+        public.approved_photo_count(p.id) as approved_photo_count
+      from public.profiles p
+      left join public.cities c on c.id = p.city_id
+      left join auth.users u on u.id = p.id
+      where (p_status is null or p.status::text = p_status)
+        and (v_query is null
+          or p.display_name ilike '%' || replace(replace(v_query, '%', '\%'), '_', '\_') || '%'
+          or p.id::text = v_query
+          or (v_digits <> '' and regexp_replace(coalesce(u.phone, ''), '[^0-9]', '', 'g') like '%' || v_digits || '%'))
+      order by p.created_at desc
+      limit greatest(1, least(coalesce(p_limit, 50), 100))
+      offset greatest(coalesce(p_offset, 0), 0)
+    ) x
+  ), '[]'::jsonb);
+end;
+$$;
+revoke execute on function public.admin_list_users(text, text, integer, integer) from public, anon;
+grant execute on function public.admin_list_users(text, text, integer, integer) to authenticated;
+
+create or replace function public.admin_photo_review_groups(p_query text default null, p_limit integer default 100)
+returns table (
+  user_id uuid,
+  display_name text,
+  phone_hint text,
+  pending_count integer,
+  first_submitted_at timestamptz,
+  photos jsonb
+)
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_query text := nullif(btrim(p_query), '');
+  v_digits text := regexp_replace(coalesce(p_query, ''), '[^0-9]', '', 'g');
+begin
+  if auth.uid() is null or not public.auth_is_staff(array['super_admin', 'admin', 'moderator']::public.staff_role[]) then
+    raise exception 'FORBIDDEN';
+  end if;
+  if v_query is not null and char_length(v_query) > 80 then raise exception 'QUERY_TOO_LONG'; end if;
+  return query
+    select p.id, p.display_name,
+      case when u.phone is null then null else '••••••' || right(regexp_replace(u.phone, '[^0-9]', '', 'g'), 3) end,
+      count(ph.id)::integer,
+      min(ph.created_at),
+      jsonb_agg(jsonb_build_object(
+        'photo_id', ph.id,
+        'storage_path', ph.storage_path,
+        'created_at', ph.created_at
+      ) order by ph.created_at, ph.id)
+    from public.profile_photos ph
+    join public.profiles p on p.id = ph.user_id
+    join auth.users u on u.id = p.id
+    where ph.moderation = 'pending'
+      and (v_query is null
+        or p.display_name ilike '%' || replace(replace(v_query, '%', '\%'), '_', '\_') || '%'
+        or p.id::text = v_query
+        or (v_digits <> '' and regexp_replace(coalesce(u.phone, ''), '[^0-9]', '', 'g') like '%' || v_digits || '%'))
+    group by p.id, p.display_name, u.phone
+    order by min(ph.created_at), p.id
+    limit greatest(1, least(coalesce(p_limit, 100), 200));
+end;
+$$;
+revoke execute on function public.admin_photo_review_groups(text, integer) from public, anon;
+grant execute on function public.admin_photo_review_groups(text, integer) to authenticated;
+
+-- ════════════════════════ 0103_admin_dashboard_metrics.sql
+-- Indicateurs d'administration agrégés, sans informations de profil ou données sensibles.
+create or replace function public.admin_dashboard_snapshot() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_result jsonb;
+begin
+  if auth.uid() is null or not public.auth_is_staff(array['super_admin', 'admin']::public.staff_role[]) then
+    raise exception 'FORBIDDEN';
+  end if;
+
+  select jsonb_build_object(
+    'users', jsonb_build_object(
+      'total', (select count(*) from public.profiles),
+      'active', (select count(*) from public.profiles where status = 'active'),
+      'new_7d', (select count(*) from public.profiles where created_at >= now() - interval '7 days')
+    ),
+    'matches', jsonb_build_object(
+      'active', (select count(*) from public.matches where ended_at is null),
+      'new_7d', (select count(*) from public.matches where created_at >= now() - interval '7 days')
+    ),
+    'views_7d', (select count(*) from public.profile_views where viewed_at >= now() - interval '7 days'),
+    'pending_photos', (select count(*) from public.profile_photos where moderation = 'pending'),
+    'open_reports', (select count(*) from public.reports where status in ('open', 'in_review')),
+    'active_events', (select count(*) from public.zaya_events where status = 'published' and starts_at >= now()),
+    'active_notifications', (select count(*) from public.system_notifications
+      where status = 'published' and starts_at <= now() and (ends_at is null or ends_at > now())),
+    'active_campaigns', (select count(*) from public.ad_campaigns
+      where status = 'active' and starts_at <= now() and ends_at > now()),
+    'activity', (
+      select coalesce(jsonb_agg(jsonb_build_object(
+        'day', to_char(d.day, 'YYYY-MM-DD'),
+        'new_members', (select count(*) from public.profiles p where p.created_at >= d.day and p.created_at < d.day + interval '1 day'),
+        'matches', (select count(*) from public.matches m where m.created_at >= d.day and m.created_at < d.day + interval '1 day'),
+        'profile_views', (select count(*) from public.profile_views v where v.viewed_at >= d.day and v.viewed_at < d.day + interval '1 day')
+      ) order by d.day), '[]'::jsonb)
+      from generate_series(current_date - 6, current_date, interval '1 day') as d(day)
+    )
+  ) into v_result;
+  return v_result;
+end;
+$$;
+revoke execute on function public.admin_dashboard_snapshot() from public, anon;
+grant execute on function public.admin_dashboard_snapshot() to authenticated;
+
+-- ════════════════════════ 0104_admin_force_pin_change.sql
+-- Force un membre a choisir un nouveau code a sa prochaine connexion.
+-- L'administrateur ne lit jamais le code et n'en choisit pas un a la place du membre.
+
+create or replace function public.admin_require_pin_change(p_user uuid, p_reason text) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  v_updated integer;
+begin
+  if auth.uid() is null
+     or not public.auth_is_staff(array['super_admin', 'admin']::public.staff_role[]) then
+    raise exception 'FORBIDDEN';
+  end if;
+  if p_user is null or p_user = auth.uid() then raise exception 'INVALID_TARGET'; end if;
+  if coalesce(char_length(btrim(p_reason)), 0) not between 3 and 500 then
+    raise exception 'REASON_REQUIRED';
+  end if;
+  if not exists (select 1 from auth.users where id = p_user) then
+    raise exception 'USER_NOT_FOUND';
+  end if;
+
+  update private.member_pins
+     set must_change = true,
+         failed_attempts = 0,
+         locked_until = null,
+         updated_at = now()
+   where user_id = p_user;
+  get diagnostics v_updated = row_count;
+  if v_updated = 0 then raise exception 'PIN_NOT_SET'; end if;
+
+  perform public.write_audit(
+    'member.pin_change_required', 'auth.users', p_user::text,
+    null, jsonb_build_object('must_change', true), btrim(p_reason)
+  );
+end;
+$$;
+
+revoke execute on function public.admin_require_pin_change(uuid, text) from public, anon;
+grant execute on function public.admin_require_pin_change(uuid, text) to authenticated;
+
+-- ════════════════════════ 0105_compliment_notifications.sql
+-- Enregistre les compliments comme une activite distincte des likes.
+-- Un compliment envoye apres la creation du like doit aussi notifier le destinataire.
+
+alter table public.member_signals drop constraint if exists member_signals_kind_check;
+alter table public.member_signals add constraint member_signals_kind_check
+  check (kind in ('like', 'match', 'message', 'photo', 'premium', 'profile', 'visit', 'wallet', 'verification', 'flower'));
+
+alter table public.member_notifications drop constraint if exists member_notifications_kind_check;
+alter table public.member_notifications add constraint member_notifications_kind_check
+  check (kind in ('like', 'match', 'message', 'visit', 'premium', 'verification', 'flower'));
+
+create or replace function public.signal_flower_after_update() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if old.is_flower is distinct from true and new.is_flower is true then
+    perform public.signal_member_event(new.to_user, 'flower', new.from_user, new.id);
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function public.signal_flower_after_update() from public, anon, authenticated;
+
+drop trigger if exists interests_flower_signal on public.interests;
+create trigger interests_flower_signal
+  after update of is_flower on public.interests
+  for each row when (old.is_flower is distinct from new.is_flower)
+  execute function public.signal_flower_after_update();
+
+create or replace function public.notification_from_signal() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.kind not in ('like', 'match', 'message', 'visit', 'premium', 'verification', 'flower')
+     or not exists (select 1 from public.profiles where id = new.user_id) then
+    return null;
+  end if;
+  update public.member_notifications set count = count + 1, updated_at = now()
+  where id = (
+    select n.id from public.member_notifications n
+    where n.user_id = new.user_id and n.kind = new.kind and n.read_at is null
+      and n.actor_id is not distinct from new.actor_id
+      and n.entity_id is not distinct from new.entity_id
+      and n.updated_at > now() - make_interval(hours => public.cfg_int('notifications_group_hours', 12))
+    order by n.updated_at desc limit 1
+  );
+  if not found then
+    insert into public.member_notifications (user_id, kind, actor_id, entity_id)
+      values (new.user_id, new.kind, new.actor_id, new.entity_id);
+  end if;
+  delete from public.member_notifications
+  where user_id = new.user_id
+    and updated_at < now() - make_interval(days => public.cfg_int('notifications_keep_days', 60));
+  return null;
+end;
+$$;
+revoke execute on function public.notification_from_signal() from public, anon, authenticated;
+
+create or replace function public.my_notifications(p_limit int default 50) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id', n.id, 'kind', n.kind, 'count', n.count, 'at', n.updated_at, 'read', n.read_at is not null,
+           'entity_id', n.entity_id,
+           'source_name', case
+             when n.kind in ('message', 'match') and exists (
+               select 1 from public.matches m
+               where m.id = n.entity_id and m.ended_at is null
+                 and auth.uid() in (m.user_a, m.user_b)
+                 and n.actor_id in (m.user_a, m.user_b)
+                 and not public.blocked_between(m.user_a, m.user_b)
+             ) then (select p.display_name from public.profiles p where p.id = n.actor_id and p.status = 'active')
+             when n.kind = 'flower' and exists (
+               select 1 from public.interests i
+               join public.profiles p on p.id = i.from_user
+               where i.id = n.entity_id and i.to_user = auth.uid() and i.from_user = n.actor_id
+                 and i.is_flower and p.status = 'active' and not public.blocked_between(i.from_user, i.to_user)
+             ) then (select p.display_name from public.profiles p where p.id = n.actor_id and p.status = 'active')
+             else null end)
+         order by n.updated_at desc), '[]'::jsonb)
+  from (select * from public.member_notifications where user_id = auth.uid()
+        order by updated_at desc limit greatest(1, least(coalesce(p_limit, 50), 200))) n;
+$$;
+revoke execute on function public.my_notifications(int) from public, anon;
+grant execute on function public.my_notifications(int) to authenticated;
+
+-- Rattrape les compliments récents créés avant l'installation du déclencheur.
+do $$
+declare v_flower record;
+begin
+  for v_flower in
+    select i.id, i.to_user, i.from_user
+    from public.interests i
+    join public.profiles sender on sender.id = i.from_user and sender.status = 'active'
+    join public.profiles recipient on recipient.id = i.to_user and recipient.status = 'active'
+    where i.is_flower and i.status in ('pending', 'accepted')
+      and coalesce(i.flower_at, i.created_at) >= now() - interval '60 days'
+      -- Le rattrapage ne notifie que le compliment signalé par la propriétaire de l'application.
+      -- Les nouveaux compliments sont ensuite tous pris en charge par le déclencheur ci-dessus.
+      and exists (
+        select 1 from auth.users sender_auth
+        where sender_auth.id = i.from_user
+          and right(regexp_replace(coalesce(sender_auth.phone, ''), '[^0-9]', '', 'g'), 9) = '620000001'
+      )
+      and exists (
+        select 1 from auth.users recipient_auth
+        where recipient_auth.id = i.to_user
+          and right(regexp_replace(coalesce(recipient_auth.phone, ''), '[^0-9]', '', 'g'), 9) = '620000002'
+      )
+      and not public.blocked_between(i.from_user, i.to_user)
+      and not exists (
+        select 1 from public.member_notifications n
+        where n.user_id = i.to_user and n.kind = 'flower' and n.entity_id = i.id
+      )
+  loop
+    perform public.signal_member_event(v_flower.to_user, 'flower', v_flower.from_user, v_flower.id);
+  end loop;
+end;
+$$;
+
+-- ════════════════════════ 0106_admin_marketing_contacts.sql
+-- Affiche les numéros uniquement pour les membres actifs ayant explicitement accepté le marketing SMS.
+-- Chaque consultation est inscrite au journal d'audit ; le support n'a pas accès aux numéros complets.
+
+create or replace function public.admin_marketing_contacts(
+  p_query text default null,
+  p_limit integer default 100,
+  p_offset integer default 0
+) returns table(user_id uuid, display_name text, phone text, consented_at timestamptz)
+language plpgsql security definer set search_path = public as $$
+declare
+  v_query text := nullif(btrim(p_query), '');
+  v_limit integer := greatest(1, least(coalesce(p_limit, 100), 200));
+  v_offset integer := greatest(coalesce(p_offset, 0), 0);
+  v_count integer;
+begin
+  if auth.uid() is null or not public.auth_is_staff(array['super_admin', 'admin']::public.staff_role[]) then
+    raise exception 'FORBIDDEN';
+  end if;
+  if v_query is not null and char_length(v_query) > 80 then raise exception 'QUERY_TOO_LONG'; end if;
+
+  with latest_consent as (
+    select distinct on (c.user_id) c.user_id, c.granted, c.created_at
+    from public.consents c
+    where c.kind = 'marketing'
+    order by c.user_id, c.created_at desc, c.id desc
+  )
+  select count(*)::integer into v_count
+  from latest_consent consent
+  join public.profiles p on p.id = consent.user_id and p.status = 'active'
+  join auth.users u on u.id = p.id
+  where consent.granted and nullif(btrim(u.phone), '') is not null
+    and (v_query is null or p.display_name ilike '%' || replace(replace(v_query, '%', '\%'), '_', '\_') || '%');
+
+  perform public.write_audit(
+    'marketing.contacts_viewed', 'auth.users', null, null,
+    jsonb_build_object('eligible_count', v_count, 'limit', v_limit, 'offset', v_offset),
+    'Consultation admin des numéros avec consentement marketing explicite'
+  );
+
+  return query
+    with latest_consent as (
+      select distinct on (c.user_id) c.user_id, c.granted, c.created_at
+      from public.consents c
+      where c.kind = 'marketing'
+      order by c.user_id, c.created_at desc, c.id desc
+    )
+    select p.id, p.display_name, u.phone, consent.created_at
+    from latest_consent consent
+    join public.profiles p on p.id = consent.user_id and p.status = 'active'
+    join auth.users u on u.id = p.id
+    where consent.granted and nullif(btrim(u.phone), '') is not null
+      and (v_query is null or p.display_name ilike '%' || replace(replace(v_query, '%', '\%'), '_', '\_') || '%')
+    order by p.display_name, p.id
+    limit v_limit offset v_offset;
+end;
+$$;
+revoke execute on function public.admin_marketing_contacts(text, integer, integer) from public, anon;
+grant execute on function public.admin_marketing_contacts(text, integer, integer) to authenticated;
+
+-- ════════════════════════ 0107_profile_visit_history.sql
+-- Les fiches ouvertes depuis les Likes, Explorer, Destiny et Messages sont aussi des visites.
+-- Limite les doublons d'un même membre sur le même profil pendant 15 minutes.
+
+create or replace function public.record_profile_view(p_target uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null or p_target is null or auth.uid() = p_target
+     or public.blocked_between(auth.uid(), p_target) then
+    return;
+  end if;
+  if exists (
+    select 1 from public.profile_views v
+    where v.viewer = auth.uid() and v.viewed = p_target
+      and v.viewed_at >= now() - interval '15 minutes'
+  ) then
+    return;
+  end if;
+  insert into public.profile_views (viewer, viewed, discreet)
+    select auth.uid(), p_target, p.discreet_browsing
+    from public.profiles p where p.id = auth.uid();
+end;
+$$;
+revoke execute on function public.record_profile_view(uuid) from public, anon;
+grant execute on function public.record_profile_view(uuid) to authenticated;
+
+-- ════════════════════════ 0108_activate_english_interface.sql
+-- Active l'interface anglaise sans retirer les autres langues configurées.
+insert into public.app_config (key, value, description, is_public)
+values ('active_languages', '["fr", "en"]'::jsonb, 'Langues disponibles dans l''application', true)
+on conflict (key) do nothing;
+
+update public.app_config config
+set value = (
+  select jsonb_agg(to_jsonb(language) order by language)
+  from (
+    select distinct item as language
+    from jsonb_array_elements_text(
+      case when jsonb_typeof(config.value) = 'array' then config.value else '[]'::jsonb end
+    ) as existing(item)
+    union all select 'fr'
+    union all select 'en'
+  ) enabled
+)
+where config.key = 'active_languages';
+
+-- ════════════════════════ 0109_livekit_call_runtime.sql
+-- Configure l'activation serveur des appels. Ils restent désactivés tant que les frais d'usage
+-- et les paramètres opérationnels ne sont pas validés par le propriétaire.
+insert into public.app_config (key, value, description, is_public)
+values ('calls_enabled', 'false'::jsonb, 'Autoriser les appels audio/vidéo sécurisés via LiveKit', true)
+on conflict (key) do nothing;
+
+-- ════════════════════════ 0110_presence_decouverte.sql
+-- Présence dans « Pour toi » : ne renvoyer que les identifiants des profils déjà
+-- éligibles à la découverte, actifs récemment, et visibles selon le réglage show_online.
+create function public.my_online_discovery_profiles()
+returns setof uuid
+language sql stable security definer set search_path = public as $$
+  select candidate.id
+  from public.discovery_feed(50) feed
+  join public.profiles me on me.id = auth.uid()
+  join public.profiles candidate on candidate.id = feed.id
+  where me.show_online
+    and candidate.show_online
+    and candidate.last_active_at > now() - make_interval(mins => public.cfg_int('online_window_minutes', 5))
+  order by candidate.last_active_at desc
+  limit 50;
+$$;
+
+revoke execute on function public.my_online_discovery_profiles() from public, anon;
+grant execute on function public.my_online_discovery_profiles() to authenticated;
+
+-- ════════════════════════ 0111_fil_officiel_zaya.sql
+-- Fil officiel dans la messagerie : les annonces publiées sont aussi lisibles comme des messages ZAYA.
+-- L'entrée système de bienvenue est le seul message sans auteur admin.
+alter table public.system_notifications alter column created_by drop not null;
+
+create unique index if not exists system_notifications_zaya_welcome_uniq
+  on public.system_notifications (title)
+  where created_by is null and kind = 'announcement';
+
+insert into public.system_notifications (kind, title, body, target_url, starts_at, status, created_by)
+values (
+  'announcement',
+  'Bienvenue sur ZAYA / Welcome to ZAYA',
+  $welcome$Bienvenue dans ZAYA 💗
+Votre espace est prêt. Complétez votre profil et découvrez des personnes qui souhaitent construire une relation sérieuse. Les actualités et informations de l’équipe ZAYA apparaîtront ici.
+
+Welcome to ZAYA 💗
+Your space is ready. Complete your profile and discover people looking for a serious relationship. ZAYA team news and updates will appear here.$welcome$,
+  null,
+  now(),
+  'published',
+  null
+)
+on conflict do nothing;
+
+-- ════════════════════════ 0112_djomy_sandbox_event_tickets.sql
+-- Paiements de billets Djomy en sandbox uniquement.
+-- Aucun secret marchand n'est stocké dans PostgreSQL, Git ou l'application mobile.
+
+insert into public.app_config (key, value, description, is_public)
+values (
+  'event_ticket_payments_enabled',
+  'true'::jsonb,
+  'Active uniquement le paiement sandbox Djomy des billets. Le endpoint Djomy est codé en sandbox.',
+  true
+)
+on conflict (key) do nothing;
+
+create table public.event_payment_attempts (
+  id bigint generated always as identity primary key,
+  order_id uuid not null references public.event_orders(id),
+  provider text not null default 'djomy_sandbox' check (provider = 'djomy_sandbox'),
+  status text not null check (status in ('ready', 'failed', 'unknown')),
+  provider_transaction_id text,
+  checkout_url text check (checkout_url is null or checkout_url ~ '^https://[^[:space:]]+$'),
+  error_code text,
+  created_at timestamptz not null default now(),
+  check ((status = 'ready' and checkout_url is not null) or status <> 'ready')
+);
+create index event_payment_attempts_order_idx on public.event_payment_attempts(order_id, id desc);
+create unique index event_payment_attempts_provider_tx_idx on public.event_payment_attempts(provider_transaction_id)
+  where provider_transaction_id is not null;
+alter table public.event_payment_attempts enable row level security;
+revoke all on public.event_payment_attempts from public, anon, authenticated;
+create trigger event_payment_attempts_append_only before update or delete on public.event_payment_attempts
+  for each row execute function public.forbid_change();
+
+create table public.event_payment_webhook_events (
+  event_id uuid primary key,
+  event_type text not null,
+  order_id uuid references public.event_orders(id),
+  merchant_reference text,
+  provider_transaction_id text,
+  provider_status text,
+  paid_amount_gnf bigint,
+  currency text,
+  accepted boolean not null,
+  reason text,
+  created_at timestamptz not null default now()
+);
+alter table public.event_payment_webhook_events enable row level security;
+revoke all on public.event_payment_webhook_events from public, anon, authenticated;
+create trigger event_payment_webhook_events_append_only before update or delete on public.event_payment_webhook_events
+  for each row execute function public.forbid_change();
+
+create function public.djomy_create_event_payment_order(
+  p_user uuid, p_event uuid, p_quantity int, p_promo_code text default null
+) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_event public.zaya_events;
+  v_subtotal bigint;
+  v_discount bigint := 0;
+  v_promo_valid boolean := false;
+  v_code text := nullif(upper(btrim(p_promo_code)), '');
+  v_reference text;
+  v_order uuid;
+  v_latest_status text;
+  v_pending_promos int := 0;
+begin
+  if coalesce((select (value #>> '{}')::boolean from public.app_config where key = 'event_ticket_payments_enabled'), false) is not true then
+    raise exception 'EVENT_PAYMENT_NOT_CONFIGURED';
+  end if;
+  if p_user is null or not public.is_discoverable(p_user) then raise exception 'PROFILE_NOT_READY'; end if;
+  if p_quantity not between 1 and 8 then raise exception 'INVALID_EVENT_QUANTITY'; end if;
+
+  select * into v_event from public.zaya_events e
+   where e.id = p_event and e.status = 'published' and e.starts_at > now() for update;
+  if not found then raise exception 'EVENT_NOT_FOUND'; end if;
+  if v_event.country_code <> 'GN' then raise exception 'DJOMY_COUNTRY_UNAVAILABLE'; end if;
+  if v_event.reserved_count + p_quantity > v_event.capacity then raise exception 'EVENT_SOLD_OUT'; end if;
+  v_subtotal := v_event.ticket_price_gnf * p_quantity;
+  if v_subtotal <= 0 then raise exception 'EVENT_PAYMENT_NOT_REQUIRED'; end if;
+
+  if v_code is not null and v_event.promo_code = v_code and v_event.promo_percent is not null
+     and not exists (
+       select 1 from public.event_promo_redemptions r where r.event_id = p_event and r.user_id = p_user
+     ) then
+    select count(*) into v_pending_promos
+      from public.event_orders o
+      join lateral (
+        select e.status from public.event_order_events e where e.order_id = o.id order by e.id desc limit 1
+      ) latest on latest.status = 'pending_payment'
+     where o.event_id = p_event and o.promo_code = v_code;
+    if v_event.promo_limit is null or
+       (select count(*) from public.event_promo_redemptions r where r.event_id = p_event) + v_pending_promos < v_event.promo_limit then
+      v_promo_valid := true;
+      v_discount := floor(v_subtotal * v_event.promo_percent / 100.0)::bigint;
+    end if;
+  end if;
+
+  v_reference := 'ZE-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 16));
+  insert into public.event_orders(reference, idempotency_key, user_id, event_id, quantity, unit_price_gnf,
+                                  subtotal_gnf, discount_gnf, total_gnf, promo_code)
+  values (v_reference, gen_random_uuid(), p_user, p_event, p_quantity, v_event.ticket_price_gnf,
+          v_subtotal, v_discount, v_subtotal - v_discount, case when v_promo_valid then v_code end)
+  returning id into v_order;
+  update public.zaya_events set reserved_count = reserved_count + p_quantity where id = p_event;
+  insert into public.event_order_events(order_id, status, source, actor)
+    values (v_order, 'pending_payment', 'djomy_sandbox', p_user);
+
+  return jsonb_build_object(
+    'order_id', v_order,
+    'reference', v_reference,
+    'quantity', p_quantity,
+    'total_gnf', v_subtotal - v_discount,
+    'country_code', v_event.country_code,
+    'currency', 'GNF'
+  );
+end;
+$$;
+
+create function public.djomy_record_event_payment_attempt(
+  p_reference text, p_status text, p_transaction_id text default null,
+  p_checkout_url text default null, p_error_code text default null
+) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  v_order public.event_orders;
+  v_current_status text;
+begin
+  if p_status not in ('ready', 'failed', 'unknown') then raise exception 'INVALID_PAYMENT_ATTEMPT_STATUS'; end if;
+  select * into v_order from public.event_orders where reference = p_reference for update;
+  if not found then raise exception 'EVENT_ORDER_NOT_FOUND'; end if;
+  if p_status = 'ready' and (p_checkout_url is null or p_checkout_url !~ '^https://[^[:space:]]+$') then
+    raise exception 'INVALID_CHECKOUT_URL';
+  end if;
+  insert into public.event_payment_attempts(order_id, status, provider_transaction_id, checkout_url, error_code)
+  values (v_order.id, p_status, p_transaction_id, p_checkout_url, left(p_error_code, 80));
+
+  if p_status = 'failed' then
+    select status into v_current_status from public.event_order_events
+     where order_id = v_order.id order by id desc limit 1;
+    if v_current_status = 'pending_payment' then
+      insert into public.event_order_events(order_id, status, source, actor)
+        values (v_order.id, 'failed', 'djomy_gateway', v_order.user_id);
+      update public.zaya_events set reserved_count = greatest(0, reserved_count - v_order.quantity)
+       where id = v_order.event_id;
+    end if;
+  end if;
+end;
+$$;
+
+create function public.djomy_apply_event_payment_webhook(
+  p_event_id uuid, p_event_type text, p_reference text, p_transaction_id text,
+  p_provider_status text, p_paid_amount bigint, p_currency text
+) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_order public.event_orders;
+  v_current_status text;
+  v_next_status text;
+  v_accepted boolean := false;
+  v_reason text;
+begin
+  if p_event_id is null or p_event_type not like 'payment.%' then raise exception 'INVALID_DJOMY_WEBHOOK'; end if;
+  select * into v_order from public.event_orders where reference = p_reference for update;
+  if not found then
+    insert into public.event_payment_webhook_events(event_id, event_type, merchant_reference,
+      provider_transaction_id, provider_status, paid_amount_gnf, currency, accepted, reason)
+    values (p_event_id, p_event_type, p_reference, p_transaction_id, p_provider_status,
+      p_paid_amount, p_currency, false, 'unknown_order') on conflict (event_id) do nothing;
+    return jsonb_build_object('accepted', false, 'reason', 'unknown_order');
+  end if;
+
+  select status into v_current_status from public.event_order_events
+   where order_id = v_order.id order by id desc limit 1;
+  if exists (select 1 from public.event_payment_webhook_events where event_id = p_event_id) then
+    return jsonb_build_object('accepted', true, 'duplicate', true);
+  end if;
+
+  if p_event_type = 'payment.success' and p_provider_status = 'SUCCESS' then
+    if p_paid_amount is distinct from v_order.total_gnf or upper(coalesce(p_currency, '')) <> 'GNF' then
+      v_reason := 'amount_or_currency_mismatch';
+    elsif v_current_status <> 'pending_payment' then
+      v_reason := 'order_not_pending';
+    else
+      v_next_status := 'paid';
+      v_accepted := true;
+    end if;
+  elsif p_event_type = 'payment.refunded' then
+    if v_current_status = 'paid' then v_next_status := 'refunded'; v_accepted := true;
+    else v_reason := 'order_not_paid'; end if;
+  elsif p_event_type = 'payment.cancelled' then
+    if v_current_status = 'pending_payment' then v_next_status := 'cancelled'; v_accepted := true;
+    else v_reason := 'order_not_pending'; end if;
+  elsif p_event_type in ('payment.failed', 'payment.timeout') then
+    if v_current_status = 'pending_payment' then v_next_status := 'failed'; v_accepted := true;
+    else v_reason := 'order_not_pending'; end if;
+  else
+    v_accepted := true; -- created, redirected et pending ne modifient pas le statut d'ordre.
+  end if;
+
+  insert into public.event_payment_webhook_events(event_id, event_type, order_id, merchant_reference,
+    provider_transaction_id, provider_status, paid_amount_gnf, currency, accepted, reason)
+  values (p_event_id, p_event_type, v_order.id, p_reference, p_transaction_id, p_provider_status,
+    p_paid_amount, upper(p_currency), v_accepted, v_reason);
+
+  if v_next_status is not null then
+    insert into public.event_order_events(order_id, status, source, actor)
+      values (v_order.id, v_next_status, 'djomy_webhook', null);
+    if v_next_status in ('failed', 'cancelled', 'refunded') then
+      update public.zaya_events set reserved_count = greatest(0, reserved_count - v_order.quantity)
+       where id = v_order.event_id;
+    elsif v_next_status = 'paid' and v_order.promo_code is not null and v_order.discount_gnf > 0 then
+      insert into public.event_promo_redemptions(event_id, order_id, user_id, code, discount_gnf)
+      values (v_order.event_id, v_order.id, v_order.user_id, v_order.promo_code, v_order.discount_gnf);
+    end if;
+  end if;
+  return jsonb_build_object('accepted', v_accepted, 'reason', v_reason, 'status', v_next_status);
+end;
+$$;
+
+create function public.my_event_payment_status(p_reference text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_order public.event_orders;
+  v_status text;
+begin
+  if auth.uid() is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  select * into v_order from public.event_orders where reference = p_reference and user_id = auth.uid();
+  if not found then raise exception 'EVENT_ORDER_NOT_FOUND'; end if;
+  select status into v_status from public.event_order_events where order_id = v_order.id order by id desc limit 1;
+  return jsonb_build_object('reference', v_order.reference, 'quantity', v_order.quantity, 'status', v_status);
+end;
+$$;
+
+revoke execute on function public.djomy_create_event_payment_order(uuid, uuid, int, text),
+  public.djomy_record_event_payment_attempt(text, text, text, text, text),
+  public.djomy_apply_event_payment_webhook(uuid, text, text, text, text, bigint, text)
+  from public, anon, authenticated;
+grant execute on function public.djomy_create_event_payment_order(uuid, uuid, int, text),
+  public.djomy_record_event_payment_attempt(text, text, text, text, text),
+  public.djomy_apply_event_payment_webhook(uuid, text, text, text, text, bigint, text)
+  to service_role;
+revoke execute on function public.my_event_payment_status(text) from public, anon;
+grant execute on function public.my_event_payment_status(text) to authenticated;
+
+-- ════════════════════════ 0113_activate_livekit_calls.sql
+-- Active les appels audio et vidéo via le fournisseur LiveKit déjà configuré en secrets Edge.
+-- L'autorisation des deux participants et du match actif reste vérifiée par livekit-token.
+insert into public.app_config (key, value, description, is_public)
+values ('calls_enabled', 'true'::jsonb, 'Autoriser les appels audio/vidéo sécurisés via LiveKit', true)
+on conflict (key) do update set value = excluded.value, is_public = excluded.is_public;
+
+-- ════════════════════════ 0114_retire_destiny.sql
+-- Retire l'assistant Destiny et son RPC côté serveur ; Zaya+ reste un onglet produit distinct.
+insert into public.app_config (key, value, description, is_public)
+values
+  ('destiny_enabled', 'false'::jsonb, 'Fonction Destiny retirée de l’application', true),
+  ('magic_enabled', 'false'::jsonb, 'Ancienne boule Destiny désactivée', true)
+on conflict (key) do update set value = excluded.value, description = excluded.description, is_public = excluded.is_public;
+
+revoke execute on function public.destiny_recommendations(jsonb, integer) from public, anon, authenticated;
+
+-- ════════════════════════ 0115_fix_profile_visitors_verification_status.sql
+-- Corrige la valeur d'enum utilisée par la liste des personnes ayant visité le profil.
+-- La valeur valide est `approved` (et non `verified`).
+
+create or replace function public.my_profile_visitors(p_limit int default 50)
+returns table (
+  id uuid,
+  display_name text,
+  age int,
+  city text,
+  is_verified boolean,
+  is_premium boolean,
+  photo_path text,
+  viewed_at timestamptz
+)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  if not public.is_premium(auth.uid()) then raise exception 'PREMIUM_REQUIRED'; end if;
+
+  return query
+    select p.id,
+           p.display_name,
+           public.age_of(p.birth_date),
+           c.name,
+           p.verification_status = 'approved',
+           public.is_premium(p.id),
+           (select ph.storage_path
+            from public.profile_photos ph
+            where ph.user_id = p.id and ph.moderation = 'approved' and ph.visibility = 'public'
+            order by ph.position limit 1),
+           latest.viewed_at
+    from (
+      select distinct on (v.viewer) v.viewer, v.viewed_at
+      from public.profile_views v
+      join public.profiles visitor on visitor.id = v.viewer
+      where v.viewed = auth.uid()
+        and not v.discreet
+        and not visitor.discreet_browsing
+        and v.viewed_at >= now() - interval '30 days'
+        and public.is_discoverable(v.viewer)
+        and not public.blocked_between(v.viewer, auth.uid())
+      order by v.viewer, v.viewed_at desc
+    ) latest
+    join public.profiles p on p.id = latest.viewer
+    left join public.cities c on c.id = p.city_id
+    order by latest.viewed_at desc
+    limit greatest(1, least(coalesce(p_limit, 50), 100));
+end;
+$$;
+
+revoke execute on function public.my_profile_visitors(int) from public, anon;
+grant execute on function public.my_profile_visitors(int) to authenticated;
+
+-- ════════════════════════ 0116_tarifs_boost_premium.sql
+-- Tarifs décidés par la propriétaire le 01/12/2026.
+-- Calcul Premium : mois = 30 jours, semaine = 1/4 du tarif mensuel, trimestre = 3 mois.
+-- Les offres sont publiées ; les achats restent fermés tant qu'un parcours de paiement dédié
+-- Premium/Boost n'a pas été configuré. Le paiement Djomy actuel est limité aux billets d'événement.
+
+with plan_updates as (
+  update public.premium_plans
+     set price_gnf = case code
+         when 'week' then 6250
+         when 'month' then 25000
+         when 'quarter' then 75000
+         else price_gnf
+       end,
+         active = true,
+         updated_at = now()
+   where code in ('week', 'month', 'quarter')
+  returning code
+), config_updates as (
+  insert into public.app_config (key, value, description, is_public)
+  values
+    ('boost_offer_price_gnf', '5000'::jsonb, 'Prix affiché de l’offre Boost, en GNF.', true),
+    ('boost_offer_enabled', 'true'::jsonb, 'Affiche l’offre Boost dans l’application.', true),
+    ('premium_offers_enabled', 'true'::jsonb, 'Affiche les formules Premium et leurs tarifs.', true)
+  on conflict (key) do update
+    set value = excluded.value,
+        description = excluded.description,
+        is_public = excluded.is_public,
+        updated_at = now()
+  returning key
+)
+select (select count(*) from plan_updates) as premium_plans_updated,
+       (select count(*) from config_updates) as public_prices_updated;
+
 -- ════════════════════════ seed.sql
 -- ZAYA — données de référence (aucune donnée personnelle). Valeurs provisoires : voir DECISIONS_A_CONFIRMER.md
 
