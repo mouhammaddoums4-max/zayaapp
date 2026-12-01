@@ -45,15 +45,19 @@ Future<void> applyLikeResult(BuildContext context, DiscoveryProfile profile, Lik
       final matchId = result.matchId;
       final openChat = await showMatchOverlay(context, profile);
       if (openChat && matchId != null && context.mounted) {
-        await Navigator.of(context).push(zRoute<void>(ChatScreen(
-          match: MatchSummary(
-            matchId: matchId,
-            userId: profile.id,
-            displayName: profile.displayName,
-            photoPath: profile.photoPath,
-            isVerified: profile.isVerified,
+        await Navigator.of(context).push(
+          zRoute<void>(
+            ChatScreen(
+              match: MatchSummary(
+                matchId: matchId,
+                userId: profile.id,
+                displayName: profile.displayName,
+                photoPath: profile.photoPath,
+                isVerified: profile.isVerified,
+              ),
+            ),
           ),
-        )));
+        );
       }
   }
 }
@@ -69,13 +73,17 @@ Future<LikeStatus?> performLike(BuildContext context, DiscoveryProfile profile) 
 /// Ouvre la fiche d'un profil avec les boutons Passer / Aimer, puis applique le choix du membre.
 Future<void> openProfileWithActions(BuildContext context, DiscoveryProfile profile, {required String heroTag}) async {
   final session = Session.read(context);
-  final action = await Navigator.of(context).push<String>(zRoute<String>(ProfileDetailScreen(
-    userId: profile.id,
-    name: profile.displayName,
-    preview: profile,
-    heroTag: heroTag,
-    showActions: true,
-  )));
+  final action = await Navigator.of(context).push<String>(
+    zRoute<String>(
+      ProfileDetailScreen(
+        userId: profile.id,
+        name: profile.displayName,
+        preview: profile,
+        heroTag: heroTag,
+        showActions: true,
+      ),
+    ),
+  );
   if (!context.mounted) return;
   switch (action) {
     case 'like':
@@ -99,15 +107,17 @@ Future<void> showQuotaSheet(BuildContext context, DateTime? resetsAt) {
 
 /// Écran de match. Retourne `true` si le membre choisit d'ouvrir la conversation.
 Future<bool> showMatchOverlay(BuildContext context, DiscoveryProfile profile) async {
-  final result = await Navigator.of(context).push<bool>(PageRouteBuilder<bool>(
-    opaque: false,
-    barrierColor: Colors.black26,
-    transitionDuration: ZMotion.medium,
-    reverseTransitionDuration: ZMotion.fast,
-    pageBuilder: (_, __, ___) => _MatchOverlay(profile: profile),
-    transitionsBuilder: (context, animation, _, child) =>
-        ZMotion.reduced(context) ? child : FadeTransition(opacity: animation, child: child),
-  ));
+  final result = await Navigator.of(context).push<bool>(
+    PageRouteBuilder<bool>(
+      opaque: false,
+      barrierColor: Colors.black26,
+      transitionDuration: ZMotion.medium,
+      reverseTransitionDuration: ZMotion.fast,
+      pageBuilder: (_, __, ___) => _MatchOverlay(profile: profile),
+      transitionsBuilder: (context, animation, _, child) =>
+          ZMotion.reduced(context) ? child : FadeTransition(opacity: animation, child: child),
+    ),
+  );
   return result ?? false;
 }
 
@@ -121,93 +131,162 @@ class _MatchOverlay extends StatelessWidget {
     final me = Session.of(context).me;
     final reduced = ZMotion.reduced(context);
     return Scaffold(
-      body: DecoratedBox(
-        decoration: const BoxDecoration(gradient: ZColors.brandGradient),
-        child: SafeArea(
-          child: FillOrScroll(
-            padding: const EdgeInsets.fromLTRB(28, 12, 28, 24),
-            child: Column(children: [
-              Align(
-                alignment: Alignment.centerRight,
-                child: IconButton(
-                  icon: const Icon(Icons.close, color: Colors.white),
-                  tooltip: 'Fermer',
-                  onPressed: () => Navigator.of(context).pop(false),
-                ),
-              ),
-              const Spacer(),
-              TweenAnimationBuilder<double>(
-                tween: Tween<double>(begin: reduced ? 1 : 0, end: 1),
-                duration: const Duration(milliseconds: 600),
-                curve: Curves.easeOutCubic,
-                builder: (context, t, _) {
-                  // Les deux avatars glissent l'un vers l'autre, puis le cœur apparaît en rebondissant.
-                  final gap = 150 * (1 - t);
-                  final heart = ZMotion.spring.transform(((t - 0.45) / 0.55).clamp(0.0, 1.0).toDouble());
-                  return SizedBox(
-                    height: 150,
-                    child: Stack(alignment: Alignment.center, children: [
-                      Transform.translate(
-                        offset: Offset(-46 - gap, 0),
-                        child:
-                            Opacity(opacity: t, child: _ringed(ProfileAvatar(name: me?.displayName ?? '', size: 112))),
-                      ),
-                      Transform.translate(
-                        offset: Offset(46 + gap, 0),
-                        child: Opacity(
-                            opacity: t,
-                            child: _ringed(
-                                RemoteAvatar(name: profile.displayName, photoPath: profile.photoPath, size: 112))),
-                      ),
-                      Transform.scale(
-                        scale: heart,
-                        child: Container(
-                          width: 52,
-                          height: 52,
-                          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                          child: const Icon(Icons.favorite, color: ZColors.primary, size: 28),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          const DecoratedBox(decoration: BoxDecoration(gradient: ZColors.brandGradient)),
+          if (!reduced) const Positioned.fill(child: _HeartRain()),
+          SafeArea(
+            child: FillOrScroll(
+              padding: const EdgeInsets.fromLTRB(28, 12, 28, 24),
+              child: Column(
+                children: [
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: IconButton(
+                      icon: const Icon(Icons.close, color: Colors.white),
+                      tooltip: 'Fermer',
+                      onPressed: () => Navigator.of(context).pop(false),
+                    ),
+                  ),
+                  const Spacer(),
+                  TweenAnimationBuilder<double>(
+                    tween: Tween<double>(begin: reduced ? 1 : 0, end: 1),
+                    duration: const Duration(milliseconds: 600),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, t, _) {
+                      // Les deux avatars glissent l'un vers l'autre, puis le cœur apparaît en rebondissant.
+                      final gap = 150 * (1 - t);
+                      final heart = ZMotion.spring.transform(((t - 0.45) / 0.55).clamp(0.0, 1.0).toDouble());
+                      return SizedBox(
+                        height: 150,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            Transform.translate(
+                              offset: Offset(-46 - gap, 0),
+                              child: Opacity(
+                                opacity: t,
+                                child: _ringed(
+                                  RemoteAvatar(name: me?.displayName ?? '', photoPath: me?.mainPhotoPath, size: 112),
+                                ),
+                              ),
+                            ),
+                            Transform.translate(
+                              offset: Offset(46 + gap, 0),
+                              child: Opacity(
+                                opacity: t,
+                                child: _ringed(
+                                  RemoteAvatar(name: profile.displayName, photoPath: profile.photoPath, size: 112),
+                                ),
+                              ),
+                            ),
+                            Transform.scale(
+                              scale: heart,
+                              child: Container(
+                                width: 52,
+                                height: 52,
+                                decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                                child: const Icon(Icons.favorite, color: ZColors.primary, size: 28),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                    ]),
-                  );
-                },
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 32),
+                  FadeSlideIn(
+                    index: 2,
+                    child: Text(
+                      'C’est un match !',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.sora(fontSize: 34, fontWeight: FontWeight.w700, color: Colors.white),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  FadeSlideIn(
+                    index: 3,
+                    child: Text(
+                      '${profile.displayName} et vous avez exprimé un intérêt réciproque.',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.inter(fontSize: 16, color: Colors.white.withValues(alpha: 0.92), height: 1.4),
+                    ),
+                  ),
+                  const Spacer(),
+                  FilledButton(
+                    style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: ZColors.primaryDark),
+                    onPressed: () => Navigator.of(context).pop(true),
+                    child: const Text('Envoyer un message'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    style: TextButton.styleFrom(foregroundColor: Colors.white, minimumSize: const Size.fromHeight(48)),
+                    onPressed: () => Navigator.of(context).pop(false),
+                    child: const Text('Continuer à découvrir'),
+                  ),
+                ],
               ),
-              const SizedBox(height: 32),
-              FadeSlideIn(
-                index: 2,
-                child: Text('C’est un match !',
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.sora(fontSize: 34, fontWeight: FontWeight.w700, color: Colors.white)),
-              ),
-              const SizedBox(height: 10),
-              FadeSlideIn(
-                index: 3,
-                child: Text('${profile.displayName} et vous avez exprimé un intérêt réciproque.',
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.inter(fontSize: 16, color: Colors.white.withValues(alpha: 0.92), height: 1.4)),
-              ),
-              const Spacer(),
-              FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: ZColors.primaryDark),
-                onPressed: () => Navigator.of(context).pop(true),
-                child: const Text('Envoyer un message'),
-              ),
-              const SizedBox(height: 8),
-              TextButton(
-                style: TextButton.styleFrom(foregroundColor: Colors.white, minimumSize: const Size.fromHeight(48)),
-                onPressed: () => Navigator.of(context).pop(false),
-                child: const Text('Continuer à découvrir'),
-              ),
-            ]),
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
 
   Widget _ringed(Widget child) => Container(
-        padding: const EdgeInsets.all(4),
-        decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-        child: child,
-      );
+    padding: const EdgeInsets.all(4),
+    decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+    child: child,
+  );
+}
+
+class _HeartRain extends StatefulWidget {
+  const _HeartRain();
+
+  @override
+  State<_HeartRain> createState() => _HeartRainState();
+}
+
+class _HeartRainState extends State<_HeartRain> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 3200),
+  )..forward();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) => LayoutBuilder(
+        builder: (context, constraints) => Stack(
+          clipBehavior: Clip.hardEdge,
+          children: [
+            for (var i = 0; i < 18; i++)
+              Positioned(
+                left: constraints.maxWidth * ((i * 53 + 7) % 100) / 100,
+                top: constraints.maxHeight * (((_controller.value + (i % 6) / 8) % 1.25)) - 34,
+                child: Opacity(
+                  opacity: (1 - _controller.value).clamp(0.0, 1.0) * (0.55 + (i % 4) * 0.1),
+                  child: Transform.rotate(
+                    angle: (i % 5 - 2) * 0.13,
+                    child: Icon(
+                      Icons.favorite_rounded,
+                      size: 14 + (i % 4) * 5,
+                      color: i.isEven ? Colors.white : const Color(0xFFFFE3EC),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

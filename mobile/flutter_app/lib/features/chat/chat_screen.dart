@@ -27,6 +27,7 @@ import 'chat_stickers.dart';
 import 'chat_voice.dart' show VoiceNotePlayer, formatVoiceDuration;
 import '../discovery/profile_detail_screen.dart';
 import '../discovery/profile_widgets.dart';
+import 'livekit_call_screen.dart';
 import '../premium/premium_screens.dart';
 import '../safety/safety_sheets.dart';
 
@@ -365,8 +366,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       if (result.isActiveLimit)
         await _showActiveLimit(result.activeLimit!);
-      else
+      else {
         _scrollToLatest();
+      }
     } catch (error) {
       if (mounted) showZayaSnack(context, friendlyError(error), error: true);
     } finally {
@@ -439,35 +441,38 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       useSafeArea: true,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(
-            leading: const Icon(Icons.photo_library_outlined, color: ZColors.primary),
-            title: Text(sheetContext.s.chatPhotoAction),
-            onTap: () => Navigator.of(sheetContext).pop('gallery'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.video_library_outlined, color: ZColors.primary),
-            title: Text(sheetContext.s.chatVideoAction),
-            onTap: () => Navigator.of(sheetContext).pop('video'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.attach_file_rounded, color: ZColors.primary),
-            title: Text(sheetContext.s.chatFileAction),
-            subtitle: Text(sheetContext.s.chatMediaFileHint),
-            onTap: () => Navigator.of(sheetContext).pop('file'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.location_on_outlined, color: ZColors.primary),
-            title: Text(sheetContext.s.chatLocationAction),
-            onTap: () => Navigator.of(sheetContext).pop('location'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.gif_box_outlined, color: ZColors.primary),
-            title: Text(sheetContext.s.chatAnimatedStickerAction),
-            subtitle: Text(sheetContext.s.chatAnimatedStickerHint),
-            onTap: () => Navigator.of(sheetContext).pop('animated'),
-          ),
-        ]),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined, color: ZColors.primary),
+              title: Text(sheetContext.s.chatPhotoAction),
+              onTap: () => Navigator.of(sheetContext).pop('gallery'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.video_library_outlined, color: ZColors.primary),
+              title: Text(sheetContext.s.chatVideoAction),
+              onTap: () => Navigator.of(sheetContext).pop('video'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.attach_file_rounded, color: ZColors.primary),
+              title: Text(sheetContext.s.chatFileAction),
+              subtitle: Text(sheetContext.s.chatMediaFileHint),
+              onTap: () => Navigator.of(sheetContext).pop('file'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.location_on_outlined, color: ZColors.primary),
+              title: Text(sheetContext.s.chatLocationAction),
+              onTap: () => Navigator.of(sheetContext).pop('location'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.gif_box_outlined, color: ZColors.primary),
+              title: Text(sheetContext.s.chatAnimatedStickerAction),
+              subtitle: Text(sheetContext.s.chatAnimatedStickerHint),
+              onTap: () => Navigator.of(sheetContext).pop('animated'),
+            ),
+          ],
+        ),
       ),
     );
     if (!mounted) return;
@@ -568,11 +573,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 20)),
       );
       if (!mounted) return;
-      final result = await Session.read(context).repo.sendChatLocation(
-            widget.match.matchId,
-            position.latitude,
-            position.longitude,
-          );
+      final result = await Session.read(
+        context,
+      ).repo.sendChatLocation(widget.match.matchId, position.latitude, position.longitude);
       if (!mounted) return;
       if (result.isActiveLimit) {
         await _showActiveLimit(result.activeLimit!);
@@ -638,12 +641,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (media == null || _sending || _voiceSending) return;
     setState(() => _sending = true);
     try {
-      final result = await Session.read(context).repo.sendChatMedia(
-            widget.match.matchId,
-            media.path,
-            media.name,
-            media.mimeType,
-          );
+      final result = await Session.read(
+        context,
+      ).repo.sendChatMedia(widget.match.matchId, media.path, media.name, media.mimeType);
       if (!mounted) return;
       if (result.isActiveLimit) {
         await _showActiveLimit(result.activeLimit!);
@@ -683,7 +683,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final end = selection.isValid ? selection.end.clamp(start, text.length).toInt() : text.length;
     final next = text.replaceRange(start, end, emoji);
     final caret = start + emoji.length;
-    _input.value = TextEditingValue(text: next, selection: TextSelection.collapsed(offset: caret));
+    _input.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: caret),
+    );
     setState(() {
       _blockedCategory = null;
       _composerHasText = next.trim().isNotEmpty;
@@ -709,7 +712,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       end = caret;
     }
     final next = text.replaceRange(start, end, '');
-    _input.value = TextEditingValue(text: next, selection: TextSelection.collapsed(offset: start));
+    _input.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: start),
+    );
     setState(() {
       _blockedCategory = null;
       _composerHasText = next.trim().isNotEmpty;
@@ -725,7 +731,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       final result = await Session.read(context).repo.sendAnimatedSticker(widget.match.matchId, sticker.id);
       if (mounted && result.isActiveLimit)
         await _showActiveLimit(result.activeLimit!);
-      else if (mounted) _scrollToLatest();
+      else if (mounted) {
+        _scrollToLatest();
+      }
     } catch (error) {
       if (mounted) showZayaSnack(context, friendlyError(error), error: true);
     } finally {
@@ -741,39 +749,45 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       showDragHandle: true,
       builder: (sheetContext) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(sheetContext.s.chatAnimatedStickerAction, style: Theme.of(sheetContext).textTheme.titleMedium),
-              const SizedBox(height: 4),
-              Text(sheetContext.s.chatAnimatedStickerHint, style: Theme.of(sheetContext).textTheme.bodySmall),
-            ]),
-          ),
-          const SizedBox(height: 14),
-          GridView.count(
-            crossAxisCount: 4,
-            shrinkWrap: true,
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-            children: [
-              for (final entry in _animatedStickerEmojis.entries)
-                Material(
-                  color: ZColors.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  child: InkWell(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(sheetContext.s.chatAnimatedStickerAction, style: Theme.of(sheetContext).textTheme.titleMedium),
+                  const SizedBox(height: 4),
+                  Text(sheetContext.s.chatAnimatedStickerHint, style: Theme.of(sheetContext).textTheme.bodySmall),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            GridView.count(
+              crossAxisCount: 4,
+              shrinkWrap: true,
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              children: [
+                for (final entry in _animatedStickerEmojis.entries)
+                  Material(
+                    color: ZColors.surface,
                     borderRadius: BorderRadius.circular(16),
-                    onTap: () => Navigator.of(sheetContext).pop(entry.key),
-                    child: Semantics(
-                      button: true,
-                      label: sheetContext.s.chatAnimatedStickerName(entry.key),
-                      child: Center(child: _AnimatedSticker(stickerId: entry.key, size: 62)),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () => Navigator.of(sheetContext).pop(entry.key),
+                      child: Semantics(
+                        button: true,
+                        label: sheetContext.s.chatAnimatedStickerName(entry.key),
+                        child: Center(child: _AnimatedSticker(stickerId: entry.key, size: 62)),
+                      ),
                     ),
                   ),
-                ),
-            ],
-          ),
-        ]),
+              ],
+            ),
+          ],
+        ),
       ),
     );
     if (stickerId == null || !mounted || widget.ended) return;
@@ -782,7 +796,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       final result = await Session.read(context).repo.sendAnimatedSticker(widget.match.matchId, stickerId);
       if (mounted && result.isActiveLimit)
         await _showActiveLimit(result.activeLimit!);
-      else if (mounted) _scrollToLatest();
+      else if (mounted) {
+        _scrollToLatest();
+      }
     } catch (error) {
       if (mounted) showZayaSnack(context, friendlyError(error), error: true);
     } finally {
@@ -812,11 +828,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void _scrollToLatest() {
     void scroll() {
       if (!mounted || !_messagesScrollController.hasClients) return;
-      unawaited(_messagesScrollController.animateTo(
-        0,
-        duration: const Duration(milliseconds: 240),
-        curve: Curves.easeOutCubic,
-      ));
+      unawaited(
+        _messagesScrollController.animateTo(0, duration: const Duration(milliseconds: 240), curve: Curves.easeOutCubic),
+      );
     }
 
     WidgetsBinding.instance.addPostFrameCallback((_) => scroll());
@@ -825,31 +839,36 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _showCallsInactive() => showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          icon: const Icon(Icons.call_end_rounded, color: ZColors.muted, size: 34),
-          title: Text(dialogContext.s.chatCallsInactiveTitle),
-          content: Text(dialogContext.s.chatCallsInactiveBody),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(dialogContext.s.close)),
-          ],
-        ),
-      );
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      icon: const Icon(Icons.call_end_rounded, color: ZColors.muted, size: 34),
+      title: Text(dialogContext.s.chatCallsInactiveTitle),
+      content: Text(dialogContext.s.chatCallsInactiveBody),
+      actions: [TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(dialogContext.s.close))],
+    ),
+  );
+
+  Future<void> _startCall({required bool video}) async {
+    if (Session.read(context).publicConfigCache['calls_enabled'] != true) {
+      await _showCallsInactive();
+      return;
+    }
+    await Navigator.of(context).push(zRoute<void>(LiveKitCallScreen(match: widget.match, video: video)));
+  }
 
   Widget _composerAction({
     required IconData icon,
     required String tooltip,
     required VoidCallback? onPressed,
     Color? color,
-  }) =>
-      IconButton(
-        tooltip: tooltip,
-        visualDensity: VisualDensity.compact,
-        padding: EdgeInsets.zero,
-        constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-        onPressed: onPressed,
-        icon: Icon(icon, color: color ?? ZColors.muted, size: 20),
-      );
+  }) => IconButton(
+    tooltip: tooltip,
+    visualDensity: VisualDensity.compact,
+    padding: EdgeInsets.zero,
+    constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+    onPressed: onPressed,
+    icon: Icon(icon, color: color ?? ZColors.muted, size: 20),
+  );
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -957,30 +976,33 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// Toutes les places de conversation sont prises : terminer une conversation ou passer à Premium.
   Future<void> _showActiveLimit(int limit) => showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          icon: const Icon(Icons.forum_outlined, color: ZColors.primary, size: 36),
-          title: Text('Vos $limit conversations actives sont ouvertes'),
-          content: Text(
-            'Pour écrire à ${widget.match.displayName}, terminez d’abord l’une de vos conversations en cours. '
-            'Avec ZAYA Premium, vous disposez de plus de conversations actives à la fois.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.of(dialogContext).pop();
-                Navigator.of(context).push(zRoute<void>(const PremiumScreen()));
-              },
-              child: const Text('Découvrir Premium'),
-            ),
-            FilledButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Compris')),
-          ],
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      icon: const Icon(Icons.forum_outlined, color: ZColors.primary, size: 36),
+      title: Text('Vos $limit conversations actives sont ouvertes'),
+      content: Text(
+        'Pour écrire à ${widget.match.displayName}, terminez d’abord l’une de vos conversations en cours. '
+        'Avec ZAYA Premium, vous disposez de plus de conversations actives à la fois.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            Navigator.of(dialogContext).pop();
+            Navigator.of(context).push(zRoute<void>(const PremiumScreen()));
+          },
+          child: const Text('Découvrir Premium'),
         ),
-      );
+        FilledButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Compris')),
+      ],
+    ),
+  );
 
   void _cancelEditing() {
     final draft = _draftBeforeEdit ?? '';
-    _input.value = TextEditingValue(text: draft, selection: TextSelection.collapsed(offset: draft.length));
+    _input.value = TextEditingValue(
+      text: draft,
+      selection: TextSelection.collapsed(offset: draft.length),
+    );
     _draftBeforeEdit = null;
     setState(() {
       _editing = null;
@@ -997,22 +1019,33 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         icon: const Icon(Icons.shield_outlined, color: ZColors.primary, size: 36),
         title: const Text('Votre sécurité est notre priorité'),
         content: SingleChildScrollView(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            const Text('Avant de poursuivre la conversation en dehors de ZAYA :'),
-            const SizedBox(height: 10),
-            for (final tip in safetyTips)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Padding(
-                      padding: EdgeInsets.only(top: 6), child: Icon(Icons.circle, size: 6, color: ZColors.primary)),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(tip)),
-                ]),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Avant de poursuivre la conversation en dehors de ZAYA :'),
+              const SizedBox(height: 10),
+              for (final tip in safetyTips)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.only(top: 6),
+                        child: Icon(Icons.circle, size: 6, color: ZColors.primary),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(tip)),
+                    ],
+                  ),
+                ),
+              Text(
+                'ZAYA n’a pas vérifié l’identité de la personne à qui appartient ce numéro.',
+                style: Theme.of(dialogContext).textTheme.bodyMedium,
               ),
-            Text('ZAYA n’a pas vérifié l’identité de la personne à qui appartient ce numéro.',
-                style: Theme.of(dialogContext).textTheme.bodyMedium),
-          ]),
+            ],
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Annuler')),
@@ -1061,83 +1094,89 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       context: context,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (canInteract)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-              child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                for (final emoji in messageReactionEmojis)
-                  InkResponse(
-                    radius: 26,
-                    onTap: () {
-                      Navigator.of(sheetContext).pop();
-                      _react(message, emoji);
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.all(6),
-                      child: Text(emoji, style: const TextStyle(fontSize: 28)),
-                    ),
-                  ),
-              ]),
-            ),
-          if (canInteract)
-            ListTile(
-              leading: const Icon(Icons.reply_rounded),
-              title: const Text('Répondre'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                _startReply(message);
-              },
-            ),
-          if (!message.unsent && message.kind == 'text')
-            ListTile(
-              leading: const Icon(Icons.copy_rounded),
-              title: const Text('Copier'),
-              onTap: () async {
-                Navigator.of(sheetContext).pop();
-                await Clipboard.setData(ClipboardData(text: message.body));
-                if (mounted) showZayaSnack(context, 'Message copié');
-              },
-            ),
-          if (mine && !message.unsent && !widget.ended) ...[
-            if (message.kind == 'text')
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (canInteract)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    for (final emoji in messageReactionEmojis)
+                      InkResponse(
+                        radius: 26,
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          _react(message, emoji);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.all(6),
+                          child: Text(emoji, style: const TextStyle(fontSize: 28)),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            if (canInteract)
               ListTile(
-                leading: const Icon(Icons.edit_outlined),
-                title: const Text('Modifier'),
-                subtitle: const Text('Le message portera la mention « Modifié ».'),
+                leading: const Icon(Icons.reply_rounded),
+                title: const Text('Répondre'),
                 onTap: () {
                   Navigator.of(sheetContext).pop();
-                  _startEditing(message);
+                  _startReply(message);
                 },
               ),
+            if (!message.unsent && message.kind == 'text')
+              ListTile(
+                leading: const Icon(Icons.copy_rounded),
+                title: const Text('Copier'),
+                onTap: () async {
+                  Navigator.of(sheetContext).pop();
+                  await Clipboard.setData(ClipboardData(text: message.body));
+                  if (mounted) showZayaSnack(context, 'Message copié');
+                },
+              ),
+            if (mine && !message.unsent && !widget.ended) ...[
+              if (message.kind == 'text')
+                ListTile(
+                  leading: const Icon(Icons.edit_outlined),
+                  title: const Text('Modifier'),
+                  subtitle: const Text('Le message portera la mention « Modifié ».'),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    _startEditing(message);
+                  },
+                ),
+              ListTile(
+                leading: const Icon(Icons.undo),
+                title: const Text('Annuler l’envoi'),
+                subtitle: const Text('Retiré pour vous deux. La personne peut l’avoir déjà lu.'),
+                onTap: () async {
+                  Navigator.of(sheetContext).pop();
+                  try {
+                    await repo.unsendMessage(message.id);
+                  } catch (e) {
+                    if (mounted) showZayaSnack(context, friendlyError(e), error: true);
+                  }
+                },
+              ),
+            ],
             ListTile(
-              leading: const Icon(Icons.undo),
-              title: const Text('Annuler l’envoi'),
-              subtitle: const Text('Retiré pour vous deux. La personne peut l’avoir déjà lu.'),
+              leading: const Icon(Icons.delete_outline),
+              title: const Text('Supprimer pour moi'),
+              subtitle: const Text('Le message reste visible pour l’autre personne.'),
               onTap: () async {
                 Navigator.of(sheetContext).pop();
                 try {
-                  await repo.unsendMessage(message.id);
+                  await repo.hideMessage(message.id);
                 } catch (e) {
                   if (mounted) showZayaSnack(context, friendlyError(e), error: true);
                 }
               },
             ),
           ],
-          ListTile(
-            leading: const Icon(Icons.delete_outline),
-            title: const Text('Supprimer pour moi'),
-            subtitle: const Text('Le message reste visible pour l’autre personne.'),
-            onTap: () async {
-              Navigator.of(sheetContext).pop();
-              try {
-                await repo.hideMessage(message.id);
-              } catch (e) {
-                if (mounted) showZayaSnack(context, friendlyError(e), error: true);
-              }
-            },
-          ),
-        ]),
+        ),
       ),
     );
   }
@@ -1152,54 +1191,63 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       builder: (sheetContext) => SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Bouclier de sécurité', style: Theme.of(sheetContext).textTheme.titleLarge),
-            const SizedBox(height: 12),
-            for (final tip in safetyTips)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Icon(Icons.check_circle_outline, size: 18, color: ZColors.success),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(tip, style: Theme.of(sheetContext).textTheme.bodyLarge)),
-                ]),
-              ),
-            const Divider(height: 24),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.flag_outlined, color: ZColors.danger),
-              title: Text('Signaler ${match.displayName}'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                showReportSheet(context,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Bouclier de sécurité', style: Theme.of(sheetContext).textTheme.titleLarge),
+              const SizedBox(height: 12),
+              for (final tip in safetyTips)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.check_circle_outline, size: 18, color: ZColors.success),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(tip, style: Theme.of(sheetContext).textTheme.bodyLarge)),
+                    ],
+                  ),
+                ),
+              const Divider(height: 24),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.flag_outlined, color: ZColors.danger),
+                title: Text('Signaler ${match.displayName}'),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  showReportSheet(
+                    context,
                     userId: match.userId,
                     name: match.displayName,
                     reportContext: 'conversation',
-                    matchId: match.matchId);
-              },
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.block, color: ZColors.danger),
-              title: Text('Bloquer ${match.displayName}'),
-              onTap: () async {
-                Navigator.of(sheetContext).pop();
-                final navigator = Navigator.of(context);
-                if (await confirmBlock(context, userId: match.userId, name: match.displayName)) navigator.pop();
-              },
-            ),
-            if (!widget.ended)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.heart_broken_outlined),
-                title: const Text('Mettre fin au match'),
-                subtitle: const Text('La conversation sera fermée pour vous deux. Ce n’est pas un blocage.'),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  _confirmUnmatch();
+                    matchId: match.matchId,
+                  );
                 },
               ),
-          ]),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.block, color: ZColors.danger),
+                title: Text('Bloquer ${match.displayName}'),
+                onTap: () async {
+                  Navigator.of(sheetContext).pop();
+                  final navigator = Navigator.of(context);
+                  if (await confirmBlock(context, userId: match.userId, name: match.displayName)) navigator.pop();
+                },
+              ),
+              if (!widget.ended)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.heart_broken_outlined),
+                  title: const Text('Mettre fin au match'),
+                  subtitle: const Text('La conversation sera fermée pour vous deux. Ce n’est pas un blocage.'),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    _confirmUnmatch();
+                  },
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -1213,8 +1261,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Mettre fin au match ?'),
-        content: Text('Vous ne pourrez plus échanger de messages avec ${match.displayName}. '
-            'Les éléments nécessaires au traitement d’un éventuel signalement sont conservés pour une durée limitée.'),
+        content: Text(
+          'Vous ne pourrez plus échanger de messages avec ${match.displayName}. '
+          'Les éléments nécessaires au traitement d’un éventuel signalement sont conservés pour une durée limitée.',
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Annuler')),
           TextButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Confirmer')),
@@ -1249,30 +1299,50 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           onTap: widget.ended ? null : _openProfile,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Stack(clipBehavior: Clip.none, children: [
-                RemoteAvatar(name: match.displayName, photoPath: match.photoPath, size: 38),
-                if (_online) const Positioned(right: -1, bottom: -1, child: OnlineDot(size: 13)),
-              ]),
-              const SizedBox(width: 10),
-              Flexible(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  Row(mainAxisSize: MainAxisSize.min, children: [
-                    Flexible(
-                      child: Text(match.displayName,
-                          overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium),
-                    ),
-                    if (match.isVerified) ...[const SizedBox(width: 4), const VerifiedBadge(size: 18)],
-                  ]),
-                  if (_otherTyping)
-                    Text(context.s.chatTyping,
-                        style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: ZColors.primary))
-                  else if (_online)
-                    Text('En ligne',
-                        style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: ZColors.success)),
-                ]),
-              ),
-            ]),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    RemoteAvatar(name: match.displayName, photoPath: match.photoPath, size: 38),
+                    if (_online) const Positioned(right: -1, bottom: -1, child: OnlineDot(size: 13)),
+                  ],
+                ),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              match.displayName,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                          ),
+                          if (match.isVerified) ...[const SizedBox(width: 4), const VerifiedBadge(size: 18)],
+                        ],
+                      ),
+                      if (_otherTyping)
+                        Text(
+                          context.s.chatTyping,
+                          style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: ZColors.primary),
+                        )
+                      else if (_online)
+                        Text(
+                          'En ligne',
+                          style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: ZColors.success),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         actions: [
@@ -1280,13 +1350,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             visualDensity: VisualDensity.compact,
             tooltip: context.s.chatAudioCallAction,
             icon: const Icon(Icons.call_outlined, color: ZColors.primary),
-            onPressed: _showCallsInactive,
+            onPressed: () => _startCall(video: false),
           ),
           IconButton(
             visualDensity: VisualDensity.compact,
             tooltip: context.s.chatVideoCallAction,
             icon: const Icon(Icons.videocam_outlined, color: ZColors.primary),
-            onPressed: _showCallsInactive,
+            onPressed: () => _startCall(video: true),
           ),
           IconButton(
             tooltip: _searchOpen ? 'Fermer la recherche' : 'Rechercher dans la conversation',
@@ -1307,455 +1377,512 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ],
       ),
       body: SafeArea(
-        child: Column(children: [
-          if (_showInfo && !widget.ended)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-              child: InfoBanner(
-                text: 'Les messages sont contrôlés avant envoi pour faire respecter la charte ZAYA : '
-                    'respect, pas de demande d’argent, pas de contenu sexuel.',
-                action: TextButton(
-                  style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 30)),
-                  onPressed: _dismissInfo,
-                  child: const Text('J’ai compris', style: TextStyle(fontWeight: FontWeight.w700)),
+        child: Column(
+          children: [
+            if (_showInfo && !widget.ended)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                child: InfoBanner(
+                  text:
+                      'Les messages sont contrôlés avant envoi pour faire respecter la charte ZAYA : '
+                      'respect, pas de demande d’argent, pas de contenu sexuel.',
+                  action: TextButton(
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 30)),
+                    onPressed: _dismissInfo,
+                    child: const Text('J’ai compris', style: TextStyle(fontWeight: FontWeight.w700)),
+                  ),
                 ),
               ),
-            ),
-          if (_searchOpen)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
-              child: TextField(
-                autofocus: true,
-                onChanged: (value) => setState(() => _searchQuery = value),
-                decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.search_rounded),
-                  hintText: 'Rechercher dans les messages',
-                  suffixIcon: _searchQuery.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: 'Effacer',
-                          onPressed: () => setState(() => _searchQuery = ''),
-                          icon: const Icon(Icons.clear),
-                        ),
-                  isDense: true,
+            if (_searchOpen)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+                child: TextField(
+                  autofocus: true,
+                  onChanged: (value) => setState(() => _searchQuery = value),
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    hintText: 'Rechercher dans les messages',
+                    suffixIcon: _searchQuery.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Effacer',
+                            onPressed: () => setState(() => _searchQuery = ''),
+                            icon: const Icon(Icons.clear),
+                          ),
+                    isDense: true,
+                  ),
                 ),
               ),
-            ),
-          Expanded(
-            child: StreamBuilder<List<ChatMessage>>(
-              stream: _messages,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return const EmptyState(
-                    icon: Icons.wifi_off,
-                    title: 'Connexion interrompue',
-                    message: 'Les messages ne peuvent pas être chargés pour le moment.',
-                  );
-                }
-                final recus = snapshot.data;
-                if (recus == null) return const Center(child: CircularProgressIndicator());
-                final query = _searchQuery.trim().toLowerCase();
-                final items = chronologique(recus)
-                    .where((message) => query.isEmpty || message.body.toLowerCase().contains(query))
-                    .toList();
-                if (items.isEmpty && widget.ended) {
-                  return EmptyState(icon: Icons.forum_outlined, title: context.s.endedChatEmpty, message: '');
-                }
-                if (items.isEmpty) {
-                  if (query.isNotEmpty) {
+            Expanded(
+              child: StreamBuilder<List<ChatMessage>>(
+                stream: _messages,
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
                     return const EmptyState(
-                      icon: Icons.search_off_rounded,
-                      title: 'Aucun résultat',
-                      message: 'Essayez un autre mot ou une autre expression.',
+                      icon: Icons.wifi_off,
+                      title: 'Connexion interrompue',
+                      message: 'Les messages ne peuvent pas être chargés pour le moment.',
                     );
                   }
-                  return EmptyState(
-                    icon: Icons.waving_hand_outlined,
-                    title: 'Dites bonjour à ${match.displayName}',
-                    message: 'Un premier message simple et sincère est souvent le meilleur.',
-                  );
-                }
-                if (!_unreadResolved) {
-                  _unreadResolved = true;
-                  _initialIds.addAll(recus.map((m) => m.id));
-                  for (final m in chronologique(recus)) {
-                    if (m.senderId != myId && m.readAt == null && !m.unsent) {
-                      _firstUnreadId = m.id;
-                      break;
+                  final recus = snapshot.data;
+                  if (recus == null) return const Center(child: CircularProgressIndicator());
+                  final query = _searchQuery.trim().toLowerCase();
+                  final items = chronologique(
+                    recus,
+                  ).where((message) => query.isEmpty || message.body.toLowerCase().contains(query)).toList();
+                  if (items.isEmpty && widget.ended) {
+                    return EmptyState(icon: Icons.forum_outlined, title: context.s.endedChatEmpty, message: '');
+                  }
+                  if (items.isEmpty) {
+                    if (query.isNotEmpty) {
+                      return const EmptyState(
+                        icon: Icons.search_off_rounded,
+                        title: 'Aucun résultat',
+                        message: 'Essayez un autre mot ou une autre expression.',
+                      );
+                    }
+                    return EmptyState(
+                      icon: Icons.waving_hand_outlined,
+                      title: 'Dites bonjour à ${match.displayName}',
+                      message: 'Un premier message simple et sincère est souvent le meilleur.',
+                    );
+                  }
+                  if (!_unreadResolved) {
+                    _unreadResolved = true;
+                    _initialIds.addAll(recus.map((m) => m.id));
+                    for (final m in chronologique(recus)) {
+                      if (m.senderId != myId && m.readAt == null && !m.unsent) {
+                        _firstUnreadId = m.id;
+                        break;
+                      }
                     }
                   }
-                }
-                final byId = {for (final m in recus) m.id: m};
-                final suggestions = _suggestedReplies(chronologique(recus), myId);
-                // Séparateur de date avant le premier message de chaque jour (« Aujourd’hui », « Hier »…).
-                final lignes = <Object>[];
-                DateTime? jourPrecedent;
-                for (final m in items) {
-                  final local = m.createdAt.toLocal();
-                  final jour = DateTime(local.year, local.month, local.day);
-                  if (jour != jourPrecedent) lignes.add(jour);
-                  jourPrecedent = jour;
-                  if (m.id == _firstUnreadId && query.isEmpty) lignes.add(const _NonLus());
-                  lignes.add(m);
-                }
-                return StreamBuilder<List<MessageReaction>>(
+                  final byId = {for (final m in recus) m.id: m};
+                  final suggestions = _suggestedReplies(chronologique(recus), myId);
+                  // Séparateur de date avant le premier message de chaque jour (« Aujourd’hui », « Hier »…).
+                  final lignes = <Object>[];
+                  DateTime? jourPrecedent;
+                  for (final m in items) {
+                    final local = m.createdAt.toLocal();
+                    final jour = DateTime(local.year, local.month, local.day);
+                    if (jour != jourPrecedent) lignes.add(jour);
+                    jourPrecedent = jour;
+                    if (m.id == _firstUnreadId && query.isEmpty) lignes.add(const _NonLus());
+                    lignes.add(m);
+                  }
+                  return StreamBuilder<List<MessageReaction>>(
                     stream: _reactions,
                     builder: (context, reactionSnapshot) {
                       final reactions = reactionSnapshot.data ?? const <MessageReaction>[];
-                      return Column(children: [
-                        Expanded(
-                          child: ListView.builder(
-                            controller: _messagesScrollController,
-                            reverse: true,
-                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                            itemCount: lignes.length,
-                            itemBuilder: (context, i) {
-                              final ligne = lignes[lignes.length - 1 - i];
-                              if (ligne is DateTime) return _SeparateurJour(libelle: libelleJour(ligne));
-                              if (ligne is _NonLus) return ligne;
-                              final message = ligne as ChatMessage;
-                              final mine = message.senderId == myId;
-                              final cited = message.replyToId == null ? null : byId[message.replyToId];
-                              final bubble = _Bubble(
-                                message: message,
-                                mine: mine,
-                                voiceAvatar: RemoteAvatar(
-                                  name: mine ? (Session.read(context).me?.displayName ?? 'Vous') : match.displayName,
-                                  photoPath: mine ? Session.read(context).me?.mainPhotoPath : match.photoPath,
-                                  size: 34,
-                                ),
-                                revealed: _revealed,
-                                onReveal: _revealPhone,
-                                onLongPress: () => _messageActions(message, mine),
-                                // Double appui = ❤️, seulement sur une bulle sans élément interactif : sinon le
-                                // geste retarderait d'environ 300 ms l'appui sur « Afficher » (numéro) ou sur la
-                                // lecture d'une note vocale.
-                                onDoubleTap: widget.ended ||
-                                        !Session.read(context).zaya2Ready ||
-                                        message.unsent ||
-                                        message.isVoice ||
-                                        message.isMedia ||
-                                        splitPhones(message.body).any((s) => s.isPhone)
-                                    ? null
-                                    : () => _react(message, '❤️'),
-                                quote: message.replyToId == null
-                                    ? null
-                                    : _Quote(
-                                        text: cited == null ? 'Message indisponible' : _previewOf(cited),
-                                        author: cited == null
-                                            ? null
-                                            : (cited.senderId == myId ? 'Vous' : match.displayName),
-                                      ),
-                                reactions: reactions.where((r) => r.messageId == message.id).toList(),
-                                myId: myId,
-                                onReact: (emoji) => _react(message, emoji),
-                              );
-                              // Seuls les messages arrivés pendant la conversation s'animent : l'historique, lui, ne rejoue rien en défilant.
-                              if (_initialIds.contains(message.id)) {
-                                return KeyedSubtree(
+                      return Column(
+                        children: [
+                          Expanded(
+                            child: ListView.builder(
+                              controller: _messagesScrollController,
+                              reverse: true,
+                              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                              itemCount: lignes.length,
+                              itemBuilder: (context, i) {
+                                final ligne = lignes[lignes.length - 1 - i];
+                                if (ligne is DateTime) return _SeparateurJour(libelle: libelleJour(ligne));
+                                if (ligne is _NonLus) return ligne;
+                                final message = ligne as ChatMessage;
+                                final mine = message.senderId == myId;
+                                final cited = message.replyToId == null ? null : byId[message.replyToId];
+                                final bubble = _Bubble(
+                                  message: message,
+                                  mine: mine,
+                                  voiceAvatar: RemoteAvatar(
+                                    name: mine ? (Session.read(context).me?.displayName ?? 'Vous') : match.displayName,
+                                    photoPath: mine ? Session.read(context).me?.mainPhotoPath : match.photoPath,
+                                    size: 34,
+                                  ),
+                                  revealed: _revealed,
+                                  onReveal: _revealPhone,
+                                  onLongPress: () => _messageActions(message, mine),
+                                  // Double appui = ❤️, seulement sur une bulle sans élément interactif : sinon le
+                                  // geste retarderait d'environ 300 ms l'appui sur « Afficher » (numéro) ou sur la
+                                  // lecture d'une note vocale.
+                                  onDoubleTap:
+                                      widget.ended ||
+                                          !Session.read(context).zaya2Ready ||
+                                          message.unsent ||
+                                          message.isVoice ||
+                                          message.isMedia ||
+                                          splitPhones(message.body).any((s) => s.isPhone)
+                                      ? null
+                                      : () => _react(message, '❤️'),
+                                  quote: message.replyToId == null
+                                      ? null
+                                      : _Quote(
+                                          text: cited == null ? 'Message indisponible' : _previewOf(cited),
+                                          author: cited == null
+                                              ? null
+                                              : (cited.senderId == myId ? 'Vous' : match.displayName),
+                                        ),
+                                  reactions: reactions.where((r) => r.messageId == message.id).toList(),
+                                  myId: myId,
+                                  onReact: (emoji) => _react(message, emoji),
+                                );
+                                // Seuls les messages arrivés pendant la conversation s'animent : l'historique, lui, ne rejoue rien en défilant.
+                                if (_initialIds.contains(message.id)) {
+                                  return KeyedSubtree(
+                                    key: ValueKey<String>(message.id),
+                                    child: _withReplySwipe(message, bubble),
+                                  );
+                                }
+                                return FadeSlideIn(
                                   key: ValueKey<String>(message.id),
+                                  index: 0,
+                                  distance: 10,
                                   child: _withReplySwipe(message, bubble),
                                 );
-                              }
-                              return FadeSlideIn(
-                                key: ValueKey<String>(message.id),
-                                index: 0,
-                                distance: 10,
-                                child: _withReplySwipe(message, bubble),
-                              );
-                            },
+                              },
+                            ),
                           ),
-                        ),
-                        if (suggestions.isNotEmpty)
-                          _SuggestedReplies(suggestions: suggestions, onSelect: _selectReplySuggestion),
-                      ]);
-                    });
-              },
+                          if (suggestions.isNotEmpty)
+                            _SuggestedReplies(suggestions: suggestions, onSelect: _selectReplySuggestion),
+                        ],
+                      );
+                    },
+                  );
+                },
+              ),
             ),
-          ),
-          if (widget.ended)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                InfoBanner(icon: Icons.lock_outline, text: context.s.endedChatBanner),
-                const SizedBox(height: 10),
-                _RematchBar(matchId: widget.match.matchId, name: widget.match.displayName),
-              ]),
-            )
-          else ...[
-            // Les bandeaux au-dessus du champ ont chacun une clé, et le composeur aussi : sans cela, l'apparition
-            // d'un bandeau pendant la frappe ferait reconstruire le champ de saisie, qui perdrait le focus et
-            // fermerait le clavier. Le brouillon est sauvegardé sans aucun message (demande du propriétaire).
-            if (blocked != null)
+            if (widget.ended)
               Padding(
-                key: const ValueKey<String>('blocked-banner'),
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-                child: InfoBanner(
-                  tone: BannerTone.danger,
-                  icon: Icons.error_outline,
-                  text: 'Votre message n’a pas été envoyé : la charte ZAYA interdit '
-                      '${blockedCategoryLabels[blocked] ?? 'ce type de contenu'}. '
-                      'Modifiez votre message avant de l’envoyer.',
-                ),
-              ),
-            if (_replyingTo != null && _editing == null)
-              Container(
-                key: const ValueKey<String>('reply-banner'),
-                margin: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-                padding: const EdgeInsets.fromLTRB(12, 6, 2, 6),
-                decoration: BoxDecoration(
-                  color: ZColors.line.withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(12),
-                  border: const Border(left: BorderSide(color: ZColors.primary, width: 3)),
-                ),
-                child: Row(children: [
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(
-                        _replyingTo!.senderId == myId ? 'Réponse à vous-même' : 'Réponse à ${match.displayName}',
-                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: ZColors.primaryDark),
-                      ),
-                      Text(_previewOf(_replyingTo!),
-                          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
-                    ]),
-                  ),
-                  IconButton(
-                      icon: const Icon(Icons.close, size: 20),
-                      tooltip: 'Annuler la réponse',
-                      onPressed: () => setState(() => _replyingTo = null)),
-                ]),
-              ),
-            if (_editing != null)
-              Padding(
-                key: const ValueKey<String>('editing-banner'),
-                padding: const EdgeInsets.fromLTRB(16, 0, 4, 0),
-                child: Row(children: [
-                  const Icon(Icons.edit_outlined, size: 18, color: ZColors.primaryDark),
-                  const SizedBox(width: 8),
-                  const Expanded(
-                    child: Text('Modification du message',
-                        style: TextStyle(fontWeight: FontWeight.w600, color: ZColors.primaryDark)),
-                  ),
-                  IconButton(
-                      icon: const Icon(Icons.close, size: 20),
-                      tooltip: 'Annuler la modification',
-                      onPressed: _cancelEditing),
-                ]),
-              ),
-            if (_pendingAttachment != null)
-              Padding(
-                key: const ValueKey<String>('attachment-preview'),
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                child: _AttachmentDraft(
-                  media: _pendingAttachment!,
-                  onRemove: () => setState(() => _pendingAttachment = null),
-                ),
-              ),
-            if (_recording)
-              Padding(
-                key: const ValueKey<String>('voice-recorder'),
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                child: Row(children: [
-                  IconButton(
-                    tooltip: 'Annuler la note vocale',
-                    onPressed: _voiceFinalizing ? null : _cancelVoiceRecording,
-                    icon: const Icon(Icons.delete_outline, color: ZColors.danger),
-                  ),
-                  Expanded(
-                    child:
-                        Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Row(children: [
-                        const Icon(Icons.circle, size: 9, color: ZColors.danger),
-                        const SizedBox(width: 8),
-                        Text(_recordPaused
-                            ? 'En pause  ${formatVoiceDuration(Duration(seconds: _recordSeconds))}'
-                            : 'Enregistrement  ${formatVoiceDuration(Duration(seconds: _recordSeconds))}'),
-                      ]),
-                      const SizedBox(height: 5),
-                      LinearProgressIndicator(value: _recordSeconds / _voiceMaxSeconds, minHeight: 3),
-                    ]),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filledTonal(
-                    tooltip: _recordPaused ? 'Reprendre l’enregistrement' : 'Mettre en pause',
-                    onPressed: _voiceFinalizing ? null : _toggleRecordingPause,
-                    icon: Icon(_recordPaused ? Icons.play_arrow_rounded : Icons.pause_rounded),
-                  ),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints.tightFor(width: 40, height: 40),
-                    tooltip: 'Envoyer la note vocale',
-                    onPressed: _voiceFinalizing ? null : _stopAndSendVoice,
-                    icon: const Icon(Icons.send_rounded, color: ZColors.ink, size: 23),
-                  ),
-                ]),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    InfoBanner(icon: Icons.lock_outline, text: context.s.endedChatBanner),
+                    const SizedBox(height: 10),
+                    _RematchBar(matchId: widget.match.matchId, name: widget.match.displayName),
+                  ],
+                ),
               )
-            else
-              Padding(
-                key: const ValueKey<String>('composer'),
-                padding: const EdgeInsets.fromLTRB(6, 0, 8, 6),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-                  if (_composerHasText && _editing == null)
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints.tightFor(width: 30, height: 36),
-                      tooltip:
-                          _composerActionsExpanded ? context.s.chatHideMediaActions : context.s.chatShowMediaActions,
-                      onPressed: () => setState(() => _composerActionsExpanded = !_composerActionsExpanded),
-                      icon: Icon(
-                        _composerActionsExpanded ? Icons.keyboard_arrow_down_rounded : Icons.keyboard_arrow_up_rounded,
-                        color: ZColors.muted,
-                        size: 24,
+            else ...[
+              // Les bandeaux au-dessus du champ ont chacun une clé, et le composeur aussi : sans cela, l'apparition
+              // d'un bandeau pendant la frappe ferait reconstruire le champ de saisie, qui perdrait le focus et
+              // fermerait le clavier. Le brouillon est sauvegardé sans aucun message (demande du propriétaire).
+              if (blocked != null)
+                Padding(
+                  key: const ValueKey<String>('blocked-banner'),
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                  child: InfoBanner(
+                    tone: BannerTone.danger,
+                    icon: Icons.error_outline,
+                    text:
+                        'Votre message n’a pas été envoyé : la charte ZAYA interdit '
+                        '${blockedCategoryLabels[blocked] ?? 'ce type de contenu'}. '
+                        'Modifiez votre message avant de l’envoyer.',
+                  ),
+                ),
+              if (_replyingTo != null && _editing == null)
+                Container(
+                  key: const ValueKey<String>('reply-banner'),
+                  margin: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                  padding: const EdgeInsets.fromLTRB(12, 6, 2, 6),
+                  decoration: BoxDecoration(
+                    color: ZColors.line.withValues(alpha: 0.5),
+                    borderRadius: BorderRadius.circular(12),
+                    border: const Border(left: BorderSide(color: ZColors.primary, width: 3)),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _replyingTo!.senderId == myId ? 'Réponse à vous-même' : 'Réponse à ${match.displayName}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 12,
+                                color: ZColors.primaryDark,
+                              ),
+                            ),
+                            Text(
+                              _previewOf(_replyingTo!),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  // Les actions restent repliées pendant la saisie, puis réapparaissent au bouton-chevron.
-                  _ComposerExtra(
-                    visible: _editing == null && (!_composerHasText || _composerActionsExpanded),
-                    child: _composerAction(
-                      icon: Icons.add_circle_outline_rounded,
-                      tooltip: context.s.chatPlusAction,
-                      onPressed: _openPlusMenu,
-                      color: ZColors.primary,
-                    ),
+                      IconButton(
+                        icon: const Icon(Icons.close, size: 20),
+                        tooltip: 'Annuler la réponse',
+                        onPressed: () => setState(() => _replyingTo = null),
+                      ),
+                    ],
                   ),
-                  _ComposerExtra(
-                    visible: _editing == null && (!_composerHasText || _composerActionsExpanded),
-                    child: _composerAction(
-                      icon: Icons.photo_camera_outlined,
-                      tooltip: context.s.chatPhotoAction,
-                      onPressed: _sending ? null : _pickCameraPhoto,
-                      color: ZColors.primary,
-                    ),
+                ),
+              if (_editing != null)
+                Padding(
+                  key: const ValueKey<String>('editing-banner'),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 4, 0),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.edit_outlined, size: 18, color: ZColors.primaryDark),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          'Modification du message',
+                          style: TextStyle(fontWeight: FontWeight.w600, color: ZColors.primaryDark),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, size: 20),
+                        tooltip: 'Annuler la modification',
+                        onPressed: _cancelEditing,
+                      ),
+                    ],
                   ),
-                  _ComposerExtra(
-                    visible: _editing == null && (!_composerHasText || _composerActionsExpanded),
-                    child: _composerAction(
-                      icon: Icons.photo_library_outlined,
-                      tooltip: context.s.chatPhotoAction,
-                      onPressed: _sending ? null : _pickGalleryMedia,
-                      color: ZColors.primary,
-                    ),
+                ),
+              if (_pendingAttachment != null)
+                Padding(
+                  key: const ValueKey<String>('attachment-preview'),
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                  child: _AttachmentDraft(
+                    media: _pendingAttachment!,
+                    onRemove: () => setState(() => _pendingAttachment = null),
                   ),
-                  _ComposerExtra(
-                    visible: _editing == null && (!_composerHasText || _composerActionsExpanded),
-                    child: _composerAction(
-                      icon: Icons.mic_none_rounded,
-                      tooltip: context.s.chatVoiceAction,
-                      onPressed: _sending || _voiceSending ? null : _startVoiceRecording,
-                      color: ZColors.primary,
-                    ),
+                ),
+              if (_recording)
+                Padding(
+                  key: const ValueKey<String>('voice-recorder'),
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        tooltip: 'Annuler la note vocale',
+                        onPressed: _voiceFinalizing ? null : _cancelVoiceRecording,
+                        icon: const Icon(Icons.delete_outline, color: ZColors.danger),
+                      ),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(Icons.circle, size: 9, color: ZColors.danger),
+                                const SizedBox(width: 8),
+                                Text(
+                                  _recordPaused
+                                      ? 'En pause  ${formatVoiceDuration(Duration(seconds: _recordSeconds))}'
+                                      : 'Enregistrement  ${formatVoiceDuration(Duration(seconds: _recordSeconds))}',
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 5),
+                            LinearProgressIndicator(value: _recordSeconds / _voiceMaxSeconds, minHeight: 3),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton.filledTonal(
+                        tooltip: _recordPaused ? 'Reprendre l’enregistrement' : 'Mettre en pause',
+                        onPressed: _voiceFinalizing ? null : _toggleRecordingPause,
+                        icon: Icon(_recordPaused ? Icons.play_arrow_rounded : Icons.pause_rounded),
+                      ),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+                        tooltip: 'Envoyer la note vocale',
+                        onPressed: _voiceFinalizing ? null : _stopAndSendVoice,
+                        icon: const Icon(Icons.send_rounded, color: ZColors.ink, size: 23),
+                      ),
+                    ],
                   ),
-                  Expanded(
-                    child: TextField(
-                      controller: _input,
-                      focusNode: _focus,
-                      minLines: 1,
-                      maxLines: 1,
-                      maxLength: 2000,
-                      textCapitalization: TextCapitalization.sentences,
-                      style:
-                          TextStyle(fontSize: 15, height: 1.15, color: blocked != null ? ZColors.danger : ZColors.ink),
-                      onTap: () {
-                        if (_emojiPanelOpen) setState(() => _emojiPanelOpen = false);
-                      },
-                      decoration: InputDecoration(
-                        constraints: const BoxConstraints.tightFor(height: 36),
-                        hintText: 'Votre message…',
-                        counterText: '',
-                        isDense: true,
-                        filled: true,
-                        fillColor: ZColors.fill,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                        suffixIconConstraints: const BoxConstraints.tightFor(width: 32, height: 32),
-                        suffixIcon: IconButton(
-                          tooltip: context.s.chatEmojiPicker,
+                )
+              else
+                Padding(
+                  key: const ValueKey<String>('composer'),
+                  padding: const EdgeInsets.fromLTRB(6, 0, 8, 6),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      if (_composerHasText && _editing == null)
+                        IconButton(
                           visualDensity: VisualDensity.compact,
                           padding: EdgeInsets.zero,
-                          onPressed: _toggleEmojiPanel,
+                          constraints: const BoxConstraints.tightFor(width: 30, height: 36),
+                          tooltip: _composerActionsExpanded
+                              ? context.s.chatHideMediaActions
+                              : context.s.chatShowMediaActions,
+                          onPressed: () => setState(() => _composerActionsExpanded = !_composerActionsExpanded),
                           icon: Icon(
-                            _emojiPanelOpen ? Icons.emoji_emotions_rounded : Icons.emoji_emotions_outlined,
-                            color: ZColors.primary,
-                            size: 20,
+                            _composerActionsExpanded
+                                ? Icons.keyboard_arrow_down_rounded
+                                : Icons.keyboard_arrow_up_rounded,
+                            color: ZColors.muted,
+                            size: 24,
                           ),
                         ),
-                        border:
-                            OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
-                        enabledBorder: blocked == null
-                            ? OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none)
-                            : null,
-                        focusedBorder: blocked == null
-                            ? OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none)
-                            : OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(20),
-                                borderSide: const BorderSide(color: ZColors.danger, width: 1.5),
-                              ),
+                      // Les actions restent repliées pendant la saisie, puis réapparaissent au bouton-chevron.
+                      _ComposerExtra(
+                        visible: _editing == null && (!_composerHasText || _composerActionsExpanded),
+                        child: _composerAction(
+                          icon: Icons.add_circle_outline_rounded,
+                          tooltip: context.s.chatPlusAction,
+                          onPressed: _openPlusMenu,
+                          color: ZColors.primary,
+                        ),
                       ),
-                      onChanged: (text) {
-                        final hasText = text.trim().isNotEmpty;
-                        if (_blockedCategory != null ||
-                            _composerHasText != hasText ||
-                            (!hasText && _composerActionsExpanded)) {
-                          setState(() {
-                            _blockedCategory = null;
-                            _composerHasText = hasText;
-                            if (!hasText) _composerActionsExpanded = false;
-                          });
-                        }
-                        _queueDraftSave(text);
-                        _updateTyping(hasText);
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton(
-                    style: IconButton.styleFrom(
-                      minimumSize: const Size(36, 36),
-                      padding: EdgeInsets.zero,
-                      foregroundColor: ZColors.primary,
-                    ),
-                    icon: _sending
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: ZColors.primary),
-                          )
-                        : Icon(
-                            _editing != null
-                                ? Icons.check
-                                : _pendingAttachment != null || _input.text.trim().isNotEmpty
+                      _ComposerExtra(
+                        visible: _editing == null && (!_composerHasText || _composerActionsExpanded),
+                        child: _composerAction(
+                          icon: Icons.photo_camera_outlined,
+                          tooltip: context.s.chatPhotoAction,
+                          onPressed: _sending ? null : _pickCameraPhoto,
+                          color: ZColors.primary,
+                        ),
+                      ),
+                      _ComposerExtra(
+                        visible: _editing == null && (!_composerHasText || _composerActionsExpanded),
+                        child: _composerAction(
+                          icon: Icons.photo_library_outlined,
+                          tooltip: context.s.chatPhotoAction,
+                          onPressed: _sending ? null : _pickGalleryMedia,
+                          color: ZColors.primary,
+                        ),
+                      ),
+                      _ComposerExtra(
+                        visible: _editing == null && (!_composerHasText || _composerActionsExpanded),
+                        child: _composerAction(
+                          icon: Icons.mic_none_rounded,
+                          tooltip: context.s.chatVoiceAction,
+                          onPressed: _sending || _voiceSending ? null : _startVoiceRecording,
+                          color: ZColors.primary,
+                        ),
+                      ),
+                      Expanded(
+                        child: TextField(
+                          controller: _input,
+                          focusNode: _focus,
+                          minLines: 1,
+                          maxLines: 1,
+                          maxLength: 2000,
+                          textCapitalization: TextCapitalization.sentences,
+                          style: TextStyle(
+                            fontSize: 15,
+                            height: 1.15,
+                            color: blocked != null ? ZColors.danger : ZColors.ink,
+                          ),
+                          onTap: () {
+                            if (_emojiPanelOpen) setState(() => _emojiPanelOpen = false);
+                          },
+                          decoration: InputDecoration(
+                            constraints: const BoxConstraints.tightFor(height: 36),
+                            hintText: 'Votre message…',
+                            counterText: '',
+                            isDense: true,
+                            filled: true,
+                            fillColor: ZColors.fill,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                            suffixIconConstraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                            suffixIcon: IconButton(
+                              tooltip: context.s.chatEmojiPicker,
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              onPressed: _toggleEmojiPanel,
+                              icon: Icon(
+                                _emojiPanelOpen ? Icons.emoji_emotions_rounded : Icons.emoji_emotions_outlined,
+                                color: ZColors.primary,
+                                size: 20,
+                              ),
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(20),
+                              borderSide: BorderSide.none,
+                            ),
+                            enabledBorder: blocked == null
+                                ? OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(20),
+                                    borderSide: BorderSide.none,
+                                  )
+                                : null,
+                            focusedBorder: blocked == null
+                                ? OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(20),
+                                    borderSide: BorderSide.none,
+                                  )
+                                : OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(20),
+                                    borderSide: const BorderSide(color: ZColors.danger, width: 1.5),
+                                  ),
+                          ),
+                          onChanged: (text) {
+                            final hasText = text.trim().isNotEmpty;
+                            if (_blockedCategory != null ||
+                                _composerHasText != hasText ||
+                                (!hasText && _composerActionsExpanded)) {
+                              setState(() {
+                                _blockedCategory = null;
+                                _composerHasText = hasText;
+                                if (!hasText) _composerActionsExpanded = false;
+                              });
+                            }
+                            _queueDraftSave(text);
+                            _updateTyping(hasText);
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size(36, 36),
+                          padding: EdgeInsets.zero,
+                          foregroundColor: ZColors.primary,
+                        ),
+                        icon: _sending
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: ZColors.primary),
+                              )
+                            : Icon(
+                                _editing != null
+                                    ? Icons.check
+                                    : _pendingAttachment != null || _input.text.trim().isNotEmpty
                                     ? Icons.send_rounded
                                     : Icons.thumb_up_alt_rounded,
-                            color: ZColors.primary,
-                            size: 20,
-                          ),
-                    tooltip: _editing != null
-                        ? 'Enregistrer la modification'
-                        : _pendingAttachment != null || _input.text.trim().isNotEmpty
+                                color: ZColors.primary,
+                                size: 20,
+                              ),
+                        tooltip: _editing != null
+                            ? 'Enregistrer la modification'
+                            : _pendingAttachment != null || _input.text.trim().isNotEmpty
                             ? 'Envoyer'
                             : context.s.chatQuickLike,
-                    onPressed: _sending || _voiceSending
-                        ? null
-                        : _pendingAttachment != null || _input.text.trim().isNotEmpty || _editing != null
+                        onPressed: _sending || _voiceSending
+                            ? null
+                            : _pendingAttachment != null || _input.text.trim().isNotEmpty || _editing != null
                             ? _send
                             : _sendQuickLike,
+                      ),
+                    ],
                   ),
-                ]),
-              ),
-            if (_emojiPanelOpen && !_searchOpen && !_recording && !widget.ended)
-              EmojiStickerPanel(
-                key: const ValueKey<String>('emoji-library'),
-                height: math.min(320.0, math.max(220.0, MediaQuery.sizeOf(context).height * 0.36)).toDouble(),
-                stickersEnabled: Session.read(context).publicConfigCache['animated_stickers_enabled'] != false,
-                zayaPackEnabled: Session.read(context).publicConfigCache['sticker_pack_zaya_enabled'] == true,
-                onEmoji: _insertEmoji,
-                onBackspace: _deleteEmoji,
-                onSticker: _sendSticker,
-                onBigEmoji: _insertEmoji,
-              ),
+                ),
+              if (_emojiPanelOpen && !_searchOpen && !_recording && !widget.ended)
+                EmojiStickerPanel(
+                  key: const ValueKey<String>('emoji-library'),
+                  height: math.min(320.0, math.max(220.0, MediaQuery.sizeOf(context).height * 0.36)).toDouble(),
+                  stickersEnabled: Session.read(context).publicConfigCache['animated_stickers_enabled'] != false,
+                  zayaPackEnabled: Session.read(context).publicConfigCache['sticker_pack_zaya_enabled'] == true,
+                  onEmoji: _insertEmoji,
+                  onBackspace: _deleteEmoji,
+                  onSticker: _sendSticker,
+                  onBigEmoji: _insertEmoji,
+                ),
+            ],
           ],
-        ]),
+        ),
       ),
     );
   }
@@ -1778,11 +1905,16 @@ class _RematchBarState extends State<_RematchBar> {
   @override
   void initState() {
     super.initState();
-    Session.read(context).repo.rematchState(widget.matchId).then((s) {
-      if (mounted) setState(() => _state = s);
-    }, onError: (Object _) {
-      if (mounted) setState(() => _state = 'none');
-    });
+    Session.read(context).repo
+        .rematchState(widget.matchId)
+        .then(
+          (s) {
+            if (mounted) setState(() => _state = s);
+          },
+          onError: (Object _) {
+            if (mounted) setState(() => _state = 'none');
+          },
+        );
   }
 
   Future<void> _run(Future<String> Function() action) async {
@@ -1811,32 +1943,44 @@ class _RematchBarState extends State<_RematchBar> {
       case null:
         return const SizedBox(height: 48);
       case 'sent':
-        return Text('Demande envoyée à ${widget.name}. Vous serez à nouveau en contact si elle est acceptée.',
-            textAlign: TextAlign.center, style: style);
+        return Text(
+          'Demande envoyée à ${widget.name}. Vous serez à nouveau en contact si elle est acceptée.',
+          textAlign: TextAlign.center,
+          style: style,
+        );
       case 'declined':
-        return Text('La demande pour reprendre la conversation a été refusée.',
-            textAlign: TextAlign.center, style: style);
+        return Text(
+          'La demande pour reprendre la conversation a été refusée.',
+          textAlign: TextAlign.center,
+          style: style,
+        );
       case 'received':
-        return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('${widget.name} souhaite reprendre la conversation.', textAlign: TextAlign.center, style: style),
-          const SizedBox(height: 8),
-          Row(children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: _busy ? null : () => _run(() => repo.respondRematch(widget.matchId, accept: false)),
-                child: const Text('Refuser'),
-              ),
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('${widget.name} souhaite reprendre la conversation.', textAlign: TextAlign.center, style: style),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _busy ? null : () => _run(() => repo.respondRematch(widget.matchId, accept: false)),
+                    child: const Text('Refuser'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: GradientButton(
+                    label: 'Accepter',
+                    busy: _busy,
+                    onPressed: () => _run(() => repo.respondRematch(widget.matchId, accept: true)),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: GradientButton(
-                label: 'Accepter',
-                busy: _busy,
-                onPressed: () => _run(() => repo.respondRematch(widget.matchId, accept: true)),
-              ),
-            ),
-          ]),
-        ]);
+          ],
+        );
       default:
         return GradientButton(
           label: 'Demander à re-matcher',
@@ -1855,16 +1999,18 @@ class _SeparateurJour extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Center(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            decoration: BoxDecoration(color: ZColors.line, borderRadius: BorderRadius.circular(999)),
-            child: Text(libelle,
-                style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: ZColors.muted)),
-          ),
+    padding: const EdgeInsets.symmetric(vertical: 10),
+    child: Center(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        decoration: BoxDecoration(color: ZColors.line, borderRadius: BorderRadius.circular(999)),
+        child: Text(
+          libelle,
+          style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: ZColors.muted),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 class _Bubble extends StatelessWidget {
@@ -1903,51 +2049,64 @@ class _Bubble extends StatelessWidget {
 
     Widget content;
     if (message.unsent) {
-      content = Text('Message retiré',
-          style: style.copyWith(fontStyle: FontStyle.italic, color: foreground.withValues(alpha: 0.7)));
+      content = Text(
+        'Message retiré',
+        style: style.copyWith(fontStyle: FontStyle.italic, color: foreground.withValues(alpha: 0.7)),
+      );
     } else if (message.isLocation) {
       final latitude = message.locationLatitude!;
       final longitude = message.locationLongitude!;
       final uri = Uri.https('www.google.com', '/maps/search/', {'api': '1', 'query': '$latitude,$longitude'});
-      content = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-        Text(context.s.chatLocationMessage, style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600)),
-        const SizedBox(height: 2),
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: mine ? Colors.white : ZColors.ink,
-            side: BorderSide(color: (mine ? Colors.white : ZColors.ink).withValues(alpha: 0.5)),
-            minimumSize: const Size(0, 36),
-            padding: const EdgeInsets.symmetric(horizontal: 10),
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(context.s.chatLocationMessage, style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 2),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: mine ? Colors.white : ZColors.ink,
+              side: BorderSide(color: (mine ? Colors.white : ZColors.ink).withValues(alpha: 0.5)),
+              minimumSize: const Size(0, 36),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+            ),
+            onPressed: () {
+              launchUrl(uri, mode: LaunchMode.externalApplication).then(
+                (opened) {
+                  if (!opened && context.mounted)
+                    showZayaSnack(context, context.s.chatLocationUnavailable, error: true);
+                },
+                onError: (_) {
+                  if (context.mounted) showZayaSnack(context, context.s.chatLocationUnavailable, error: true);
+                },
+              );
+            },
+            icon: const Icon(Icons.location_on_outlined, size: 18),
+            label: Text(context.s.chatLocationOpen, style: const TextStyle(fontSize: 13)),
           ),
-          onPressed: () {
-            launchUrl(uri, mode: LaunchMode.externalApplication).then((opened) {
-              if (!opened && context.mounted) showZayaSnack(context, context.s.chatLocationUnavailable, error: true);
-            }, onError: (_) {
-              if (context.mounted) showZayaSnack(context, context.s.chatLocationUnavailable, error: true);
-            });
-          },
-          icon: const Icon(Icons.location_on_outlined, size: 18),
-          label: Text(context.s.chatLocationOpen, style: const TextStyle(fontSize: 13)),
-        ),
-      ]);
+        ],
+      );
     } else if (message.isVoice) {
       content = VoiceNotePlayer(
         message: message,
         mine: mine,
         avatar: voiceAvatar,
         resolveUrl: () => Session.read(context).repo.voiceMessageUrl(message.mediaPath!),
-        meta: Row(mainAxisSize: MainAxisSize.min, children: [
-          Text(time, style: GoogleFonts.inter(fontSize: 9.5, color: mine ? Colors.white70 : ZColors.muted)),
-          if (mine) ...[
-            const SizedBox(width: 3),
-            Text(voiceStatus, style: GoogleFonts.inter(fontSize: 9, color: mine ? Colors.white70 : ZColors.muted)),
-            Icon(
-              message.readAt != null ? Icons.done_all_rounded : Icons.done_rounded,
-              size: 12,
-              color: message.readAt != null ? ZColors.tickRead : ZColors.muted,
-            ),
+        meta: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(time, style: GoogleFonts.inter(fontSize: 9.5, color: mine ? Colors.white70 : ZColors.muted)),
+            if (mine) ...[
+              const SizedBox(width: 3),
+              Text(voiceStatus, style: GoogleFonts.inter(fontSize: 9, color: mine ? Colors.white70 : ZColors.muted)),
+              Icon(
+                message.readAt != null ? Icons.done_all_rounded : Icons.done_rounded,
+                size: 12,
+                color: message.readAt != null ? ZColors.tickRead : ZColors.muted,
+              ),
+            ],
           ],
-        ]),
+        ),
       );
     } else if (message.isAnimatedSticker) {
       content = _AnimatedSticker(stickerId: message.stickerId!, size: 76);
@@ -1956,19 +2115,24 @@ class _Bubble extends StatelessWidget {
       content = _AnimatedSticker(stickerId: 'emoji', emoji: message.body.trim(), size: 56);
     } else {
       // Chez le destinataire, un numéro de téléphone reste masqué jusqu'à une action volontaire.
-      content = Text.rich(TextSpan(style: style, children: [
-        for (final segment in splitPhones(message.body))
-          if (!segment.isPhone || mine || revealed.contains('${message.id}:${segment.text}'))
-            TextSpan(text: segment.text)
-          else
-            WidgetSpan(
-              alignment: PlaceholderAlignment.middle,
-              child: _MaskedPhone(
-                masked: maskPhone(segment.text),
-                onTap: () => onReveal('${message.id}:${segment.text}'),
-              ),
-            ),
-      ]));
+      content = Text.rich(
+        TextSpan(
+          style: style,
+          children: [
+            for (final segment in splitPhones(message.body))
+              if (!segment.isPhone || mine || revealed.contains('${message.id}:${segment.text}'))
+                TextSpan(text: segment.text)
+              else
+                WidgetSpan(
+                  alignment: PlaceholderAlignment.middle,
+                  child: _MaskedPhone(
+                    masked: maskPhone(segment.text),
+                    onTap: () => onReveal('${message.id}:${segment.text}'),
+                  ),
+                ),
+          ],
+        ),
+      );
     }
 
     final bubble = GestureDetector(
@@ -1980,8 +2144,8 @@ class _Bubble extends StatelessWidget {
         padding: emojiOnly
             ? EdgeInsets.zero
             : (message.isVoice
-                ? const EdgeInsets.symmetric(horizontal: 8, vertical: 4)
-                : const EdgeInsets.fromLTRB(12, 7, 12, 6)),
+                  ? const EdgeInsets.symmetric(horizontal: 8, vertical: 4)
+                  : const EdgeInsets.fromLTRB(12, 7, 12, 6)),
         decoration: emojiOnly
             ? null
             : BoxDecoration(
@@ -1994,42 +2158,56 @@ class _Bubble extends StatelessWidget {
                   bottomRight: Radius.circular(mine ? 4 : 18),
                 ),
               ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
-          if (quote != null && !message.unsent) _QuoteBlock(quote: quote!, mine: mine, foreground: foreground),
-          content,
-          if (message.scamCategory != null && !message.unsent) _ScamNotice(category: message.scamCategory!, mine: mine),
-          if (!message.isVoice) const SizedBox(height: 2),
-          if (!message.isVoice)
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              Text(message.edited && !message.unsent ? 'Modifié · $time' : time,
-                  style: GoogleFonts.inter(
-                      fontSize: 10, color: emojiOnly ? ZColors.muted : foreground.withValues(alpha: 0.75))),
-              if (mine && !message.unsent) ...[
-                const SizedBox(width: 4),
-                Text(
-                  message.readAt != null
-                      ? 'Lu'
-                      : message.deliveredAt != null
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (quote != null && !message.unsent) _QuoteBlock(quote: quote!, mine: mine, foreground: foreground),
+            content,
+            if (message.scamCategory != null && !message.unsent)
+              _ScamNotice(category: message.scamCategory!, mine: mine),
+            if (!message.isVoice) const SizedBox(height: 2),
+            if (!message.isVoice)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    message.edited && !message.unsent ? 'Modifié · $time' : time,
+                    style: GoogleFonts.inter(
+                      fontSize: 10,
+                      color: emojiOnly ? ZColors.muted : foreground.withValues(alpha: 0.75),
+                    ),
+                  ),
+                  if (mine && !message.unsent) ...[
+                    const SizedBox(width: 4),
+                    Text(
+                      message.readAt != null
+                          ? 'Lu'
+                          : message.deliveredAt != null
                           ? 'Reçu'
                           : 'Envoyé',
-                  style: GoogleFonts.inter(
-                      fontSize: 10, color: emojiOnly ? ZColors.muted : foreground.withValues(alpha: 0.82)),
-                ),
-                const SizedBox(width: 2),
-                Icon(
-                  message.readAt != null
-                      ? Icons.done_all_rounded
-                      : message.deliveredAt != null
+                      style: GoogleFonts.inter(
+                        fontSize: 10,
+                        color: emojiOnly ? ZColors.muted : foreground.withValues(alpha: 0.82),
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(
+                      message.readAt != null
+                          ? Icons.done_all_rounded
+                          : message.deliveredAt != null
                           ? Icons.done_all_rounded
                           : Icons.check_rounded,
-                  size: 14,
-                  color: message.readAt != null
-                      ? ZColors.tickRead
-                      : (emojiOnly ? ZColors.muted : foreground.withValues(alpha: 0.82)),
-                ),
-              ],
-            ]),
-        ]),
+                      size: 14,
+                      color: message.readAt != null
+                          ? ZColors.tickRead
+                          : (emojiOnly ? ZColors.muted : foreground.withValues(alpha: 0.82)),
+                    ),
+                  ],
+                ],
+              ),
+          ],
+        ),
       ),
     );
     final counts = <String, int>{};
@@ -2047,26 +2225,32 @@ class _Bubble extends StatelessWidget {
           if (counts.isNotEmpty && !message.unsent)
             Transform.translate(
               offset: const Offset(0, -6),
-              child: Wrap(spacing: 4, children: [
-                for (final e in counts.entries)
-                  Semantics(
-                    button: true,
-                    excludeSemantics: true,
-                    label: 'Réaction ${e.key}, ${e.value}',
-                    child: GestureDetector(
-                      onTap: () => onReact(e.key),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: e.key == myEmoji ? ZColors.primary : ZColors.line),
+              child: Wrap(
+                spacing: 4,
+                children: [
+                  for (final e in counts.entries)
+                    Semantics(
+                      button: true,
+                      excludeSemantics: true,
+                      label: 'Réaction ${e.key}, ${e.value}',
+                      child: GestureDetector(
+                        onTap: () => onReact(e.key),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: e.key == myEmoji ? ZColors.primary : ZColors.line),
+                          ),
+                          child: Text(
+                            e.value > 1 ? '${e.key} ${e.value}' : e.key,
+                            style: const TextStyle(fontSize: 13),
+                          ),
                         ),
-                        child: Text(e.value > 1 ? '${e.key} ${e.value}' : e.key, style: const TextStyle(fontSize: 13)),
                       ),
                     ),
-                  ),
-              ]),
+                ],
+              ),
             ),
         ],
       ),
@@ -2096,32 +2280,37 @@ class _AttachmentDraft extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(color: ZColors.surface, borderRadius: BorderRadius.circular(16)),
-      child: Row(children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: isImage
-              ? Image.file(File(media.path), width: 48, height: 48, fit: BoxFit.cover)
-              : Container(
-                  width: 48,
-                  height: 48,
-                  color: ZColors.primarySoft,
-                  alignment: Alignment.center,
-                  child: Icon(
-                    media.mimeType.startsWith('video/') ? Icons.play_circle_fill_rounded : Icons.insert_drive_file,
-                    color: ZColors.primary,
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: isImage
+                ? Image.file(File(media.path), width: 48, height: 48, fit: BoxFit.cover)
+                : Container(
+                    width: 48,
+                    height: 48,
+                    color: ZColors.primarySoft,
+                    alignment: Alignment.center,
+                    child: Icon(
+                      media.mimeType.startsWith('video/') ? Icons.play_circle_fill_rounded : Icons.insert_drive_file,
+                      color: ZColors.primary,
+                    ),
                   ),
-                ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(context.s.chatMediaPreview, style: Theme.of(context).textTheme.labelMedium),
-            Text(media.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-            Text('${(media.bytes / 1024).ceil()} KB', style: Theme.of(context).textTheme.bodySmall),
-          ]),
-        ),
-        IconButton(onPressed: onRemove, tooltip: 'Retirer le fichier', icon: const Icon(Icons.close_rounded)),
-      ]),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(context.s.chatMediaPreview, style: Theme.of(context).textTheme.labelMedium),
+                Text(media.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text('${(media.bytes / 1024).ceil()} KB', style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ),
+          ),
+          IconButton(onPressed: onRemove, tooltip: 'Retirer le fichier', icon: const Icon(Icons.close_rounded)),
+        ],
+      ),
     );
   }
 }
@@ -2133,17 +2322,20 @@ class _ComposerExtra extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedSize(
-        duration: ZMotion.of(context, ZMotion.fast),
-        curve: ZMotion.emphasized,
-        alignment: Alignment.centerLeft,
-        child: AnimatedSwitcher(
-          duration: ZMotion.of(context, ZMotion.fast),
-          transitionBuilder: (c, a) => FadeTransition(opacity: a, child: ScaleTransition(scale: a, child: c)),
-          child: visible
-              ? KeyedSubtree(key: const ValueKey<bool>(true), child: child)
-              : const SizedBox(key: ValueKey<bool>(false), width: 0, height: 36),
-        ),
-      );
+    duration: ZMotion.of(context, ZMotion.fast),
+    curve: ZMotion.emphasized,
+    alignment: Alignment.centerLeft,
+    child: AnimatedSwitcher(
+      duration: ZMotion.of(context, ZMotion.fast),
+      transitionBuilder: (c, a) => FadeTransition(
+        opacity: a,
+        child: ScaleTransition(scale: a, child: c),
+      ),
+      child: visible
+          ? KeyedSubtree(key: const ValueKey<bool>(true), child: child)
+          : const SizedBox(key: ValueKey<bool>(false), width: 0, height: 36),
+    ),
+  );
 }
 
 /// Avertissement anti-arnaque sous un message signalé : visible par les deux personnes (migration 0067).
@@ -2154,21 +2346,24 @@ class _ScamNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.only(top: 8),
-        padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-        decoration: BoxDecoration(
-          color: ZColors.dangerSoft,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.warning_amber_rounded, size: 16, color: ZColors.danger),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(scamWarnings[category] ?? scamWarnings['money_request']!,
-                style: GoogleFonts.inter(fontSize: 12, height: 1.3, color: ZColors.danger)),
+    margin: const EdgeInsets.only(top: 8),
+    padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+    decoration: BoxDecoration(color: ZColors.dangerSoft, borderRadius: BorderRadius.circular(10)),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.warning_amber_rounded, size: 16, color: ZColors.danger),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            scamWarnings[category] ?? scamWarnings['money_request']!,
+            style: GoogleFonts.inter(fontSize: 12, height: 1.3, color: ZColors.danger),
           ),
-        ]),
-      );
+        ),
+      ],
+    ),
+  );
 }
 
 /// Aperçu d'un message cité dans une réponse.
@@ -2186,23 +2381,31 @@ class _QuoteBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: double.infinity,
-        margin: const EdgeInsets.only(bottom: 6),
-        padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
-        decoration: BoxDecoration(
-          color: mine ? Colors.white.withValues(alpha: 0.18) : ZColors.line.withValues(alpha: 0.5),
-          borderRadius: BorderRadius.circular(8),
-          border: Border(left: BorderSide(color: mine ? Colors.white : ZColors.primary, width: 3)),
+    width: double.infinity,
+    margin: const EdgeInsets.only(bottom: 6),
+    padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+    decoration: BoxDecoration(
+      color: mine ? Colors.white.withValues(alpha: 0.18) : ZColors.line.withValues(alpha: 0.5),
+      borderRadius: BorderRadius.circular(8),
+      border: Border(left: BorderSide(color: mine ? Colors.white : ZColors.primary, width: 3)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (quote.author != null)
+          Text(
+            quote.author!,
+            style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w700, color: foreground),
+          ),
+        Text(
+          quote.text,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: GoogleFonts.inter(fontSize: 12.5, color: foreground.withValues(alpha: 0.9)),
         ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (quote.author != null)
-            Text(quote.author!, style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w700, color: foreground)),
-          Text(quote.text,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.inter(fontSize: 12.5, color: foreground.withValues(alpha: 0.9))),
-        ]),
-      );
+      ],
+    ),
+  );
 }
 
 /// Repère « Messages non lus » placé avant le premier message non lu à l'ouverture.
@@ -2211,17 +2414,21 @@ class _NonLus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Row(children: [
-          const Expanded(child: Divider(color: ZColors.primary)),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Text('Messages non lus',
-                style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700, color: ZColors.primaryDark)),
+    padding: const EdgeInsets.symmetric(vertical: 10),
+    child: Row(
+      children: [
+        const Expanded(child: Divider(color: ZColors.primary)),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Text(
+            'Messages non lus',
+            style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700, color: ZColors.primaryDark),
           ),
-          const Expanded(child: Divider(color: ZColors.primary)),
-        ]),
-      );
+        ),
+        const Expanded(child: Divider(color: ZColors.primary)),
+      ],
+    ),
+  );
 }
 
 class _AnimatedSticker extends StatefulWidget {
@@ -2259,43 +2466,43 @@ class _AnimatedStickerState extends State<_AnimatedSticker> with SingleTickerPro
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          final phase = _controller.value * math.pi * 2;
-          final pulse = math.sin(phase);
-          final scale = switch (widget.stickerId) {
-            'laugh_shake' || 'rose_sway' || 'party_spin' => 1.0,
-            'fire_flicker' => 1 + pulse * 0.025,
-            _ => 1 + pulse * 0.04,
-          };
-          final angle = switch (widget.stickerId) {
-            'laugh_shake' => math.sin(phase * 2) * 0.045,
-            'party_spin' => phase,
-            'rose_sway' => pulse * 0.12,
-            'fire_flicker' => math.sin(phase * 4) * 0.02,
-            _ => pulse * 0.015,
-          };
-          final x = widget.stickerId == 'laugh_shake' ? math.sin(phase * 2) * 1.5 : 0.0;
-          final y = widget.stickerId == 'party_spin' ? -3 * (1 - math.cos(phase)) : 0.0;
-          final emoji = widget.emoji ?? _animatedStickerEmojis[widget.stickerId] ?? '✨';
-          return SizedBox(
-            width: widget.size,
-            height: widget.size,
-            child: Center(
-              child: Transform.translate(
-                offset: Offset(x, y),
-                child: Transform.rotate(
-                  angle: angle,
-                  child: Transform.scale(
-                    scale: scale.toDouble(),
-                    child: Text(emoji, style: TextStyle(fontSize: widget.size * 0.7, height: 1)),
-                  ),
-                ),
+    animation: _controller,
+    builder: (context, _) {
+      final phase = _controller.value * math.pi * 2;
+      final pulse = math.sin(phase);
+      final scale = switch (widget.stickerId) {
+        'laugh_shake' || 'rose_sway' || 'party_spin' => 1.0,
+        'fire_flicker' => 1 + pulse * 0.025,
+        _ => 1 + pulse * 0.04,
+      };
+      final angle = switch (widget.stickerId) {
+        'laugh_shake' => math.sin(phase * 2) * 0.045,
+        'party_spin' => phase,
+        'rose_sway' => pulse * 0.12,
+        'fire_flicker' => math.sin(phase * 4) * 0.02,
+        _ => pulse * 0.015,
+      };
+      final x = widget.stickerId == 'laugh_shake' ? math.sin(phase * 2) * 1.5 : 0.0;
+      final y = widget.stickerId == 'party_spin' ? -3 * (1 - math.cos(phase)) : 0.0;
+      final emoji = widget.emoji ?? _animatedStickerEmojis[widget.stickerId] ?? '✨';
+      return SizedBox(
+        width: widget.size,
+        height: widget.size,
+        child: Center(
+          child: Transform.translate(
+            offset: Offset(x, y),
+            child: Transform.rotate(
+              angle: angle,
+              child: Transform.scale(
+                scale: scale.toDouble(),
+                child: Text(emoji, style: TextStyle(fontSize: widget.size * 0.7, height: 1)),
               ),
             ),
-          );
-        },
+          ),
+        ),
       );
+    },
+  );
 }
 
 class _SuggestedReplies extends StatelessWidget {
@@ -2305,18 +2512,26 @@ class _SuggestedReplies extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          Row(children: [
+    padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
             const Icon(Icons.auto_awesome_rounded, size: 15, color: ZColors.primary),
             const SizedBox(width: 6),
-            Text(context.s.chatReplySuggestionsTitle,
-                style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700, color: ZColors.muted)),
-          ]),
-          const SizedBox(height: 4),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(children: [
+            Text(
+              context.s.chatReplySuggestionsTitle,
+              style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700, color: ZColors.muted),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
               for (final suggestion in suggestions)
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
@@ -2326,10 +2541,12 @@ class _SuggestedReplies extends StatelessWidget {
                     onPressed: () => onSelect(suggestion),
                   ),
                 ),
-            ]),
+            ],
           ),
-        ]),
-      );
+        ),
+      ],
+    ),
+  );
 }
 
 class _VoiceMessagePlayer extends StatefulWidget {
@@ -2386,56 +2603,75 @@ class _VoiceMessagePlayerState extends State<_VoiceMessagePlayer> {
     final duration = Duration(seconds: widget.message.mediaDurationSeconds ?? 0);
     return SizedBox(
       width: 230,
-      child: Row(children: [
-        StreamBuilder<PlayerState>(
-          stream: _player.playerStateStream,
-          builder: (context, snapshot) {
-            final playing = snapshot.data?.playing == true;
-            return IconButton(
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints.tightFor(width: 38, height: 38),
-              tooltip: playing ? 'Mettre en pause' : 'Écouter la note vocale',
-              onPressed: _toggle,
-              icon: _loading
-                  ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: foreground))
-                  : Icon(playing ? Icons.pause_circle_filled_rounded : Icons.play_circle_fill_rounded,
-                      color: foreground, size: 32),
-            );
-          },
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Text('Note vocale', style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: foreground)),
-            const SizedBox(height: 5),
-            StreamBuilder<Duration>(
-              stream: _player.positionStream,
-              builder: (context, snapshot) {
-                final totalMs = (_player.duration ?? duration).inMilliseconds;
-                final positionMs = snapshot.data?.inMilliseconds ?? 0;
-                final progress = totalMs <= 0 ? 0.0 : (positionMs / totalMs).clamp(0.0, 1.0).toDouble();
-                return LinearProgressIndicator(
-                  value: progress,
-                  minHeight: 3,
-                  color: foreground,
-                  backgroundColor: foreground.withValues(alpha: 0.25),
-                );
-              },
+      child: Row(
+        children: [
+          StreamBuilder<PlayerState>(
+            stream: _player.playerStateStream,
+            builder: (context, snapshot) {
+              final playing = snapshot.data?.playing == true;
+              return IconButton(
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(width: 38, height: 38),
+                tooltip: playing ? 'Mettre en pause' : 'Écouter la note vocale',
+                onPressed: _toggle,
+                icon: _loading
+                    ? SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: foreground),
+                      )
+                    : Icon(
+                        playing ? Icons.pause_circle_filled_rounded : Icons.play_circle_fill_rounded,
+                        color: foreground,
+                        size: 32,
+                      ),
+              );
+            },
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Note vocale',
+                  style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: foreground),
+                ),
+                const SizedBox(height: 5),
+                StreamBuilder<Duration>(
+                  stream: _player.positionStream,
+                  builder: (context, snapshot) {
+                    final totalMs = (_player.duration ?? duration).inMilliseconds;
+                    final positionMs = snapshot.data?.inMilliseconds ?? 0;
+                    final progress = totalMs <= 0 ? 0.0 : (positionMs / totalMs).clamp(0.0, 1.0).toDouble();
+                    return LinearProgressIndicator(
+                      value: progress,
+                      minHeight: 3,
+                      color: foreground,
+                      backgroundColor: foreground.withValues(alpha: 0.25),
+                    );
+                  },
+                ),
+                const SizedBox(height: 4),
+                if (_error != null)
+                  Text(
+                    _error!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(fontSize: 10, color: foreground),
+                  )
+                else
+                  Text(
+                    '${duration.inMinutes.toString().padLeft(2, '0')}:${(duration.inSeconds % 60).toString().padLeft(2, '0')}',
+                    style: GoogleFonts.inter(fontSize: 10, color: foreground.withValues(alpha: 0.8)),
+                  ),
+              ],
             ),
-            const SizedBox(height: 4),
-            if (_error != null)
-              Text(_error!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.inter(fontSize: 10, color: foreground))
-            else
-              Text(
-                  '${duration.inMinutes.toString().padLeft(2, '0')}:${(duration.inSeconds % 60).toString().padLeft(2, '0')}',
-                  style: GoogleFonts.inter(fontSize: 10, color: foreground.withValues(alpha: 0.8))),
-          ]),
-        ),
-      ]),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -2447,23 +2683,28 @@ class _MaskedPhone extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: 'Numéro de téléphone masqué. Appuyez pour l’afficher.',
-        excludeSemantics: true,
-        onTap: onTap,
-        child: GestureDetector(
-          onTap: onTap,
-          child: Container(
-            margin: const EdgeInsets.symmetric(vertical: 2),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-            decoration: BoxDecoration(color: ZColors.primarySoft, borderRadius: BorderRadius.circular(8)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.visibility_off_outlined, size: 14, color: ZColors.primaryDark),
-              const SizedBox(width: 5),
-              Text('$masked · Afficher',
-                  style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: ZColors.primaryDark)),
-            ]),
-          ),
+    button: true,
+    label: 'Numéro de téléphone masqué. Appuyez pour l’afficher.',
+    excludeSemantics: true,
+    onTap: onTap,
+    child: GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        decoration: BoxDecoration(color: ZColors.primarySoft, borderRadius: BorderRadius.circular(8)),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.visibility_off_outlined, size: 14, color: ZColors.primaryDark),
+            const SizedBox(width: 5),
+            Text(
+              '$masked · Afficher',
+              style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: ZColors.primaryDark),
+            ),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 }

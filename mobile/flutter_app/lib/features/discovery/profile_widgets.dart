@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -13,6 +16,77 @@ import '../../data/models.dart';
 /// Télécharge une photo dans le cache privé, sans la décoder en mémoire.
 Future<void> cacheZayaPhoto(String url, String path, {bool blurred = false}) async {
   await cacheZayaImage(url, cacheKey: zayaPhotoCacheKey(path, blurred: blurred), isPrivate: true);
+}
+
+/// Mouvement photographique très léger, décalé et propre à chaque profil ; il s'arrête si les animations sont réduites.
+class RandomPhotoDrift extends StatefulWidget {
+  const RandomPhotoDrift({super.key, required this.seed, required this.child});
+  final String seed;
+  final Widget child;
+
+  @override
+  State<RandomPhotoDrift> createState() => _RandomPhotoDriftState();
+}
+
+class _RandomPhotoDriftState extends State<RandomPhotoDrift> with SingleTickerProviderStateMixin {
+  late final math.Random _random = math.Random(widget.seed.hashCode);
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: Duration(milliseconds: 2600 + _random.nextInt(2000)),
+  );
+  late final double _scale = 1.012 + _random.nextDouble() * 0.018;
+  late final Offset _offset = Offset((_random.nextDouble() - 0.5) * 0.018, (_random.nextDouble() - 0.5) * 0.018);
+  Timer? _startTimer;
+  bool _reduced = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _schedule();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduced = ZMotion.reduced(context);
+    if (reduced == _reduced) return;
+    _reduced = reduced;
+    if (reduced) {
+      _startTimer?.cancel();
+      _controller.stop();
+      _controller.value = 0;
+    } else {
+      _schedule();
+    }
+  }
+
+  void _schedule() {
+    if (_reduced || !mounted || _controller.isAnimating) return;
+    _startTimer?.cancel();
+    _startTimer = Timer(Duration(milliseconds: 250 + _random.nextInt(2300)), () {
+      if (mounted && !_reduced) _controller.repeat(reverse: true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _startTimer?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_reduced) return widget.child;
+    return AnimatedBuilder(
+      animation: _controller,
+      child: widget.child,
+      builder: (context, child) => Transform.translate(
+        offset: _offset * _controller.value,
+        child: Transform.scale(scale: 1 + (_scale - 1) * _controller.value, child: child),
+      ),
+    );
+  }
 }
 
 /// Image d'une photo de profil. La clé stable permet un affichage immédiat même lorsque l'URL signée change.
@@ -254,7 +328,10 @@ class ProfileTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = profile;
-    Widget photo = ProfilePhotoView(name: p.displayName, photoPath: p.photoPath, initialSize: 72);
+    Widget photo = RandomPhotoDrift(
+      seed: p.id,
+      child: ProfilePhotoView(name: p.displayName, photoPath: p.photoPath, initialSize: 72),
+    );
     final tag = heroTag;
     if (tag != null) photo = Hero(tag: tag, child: photo);
     return Semantics(

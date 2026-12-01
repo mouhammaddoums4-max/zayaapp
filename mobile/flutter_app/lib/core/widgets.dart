@@ -613,7 +613,7 @@ const _knownErrors = <String, String>{
   'SELFIE_STORAGE_500': 'Le stockage du selfie est momentanément indisponible. Réessayez dans un instant.',
   'SELFIE_STORAGE_502': 'Le stockage du selfie est momentanément indisponible. Réessayez dans un instant.',
   'SELFIE_STORAGE_503': 'Le stockage du selfie est momentanément indisponible. Réessayez dans un instant.',
-  'PREMIUM_REQUIRED': 'Cette fonction fait partie de ZAYA Premium.',
+  'PREMIUM_REQUIRED': 'Cette fonction, dont la liste des visites, fait partie de ZAYA Premium.',
   'STATUS_CHANGE_NOT_ALLOWED': 'Ce changement n’est pas possible pour votre compte. Contactez l’assistance.',
   'NO_DELETION_REQUEST': 'Aucune demande de suppression en cours.',
   'UNANSWERED_LIMIT': 'Vous avez déjà envoyé plusieurs messages sans réponse. Attendez que la personne réponde.',

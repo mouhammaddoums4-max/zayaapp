@@ -106,6 +106,8 @@ abstract class ZayaRepository {
 
   // ── Découverte, likes, matchs
   Future<List<DiscoveryProfile>> discoveryFeed();
+  Future<Set<String>> currentlyAvailableProfiles();
+  @Deprecated('Destiny is retired; use ZayaHubScreen for Zaya+.')
   Future<List<DestinyRecommendation>> destinyRecommendations({Map<String, Object?> criteria = const {}, int limit = 5});
 
   /// Fiche d'un profil. [recordView] à `false` pour un préchargement (carte suivante de Découvrir) : la visite
@@ -212,6 +214,9 @@ abstract class ZayaRepository {
   Future<void> unsendMessage(String messageId);
   Future<void> hideMessage(String messageId);
 
+  /// Jeton LiveKit court, émis côté serveur seulement pour les deux membres d'un match actif et vérifié.
+  Future<LiveKitCallCredentials> liveKitCallToken(String matchId, {required bool video});
+
   // ── Sécurité
   Future<void> block(String userId);
   Future<void> unblock(String userId);
@@ -291,6 +296,8 @@ abstract class ZayaRepository {
   Future<void> cancelEvent(String eventId);
   Future<EventQuote> eventQuote(String eventId, int quantity, {String? promoCode});
   Future<EventReservation> reserveFreeEvent(String eventId, int quantity, {String? promoCode});
+  Future<EventCheckout> startEventPayment(String eventId, int quantity, {String? promoCode});
+  Future<String> eventPaymentStatus(String reference);
 
   /// Le contenu signalé disparaît aussitôt pour la personne qui signale.
   Future<void> reportPost(String postId, {required String reason, String? details});

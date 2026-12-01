@@ -21,7 +21,24 @@ class ProfileVisitorsScreen extends StatefulWidget {
 class _ProfileVisitorsScreenState extends State<ProfileVisitorsScreen> {
   late Future<List<ProfileVisitor>> _visitors = Session.read(context).repo.profileVisitors();
 
-  void _reload() => setState(() => _visitors = Session.read(context).repo.profileVisitors());
+  Future<void> _reload() async {
+    final next = Session.read(context).repo.profileVisitors();
+    setState(() => _visitors = next);
+    try {
+      await next;
+    } catch (_) {
+      // Le FutureBuilder affiche le motif et le bouton de nouvel essai.
+    }
+  }
+
+  String _loadError(Object error) {
+    final friendly = friendlyError(error);
+    const generic = 'Une erreur est survenue. Vérifiez votre connexion et réessayez.';
+    if (friendly != generic) return friendly;
+    final code = RegExp(r'\b(?:PGRST\d{3}|[0-9A-Z]{5})\b').firstMatch(error.toString())?.group(0);
+    if (code != null) return 'Le serveur a refusé la demande (code $code). Vérifiez votre accès puis réessayez.';
+    return friendly;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +56,7 @@ class _ProfileVisitorsScreenState extends State<ProfileVisitorsScreen> {
                   return EmptyState(
                     icon: Icons.wifi_off,
                     title: context.s.loadError,
-                    message: '',
+                    message: _loadError(snap.error!),
                     action: OutlinedButton(onPressed: _reload, child: Text(context.s.retry)),
                   );
                 }
@@ -53,7 +70,7 @@ class _ProfileVisitorsScreenState extends State<ProfileVisitorsScreen> {
                 }
                 return RefreshIndicator(
                   color: ZColors.primary,
-                  onRefresh: () async => _reload(),
+                  onRefresh: _reload,
                   child: ListView.separated(
                     padding: const EdgeInsets.all(14),
                     itemCount: visitors.length,

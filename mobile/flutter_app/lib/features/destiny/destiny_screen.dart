@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter_tts/flutter_tts.dart' as tts;
 import 'package:material_ui/material_ui.dart';
+import 'package:model_viewer_plus/model_viewer_plus.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import '../../app.dart';
+import '../../core/l10n/l10n.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -25,15 +28,18 @@ class DestinyScreen extends StatefulWidget {
 class _DestinyScreenState extends State<DestinyScreen> with SingleTickerProviderStateMixin {
   final _query = TextEditingController();
   final _speech = stt.SpeechToText();
+  final _voice = tts.FlutterTts();
   late final AnimationController _orb = AnimationController(vsync: this, duration: const Duration(milliseconds: 2600))
     ..repeat(reverse: true);
   List<DestinyRecommendation> _results = const [];
-  final Set<String> _selectedInterests = {};
-  bool _nearby = false;
-  bool _soon = false;
   bool _loading = false;
   bool _listening = false;
+  bool _handlingTurn = false;
+  int _turnCount = 0;
+  String _currentTurn = '';
+  final List<String> _dialogue = [];
   String? _error;
+  String? _spokenReply;
   _MagicStep _step = _MagicStep.idle;
 
   @override
@@ -44,6 +50,7 @@ class _DestinyScreenState extends State<DestinyScreen> with SingleTickerProvider
   @override
   void dispose() {
     unawaited(_speech.stop());
+    unawaited(_voice.stop());
     _orb.dispose();
     _query.dispose();
     super.dispose();
@@ -52,20 +59,18 @@ class _DestinyScreenState extends State<DestinyScreen> with SingleTickerProvider
   Map<String, Object?> _criteriaFromQuery() {
     final text = _query.text.toLowerCase();
     final nearby =
-        _nearby ||
         text.contains('près de moi') ||
         text.contains('pres de moi') ||
         text.contains('près de toi') ||
         text.contains('pres de toi') ||
         text.contains('proche de moi');
     final soon =
-        _soon ||
         text.contains('bientôt') ||
         text.contains('bientot') ||
         text.contains('prêt à se marier') ||
         text.contains('prete à se marier') ||
         text.contains('prêt(e) à se marier');
-    final interests = <String>{..._selectedInterests};
+    final interests = <String>{};
     for (final interest in interestOptions) {
       if (text.contains(interest.toLowerCase())) interests.add(interest.toLowerCase());
     }
@@ -73,12 +78,8 @@ class _DestinyScreenState extends State<DestinyScreen> with SingleTickerProvider
   }
 
   Future<void> _search() async {
-    if (_loading || _query.text.trim().isEmpty && _selectedInterests.isEmpty && !_nearby && !_soon) {
-      if (!_loading) {
-        showZayaSnack(context, 'Formule un vœu ou choisis un critère.', error: true);
-      }
-      return;
-    }
+    if (_loading || _query.text.trim().isEmpty) return;
+    String? reply;
     setState(() {
       _loading = true;
       _error = null;
@@ -86,9 +87,15 @@ class _DestinyScreenState extends State<DestinyScreen> with SingleTickerProvider
     });
     try {
       final results = await Session.read(context).repo.destinyRecommendations(criteria: _criteriaFromQuery(), limit: 5);
-      if (mounted) setState(() => _results = results);
+      if (mounted) {
+        setState(() => _results = results);
+        reply = context.s.magicResultsReply(results.length, results.firstOrNull?.profile.displayName, false);
+      }
     } catch (error) {
-      if (mounted) setState(() => _error = friendlyError(error));
+      if (mounted) {
+        setState(() => _error = friendlyError(error));
+        reply = context.s.magicResultsReply(0, null, true);
+      }
     } finally {
       if (mounted)
         setState(() {
@@ -96,40 +103,66 @@ class _DestinyScreenState extends State<DestinyScreen> with SingleTickerProvider
           _listening = false;
           _step = _MagicStep.results;
         });
+      if (mounted && reply != null) {
+        setState(() => _spokenReply = reply);
+        unawaited(_speakReply(reply!));
+      }
     }
   }
 
   Future<void> _startWish() async {
     if (_loading) return;
+    await _speech.stop();
+    await _voice.stop();
     setState(() {
       _query.clear();
       _results = const [];
+      _spokenReply = null;
       _error = null;
+      _dialogue.clear();
+      _turnCount = 0;
+      _currentTurn = '';
+      _handlingTurn = false;
       _step = _MagicStep.prompt;
     });
-    await Future<void>.delayed(const Duration(milliseconds: 450));
-    if (mounted) await _startListening();
+    await _speakAndListen(context.s.magicWelcomePrompt);
+  }
+
+  Future<void> _speakAndListen(String words) async {
+    if (!mounted) return;
+    await _speech.stop();
+    await _voice.stop();
+    try {
+      await _voice.setLanguage(_voiceLocale);
+      await _voice.awaitSpeakCompletion(true);
+      await _voice.speak(words);
+    } catch (_) {
+      // La saisie vocale reste active si le téléphone ne possède pas de voix française.
+    }
+    if (mounted && !_loading) await _startListening();
+  }
+
+  String get _voiceLocale => LanguageScope.maybeOf(context)?.language == AppLanguage.en ? 'en-US' : 'fr-FR';
+
+  Future<void> _speakReply(String words) async {
+    try {
+      await _voice.stop();
+      await _voice.setLanguage(_voiceLocale);
+      await _voice.awaitSpeakCompletion(true);
+      await _voice.speak(words);
+    } catch (_) {
+      // Le bouton de lecture reste disponible même si aucune voix système n'est installée.
+    }
   }
 
   Future<void> _startListening() async {
-    if (_listening) {
-      await _speech.stop();
-      if (mounted)
-        setState(() {
-          _listening = false;
-          _step = _MagicStep.prompt;
-        });
-      return;
-    }
+    if (_listening || _handlingTurn || _loading) return;
     final available = await _speech.initialize(
       onStatus: (status) {
         if (!mounted) return;
         setState(() {
           _listening = status == 'listening';
           if (status == 'listening') _step = _MagicStep.listening;
-          if ((status == 'done' || status == 'notListening') && _step == _MagicStep.listening) {
-            _step = _MagicStep.prompt;
-          }
         });
       },
       onError: (_) {
@@ -150,29 +183,75 @@ class _DestinyScreenState extends State<DestinyScreen> with SingleTickerProvider
     });
     await _speech.listen(
       listenOptions: stt.SpeechListenOptions(
-        localeId: 'fr_FR',
+        localeId: _voiceLocale == 'en-US' ? 'en_US' : 'fr_FR',
         listenFor: const Duration(seconds: 20),
         pauseFor: const Duration(seconds: 4),
       ),
       onResult: (result) {
-        if (!mounted || result.recognizedWords.isEmpty) return;
-        setState(() {
-          _query.text = result.recognizedWords;
-          _query.selection = TextSelection.collapsed(offset: _query.text.length);
-        });
-        if (result.finalResult) unawaited(_search());
+        if (!mounted || result.recognizedWords.isEmpty || _handlingTurn) return;
+        _currentTurn = result.recognizedWords;
+        if (result.finalResult) unawaited(_acceptVoiceTurn(result.recognizedWords));
       },
     );
   }
 
-  Future<void> _toggleVoice() => _startListening();
+  Future<void> _acceptVoiceTurn(String words) async {
+    final turn = words.trim();
+    if (turn.isEmpty || _handlingTurn || !mounted) return;
+    _handlingTurn = true;
+    _turnCount++;
+    _currentTurn = turn;
+    _dialogue.add(turn);
+    _query.text = _dialogue.join('. ');
+    setState(() {
+      _listening = false;
+      _step = _MagicStep.prompt;
+    });
+    if (_turnCount < 2) {
+      _handlingTurn = false;
+      await _speakAndListen(
+        context.s.magicFollowupPrompt,
+      );
+    } else {
+      await _speech.stop();
+      await _voice.stop();
+      try {
+        await _voice.setLanguage(_voiceLocale);
+        await _voice.awaitSpeakCompletion(true);
+        await _voice.speak(context.s.magicSearchingPrompt);
+      } catch (_) {
+        // La recherche continue même sans synthèse vocale.
+      }
+      if (mounted) await _search();
+    }
+    _handlingTurn = false;
+  }
+
+  Future<void> _tapOrb() async {
+    if (_step == _MagicStep.idle || _step == _MagicStep.results) {
+      await _startWish();
+    } else if (_step == _MagicStep.listening) {
+      await _speech.stop();
+      if (_currentTurn.isNotEmpty) {
+        await _acceptVoiceTurn(_currentTurn);
+      } else {
+        await _speakAndListen('Je t’écoute. Dis-moi ce que tu souhaites.');
+      }
+    }
+  }
 
   void _newWish() {
     unawaited(_speech.stop());
+    unawaited(_voice.stop());
     setState(() {
       _query.clear();
       _results = const [];
+      _spokenReply = null;
       _error = null;
+      _dialogue.clear();
+      _currentTurn = '';
+      _turnCount = 0;
+      _handlingTurn = false;
       _listening = false;
       _step = _MagicStep.idle;
     });
@@ -195,23 +274,14 @@ class _DestinyScreenState extends State<DestinyScreen> with SingleTickerProvider
   @override
   Widget build(BuildContext context) {
     final config = Session.of(context).publicConfigCache;
-    final magicEnabled = config['magic_enabled'] != false;
     if (config['destiny_enabled'] == false) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Zaya Destiny')),
-        body: const Center(
-          child: InfoBanner(icon: Icons.lock_outline, text: 'Zaya Destiny est momentanément indisponible.'),
+        body: Center(
+          child: InfoBanner(icon: Icons.lock_outline, text: context.s.magicUnavailable),
         ),
       );
     }
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Zaya Destiny'),
-        actions: [
-          if (_step == _MagicStep.results)
-            IconButton(tooltip: 'Nouveau vœu', onPressed: _newWish, icon: const Icon(Icons.refresh_rounded)),
-        ],
-      ),
       body: SafeArea(
         child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 420),
@@ -219,12 +289,13 @@ class _DestinyScreenState extends State<DestinyScreen> with SingleTickerProvider
           switchOutCurve: Curves.easeInCubic,
           transitionBuilder: (child, animation) => FadeTransition(
             opacity: animation,
-            child: ScaleTransition(scale: Tween<double>(begin: 0.97, end: 1).animate(animation), child: child),
+            child: ScaleTransition(scale: Tween<double>(begin: 0.96, end: 1).animate(animation), child: child),
           ),
           child: switch (_step) {
-            _MagicStep.idle => _welcome(magicEnabled),
-            _MagicStep.prompt || _MagicStep.listening => _composer(magicEnabled),
-            _MagicStep.searching => _searchingView(),
+            _MagicStep.idle => _orbOnly(context.s.magicIdleTitle, false),
+            _MagicStep.prompt => _orbOnly(context.s.magicPromptTitle, false),
+            _MagicStep.listening => _orbOnly(context.s.magicListeningTitle, true),
+            _MagicStep.searching => _orbOnly(context.s.magicSearchingTitle, true, key: const ValueKey('destiny-searching')),
             _MagicStep.results => _resultsView(),
           },
         ),
@@ -232,172 +303,41 @@ class _DestinyScreenState extends State<DestinyScreen> with SingleTickerProvider
     );
   }
 
-  Widget _welcome(bool magicEnabled) => Center(
-    key: const ValueKey('destiny-welcome'),
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            'Zaya Destiny',
-            style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            magicEnabled
-                ? 'Une envie, un souhait ? Dis-le à Magic.'
-                : 'Trouve des profils qui correspondent à tes envies.',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 36),
-          if (magicEnabled)
-            _MagicOrb(animation: _orb, listening: false, size: 216, label: 'Formuler un vœu', onTap: _startWish)
-          else
-            FilledButton.icon(
-              onPressed: () => setState(() => _step = _MagicStep.prompt),
-              icon: const Icon(Icons.search),
-              label: const Text('Chercher'),
-            ),
-          const SizedBox(height: 24),
-          Text('Appuie sur la boule pour commencer', style: Theme.of(context).textTheme.bodyMedium),
-        ],
-      ),
-    ),
-  );
-
-  Widget _composer(bool magicEnabled) => ListView(
-    key: const ValueKey('destiny-composer'),
-    padding: const EdgeInsets.fromLTRB(20, 28, 20, 32),
-    children: [
-      Text(
-        _listening ? 'Je t’écoute…' : 'Formule un vœu',
-        textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
-      ),
-      const SizedBox(height: 10),
-      Text(
-        'Décris la personne ou la rencontre que tu souhaites. Tu peux parler ou écrire.',
-        textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.bodyLarge,
-      ),
-      const SizedBox(height: 28),
-      TextField(
-        controller: _query,
-        autofocus: true,
-        minLines: 3,
-        maxLines: 6,
-        textInputAction: TextInputAction.done,
-        onSubmitted: (_) => _search(),
-        decoration: InputDecoration(
-          hintText: 'Ex. une personne proche de moi, prête à se marier…',
-          filled: true,
-          fillColor: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
-        ),
-      ),
-      const SizedBox(height: 14),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        alignment: WrapAlignment.center,
-        children: [
-          FilterChip(
-            selected: _nearby,
-            avatar: const Icon(Icons.near_me_outlined, size: 18),
-            label: const Text('Près de toi'),
-            onSelected: (value) => setState(() => _nearby = value),
-          ),
-          FilterChip(
-            selected: _soon,
-            avatar: const Icon(Icons.favorite_border_rounded, size: 18),
-            label: const Text('Prêt(e) à se marier'),
-            onSelected: (value) => setState(() => _soon = value),
-          ),
-        ],
-      ),
-      if (magicEnabled) ...[
-        const SizedBox(height: 12),
-        Center(
-          child: TextButton.icon(
-            onPressed: _toggleVoice,
-            icon: Icon(_listening ? Icons.stop_circle_outlined : Icons.mic_none_rounded),
-            label: Text(_listening ? 'Arrêter' : 'Parler à Magic'),
-          ),
-        ),
-      ],
-      if (_error != null) ...[
-        const SizedBox(height: 8),
-        InfoBanner(icon: Icons.info_outline, tone: BannerTone.warning, text: _error!),
-      ],
-      const SizedBox(height: 22),
-      SizedBox(
-        height: 54,
-        child: FilledButton.icon(
-          onPressed: _loading ? null : _search,
-          icon: const Icon(Icons.auto_awesome_rounded),
-          label: const Text('Lancer la recherche'),
-          style: FilledButton.styleFrom(
-            backgroundColor: ZColors.primary,
-            foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          ),
-        ),
-      ),
-      const SizedBox(height: 18),
-      const InfoBanner(
-        icon: Icons.mic_none_rounded,
-        text: 'La dictée démarre uniquement après ton appui. ZAYA ne conserve pas de fichier audio.',
-      ),
-    ],
-  );
-
-  Widget _searchingView() => Center(
-    key: const ValueKey('destiny-searching'),
-    child: Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        _MagicOrb(animation: _orb, listening: true, size: 168, label: 'Magic'),
-        const SizedBox(height: 28),
-        Text(
-          'Magic analyse ton vœu…',
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 12),
-        const SizedBox(width: 180, child: LinearProgressIndicator()),
-      ],
-    ),
+  Widget _orbOnly(String label, bool active, {Key? key}) => Center(
+    key: key ?? ValueKey('destiny-orb-$label'),
+    child: _MagicOrb(animation: _orb, listening: active, size: 250, label: label, onTap: _loading ? null : _tapOrb),
   );
 
   Widget _resultsView() => ListView(
     key: const ValueKey('destiny-results'),
     padding: const EdgeInsets.fromLTRB(18, 20, 18, 32),
     children: [
-      Text('Tes résultats', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
-      if (_query.text.trim().isNotEmpty) ...[
-        const SizedBox(height: 6),
-        Text('Pour : “${_query.text.trim()}”', style: Theme.of(context).textTheme.bodyMedium),
-      ],
-      const SizedBox(height: 18),
+      if (_spokenReply != null)
+        Card(
+          child: ListTile(
+            leading: const CircleAvatar(child: Icon(Icons.auto_awesome_rounded)),
+            title: Text(_spokenReply!),
+            trailing: IconButton(
+              tooltip: context.s.magicReplayReply,
+              onPressed: () => unawaited(_speakReply(_spokenReply!)),
+              icon: const Icon(Icons.volume_up_rounded),
+            ),
+          ),
+        ),
+      if (_spokenReply != null) const SizedBox(height: 10),
       if (_error != null)
         InfoBanner(icon: Icons.wifi_off_rounded, tone: BannerTone.warning, text: _error!)
       else if (_results.isEmpty)
-        const InfoBanner(
-          icon: Icons.people_outline_rounded,
-          text: 'Aucun profil ne correspond pour le moment. Essaie un autre vœu.',
-        )
-      else ...[
+        InfoBanner(icon: Icons.people_outline_rounded, text: context.s.magicNoProfiles)
+      else
         for (final recommendation in _results) ...[
           _RecommendationCard(recommendation: recommendation, onTap: () => _openProfile(recommendation)),
           const SizedBox(height: 10),
         ],
-      ],
-      const SizedBox(height: 16),
-      OutlinedButton.icon(
+      TextButton.icon(
         onPressed: _newWish,
-        icon: const Icon(Icons.auto_awesome),
-        label: const Text('Formuler un autre vœu'),
+        icon: const Icon(Icons.auto_awesome_rounded),
+        label: Text(context.s.magicNewWish),
       ),
     ],
   );
@@ -507,10 +447,8 @@ class _MagicOrb extends StatelessWidget {
     animation: animation,
     builder: (context, _) {
       final t = animation.value;
-      final scale = 0.94 + t * 0.07 + (listening ? 0.03 * math.sin(t * math.pi * 8) : 0);
-      return Transform.scale(
-        scale: scale,
-        child: Semantics(
+      final pulse = 0.5 + 0.5 * math.sin(t * math.pi);
+      return Semantics(
           button: onTap != null,
           label: label,
           child: Material(
@@ -531,8 +469,8 @@ class _MagicOrb extends StatelessWidget {
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: ZColors.primary.withValues(alpha: 0.28 + t * 0.18),
-                      blurRadius: 25 + t * 16,
+                      color: ZColors.brand.withValues(alpha: 0.22 + pulse * 0.18),
+                      blurRadius: 24 + pulse * 12,
                       spreadRadius: 1,
                     ),
                     BoxShadow(
@@ -543,38 +481,59 @@ class _MagicOrb extends StatelessWidget {
                   ],
                 ),
                 child: Stack(
+                  fit: StackFit.expand,
                   children: [
+                    IgnorePointer(
+                      child: ModelViewer(
+                        key: const ValueKey('zaya-destiny-3d-orb'),
+                        src: 'assets/destiny/divination_orb.glb',
+                        alt: 'Boule Destiny lumineuse en 3D',
+                        backgroundColor: Colors.transparent,
+                        ar: false,
+                        autoRotate: true,
+                        autoRotateDelay: 0,
+                        rotationPerSecond: '18deg',
+                        cameraControls: false,
+                        disableZoom: true,
+                        disablePan: true,
+                        autoPlay: true,
+                        animationName: 'tick',
+                        cameraOrbit: '0deg 75deg 110%',
+                        fieldOfView: '30deg',
+                        debugLogging: false,
+                      ),
+                    ),
                     Positioned(
                       left: 18,
                       top: 15,
-                      child: Container(
-                        width: 20,
-                        height: 10,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.7),
-                          borderRadius: BorderRadius.circular(99),
+                      child: IgnorePointer(
+                        child: Container(
+                          width: 20,
+                          height: 10,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.5),
+                            borderRadius: BorderRadius.circular(99),
+                          ),
                         ),
-                      ),
-                    ),
-                    Center(
-                      child: Icon(
-                        listening ? Icons.graphic_eq_rounded : Icons.auto_awesome_rounded,
-                        size: size * 0.32,
-                        color: Colors.white,
                       ),
                     ),
                     Positioned(
                       right: 5 + 4 * math.sin(t * math.pi * 2),
                       top: 20 + 6 * math.cos(t * math.pi * 2),
-                      child: const Icon(Icons.circle, size: 8, color: Colors.white),
+                      child: IgnorePointer(
+                        child: Icon(
+                          listening ? Icons.graphic_eq_rounded : Icons.auto_awesome_rounded,
+                          size: size * 0.11,
+                          color: Colors.white.withValues(alpha: 0.88),
+                        ),
+                      ),
                     ),
                   ],
                 ),
               ),
             ),
           ),
-        ),
-      );
+        );
     },
   );
 }

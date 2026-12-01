@@ -15,7 +15,6 @@ import '../app/rating_prompt.dart';
 import '../auth/pin_screens.dart';
 import '../chat/conversations_screen.dart';
 import '../chat/chat_screen.dart';
-import '../destiny/destiny_screen.dart';
 import '../events/event_screens.dart';
 import '../discovery/discovery_screen.dart';
 import '../discovery/explore_screen.dart';
@@ -29,8 +28,9 @@ import '../likes/likes_screen.dart';
 import '../notifications/notifications_screen.dart';
 import '../notifications/notifications_service.dart';
 import '../premium/premium_screens.dart';
+import '../zaya2/zaya_hub_screen.dart';
 
-/// Navigation principale : Mariage · Explorer · Destiny · Messages · Profil.
+/// Navigation principale : Mariage · Explorer · Zaya+ · Messages · Profil.
 /// Les likes reçus sont en tête de Messages, dans « Nouveaux matchs ». Le changement d'onglet est instantané, comme dans les grandes
 /// applications (l'ancien fondu faisait clignoter l'écran) ; l'état de chaque onglet est conservé.
 /// Retour dans l'application après une absence : tout est actualisé et l'onglet Mariage s'affiche (demande du
@@ -55,6 +55,8 @@ class _HomeShellState extends State<HomeShell> with RouteAware, WidgetsBindingOb
   // Un onglet n'est construit (et ne charge ses données) qu'à sa première visite.
   final Set<int> _visited = <int>{0};
   int _messagesReload = 0;
+  int _exploreReload = 0;
+  int _zayaPlusReload = 0;
   DateTime? _backgroundSince;
   final RatingPrompter _rating = RatingPrompter();
   static const _updateDismissedKey = 'zaya_update_dismissed';
@@ -163,7 +165,7 @@ class _HomeShellState extends State<HomeShell> with RouteAware, WidgetsBindingOb
         await Navigator.of(context).push(zRoute<void>(const VerificationScreen()));
         return;
       case 'community':
-        await Navigator.of(context).push(zRoute<void>(const DestinyScreen()));
+        await Navigator.of(context).push(zRoute<void>(const ZayaHubScreen()));
         return;
       case 'event':
         await Navigator.of(context).push(
@@ -286,12 +288,16 @@ class _HomeShellState extends State<HomeShell> with RouteAware, WidgetsBindingOb
   }
 
   void _select(int index, {bool silent = false}) {
-    if (index == _index) return;
+    if (index == _index) {
+      if (index == _destinyTab) setState(() => _zayaPlusReload++);
+      return;
+    }
     if (!silent) HapticFeedback.selectionClick();
     ZMotion.markScreenChange();
     setState(() {
       _index = index;
       _visited.add(index);
+      if (index == _exploreTab) _exploreReload++;
       // Messages se recharge à chaque visite pour rester à jour.
       if (index == _messagesTab) _messagesReload++;
     });
@@ -316,8 +322,8 @@ class _HomeShellState extends State<HomeShell> with RouteAware, WidgetsBindingOb
               index: _index,
               children: [
                 _lazy(0, const DiscoveryScreen()),
-                _lazy(_exploreTab, ExploreScreen(onDiscover: () => _select(0))),
-                _lazy(_destinyTab, const DestinyScreen()),
+                _lazy(_exploreTab, ExploreScreen(reloadToken: _exploreReload, onDiscover: () => _select(0))),
+                _lazy(_destinyTab, ZayaHubScreen(key: ValueKey<String>('zaya-plus-$_zayaPlusReload'))),
                 _lazy(
                   _messagesTab,
                   ConversationsScreen(key: ValueKey<String>('messages-$_messagesReload'), onDiscover: () => _select(0)),
@@ -342,7 +348,7 @@ class _HomeShellState extends State<HomeShell> with RouteAware, WidgetsBindingOb
             builder: (on, color) => ZIcon(ZGlyph.hearts, filled: on, color: color),
           ),
           ZTabItem(
-            label: 'Destiny',
+            label: 'Zaya+',
             builder: (on, color) => Icon(on ? Icons.auto_awesome_rounded : Icons.auto_awesome_outlined, color: color),
           ),
           ZTabItem(

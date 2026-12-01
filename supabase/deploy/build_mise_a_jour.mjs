@@ -2,7 +2,7 @@
 //   supabase/deploy/mise_a_jour_<première>_<dernière>.sql
 // Chaque migration ne s'exécute que si l'objet qu'elle crée est absent : le fichier est rejouable, et sûr même si une
 // partie a déjà été appliquée en ligne. Une seule transaction : en cas d'erreur, rien n'est modifié.
-// Usage : node supabase/deploy/build_mise_a_jour.mjs   (régénère les deux fichiers ci-dessous)
+// Usage : node supabase/deploy/build_mise_a_jour.mjs   (régénère les fichiers de déploiement)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -70,6 +70,23 @@ const marqueurs = {
   '0100_destiny_magic_admin_community_retirement': `to_regprocedure('public.destiny_recommendations(jsonb,integer)') is not null
     and to_regprocedure('public.admin_update_runtime_config(text,jsonb)') is not null
     and exists (select 1 from public.app_config where key = 'community_enabled' and value = 'false'::jsonb)`,
+  '0101_admin_console_security': `to_regprocedure('public.admin_permissions()') is not null
+    and to_regprocedure('public.admin_set_staff_role(uuid,public.staff_role,boolean,text)') is not null
+    and to_regprocedure('public.admin_list_transactions(text,integer,integer)') is not null`,
+  '0102_admin_batch_photo_review': "to_regprocedure('public.admin_moderate_photos(uuid[],public.moderation_status,text)') is not null\n    and to_regprocedure('public.admin_photo_review_groups(text,integer)') is not null\n    and position('u.phone' in pg_get_functiondef('public.admin_list_users(text,text,integer,integer)'::regprocedure)) > 0",
+  '0103_admin_dashboard_metrics': "to_regprocedure('public.admin_dashboard_snapshot()') is not null",
+  '0104_admin_force_pin_change': "to_regprocedure('public.admin_require_pin_change(uuid,text)') is not null",
+  '0105_compliment_notifications': "to_regprocedure('public.signal_flower_after_update()') is not null",
+  '0106_admin_marketing_contacts': "to_regprocedure('public.admin_marketing_contacts(text,integer,integer)') is not null",
+  '0107_profile_visit_history': "position('15 minutes' in pg_get_functiondef('public.record_profile_view(uuid)'::regprocedure)) > 0",
+  '0108_activate_english_interface': "exists (select 1 from public.app_config where key = 'active_languages' and value @> '[\"en\"]'::jsonb)",
+  '0109_livekit_call_runtime': "exists (select 1 from public.app_config where key = 'calls_enabled')",
+  '0110_presence_decouverte': "to_regprocedure('public.my_online_discovery_profiles()') is not null",
+  '0111_fil_officiel_zaya': "exists (select 1 from public.system_notifications where created_by is null and kind = 'announcement' and title = 'Bienvenue sur ZAYA / Welcome to ZAYA')",
+  '0112_djomy_sandbox_event_tickets': "to_regclass('public.event_payment_attempts') is not null and to_regprocedure('public.djomy_apply_event_payment_webhook(uuid,text,text,text,text,bigint,text)') is not null",
+  '0113_activate_livekit_calls': "exists (select 1 from public.app_config where key = 'calls_enabled' and value = 'true'::jsonb)",
+  '0114_retire_destiny': "exists (select 1 from public.app_config where key = 'destiny_enabled' and value = 'false'::jsonb) and not has_function_privilege('authenticated', 'public.destiny_recommendations(jsonb,integer)', 'EXECUTE')",
+  '0115_fix_profile_visitors_verification_status': "position('verification_status = ''approved''' in pg_get_functiondef('public.my_profile_visitors(integer)'::regprocedure)) > 0",
 };
 
 const lots = [
@@ -293,6 +310,120 @@ const lots = [
         `Les migrations 0082 et 0083 (événements et notifications admin) doivent d'abord être appliquées.`],
     ],
     migrations: ['0100_destiny_magic_admin_community_retirement'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0101_0101.sql',
+    titre: 'migration 0101 (sécurité de la console admin, utilisateurs, signalements, personnel, annonces, paiements et audit)',
+    prealable: [
+      [`to_regclass('public.staff_roles') is null or to_regclass('public.audit_log') is null`,
+        `Le schéma d’administration initial doit d’abord être appliqué.`],
+      [`to_regclass('public.ad_campaigns') is null or to_regclass('public.transactions') is null`,
+        `Les migrations des annonces et paiements doivent d’abord être appliquées.`],
+    ],
+    migrations: ['0101_admin_console_security'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0102_0102.sql',
+    titre: 'migration 0102 (recherche des utilisateurs par numéro et validation groupée des photos)',
+    prealable: [
+      ["to_regprocedure('public.admin_permissions()') is null or to_regprocedure('public.admin_moderate_photo(uuid,moderation_status,text)') is null",
+        "Les migrations 0101 (sécurité de la console) et 0089 (revue des photos) doivent d'abord être appliquées."],
+    ],
+    migrations: ['0102_admin_batch_photo_review'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0103_0103.sql',
+    titre: 'migration 0103 (indicateurs agrégés du tableau de bord admin)',
+    prealable: [
+      ["to_regprocedure('public.admin_permissions()') is null or to_regclass('public.profile_views') is null",
+        "La sécurité admin 0101 et les tables de profils 0001 doivent d'abord être appliquées."],
+    ],
+    migrations: ['0103_admin_dashboard_metrics'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0104_0104.sql',
+    titre: 'migration 0104 (changement obligatoire du code PIN a la prochaine connexion, avec audit admin)',
+    prealable: [
+      ["to_regclass('private.member_pins') is null or to_regprocedure('public.admin_permissions()') is null",
+        "La connexion par code 0071 et la securite admin 0101 doivent d'abord etre appliquees."],
+    ],
+    migrations: ['0104_admin_force_pin_change'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0105_0107.sql',
+    titre: 'migrations 0105 a 0107 (notifications de compliments, contacts marketing consentis, historique des visites)',
+    prealable: [
+      ["to_regclass('public.member_signals') is null or to_regclass('public.member_notifications') is null or to_regprocedure('public.signal_member_event(uuid,text,uuid,uuid)') is null",
+        "Les migrations 0080, 0072 et 0093 (signaux et historique des notifications) doivent d'abord etre appliquees."],
+      ["to_regclass('public.consents') is null or to_regprocedure('public.write_audit(text,text,text,jsonb,jsonb,text)') is null or to_regprocedure('public.admin_permissions()') is null",
+        "Le schema des consentements et la migration 0101 (securite admin) doivent d'abord etre appliques."],
+      ["to_regprocedure('public.record_profile_view(uuid)') is null or to_regclass('public.profile_views') is null",
+        "Le schema des visites de profil doit d'abord etre applique."],
+    ],
+    migrations: ['0105_compliment_notifications', '0106_admin_marketing_contacts', '0107_profile_visit_history'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0108_0109.sql',
+    titre: 'migrations 0108 et 0109 (anglais et préparation serveur des appels LiveKit)',
+    prealable: [
+      ["to_regclass('public.app_config') is null", "Le registre de configuration ZAYA doit d'abord etre applique."],
+    ],
+    migrations: ['0108_activate_english_interface', '0109_livekit_call_runtime'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0110_0111.sql',
+    titre: 'migrations 0110 et 0111 (presence dans Pour toi et fil officiel ZAYA)',
+    prealable: [
+      ["to_regprocedure('public.discovery_feed(integer)') is null or not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = 'show_online')",
+        "Le fil de decouverte et le reglage de presence doivent d'abord etre installes."],
+      ["to_regclass('public.system_notifications') is null or to_regclass('public.system_notification_reads') is null or to_regprocedure('public.my_notifications(integer)') is null",
+        "La migration 0083 (notifications systeme) doit d'abord etre appliquee."],
+    ],
+    migrations: ['0110_presence_decouverte', '0111_fil_officiel_zaya'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0112_0112.sql',
+    titre: 'migration 0112 (paiement sandbox Djomy des billets avec webhook signe)',
+    prealable: [
+      ["to_regclass('public.event_orders') is null or to_regclass('public.zaya_events') is null or to_regprocedure('public.is_discoverable(uuid)') is null",
+        "Les evenements admin 0082 et la regle de profil valide 0099 doivent d'abord etre appliques."],
+    ],
+    migrations: ['0112_djomy_sandbox_event_tickets'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0113_0113.sql',
+    titre: 'migration 0113 (activation des appels audio et video LiveKit)',
+    prealable: [
+      ["to_regclass('public.app_config') is null", "Le registre de configuration ZAYA doit d'abord etre applique."],
+    ],
+    migrations: ['0113_activate_livekit_calls'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0114_0114.sql',
+    titre: 'migration 0114 (retrait de Destiny et de son RPC)',
+    prealable: [
+      ["to_regprocedure('public.destiny_recommendations(jsonb,integer)') is null", "La fonction Destiny attendue est introuvable."],
+    ],
+    migrations: ['0114_retire_destiny'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0115_0115.sql',
+    titre: 'migration 0115 (correction du statut de vérification dans les visites de profil)',
+    prealable: [
+      ["to_regprocedure('public.my_profile_visitors(integer)') is null", "La migration 0080 des visites de profil doit d'abord être appliquée."],
+    ],
+    migrations: ['0115_fix_profile_visitors_verification_status'],
     apres: [],
   },
 ];

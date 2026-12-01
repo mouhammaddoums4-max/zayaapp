@@ -3,8 +3,6 @@ package com.zaya.app.zaya
 import android.content.pm.ApplicationInfo
 import android.content.Intent
 import android.os.Bundle
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.os.Build
 import android.view.WindowManager
 import io.flutter.embedding.engine.FlutterEngine
@@ -75,19 +73,12 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun createMessageChannel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val manager = getSystemService(NotificationManager::class.java)
-        val channel = NotificationChannel(CHANNEL_ID, "Messages ZAYA", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Messages et conversations ZAYA"
-            setShowBadge(true)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) setAllowBubbles(true)
-        }
-        manager.createNotificationChannel(channel)
+        ZayaNotificationChannels.createAll(this)
     }
 
     companion object {
         const val CHANNEL = "com.zaya.app.zaya/chat_bubbles"
-        const val CHANNEL_ID = "zaya_chat_bubbles_v1"
+        const val CHANNEL_ID = ZayaNotificationChannels.DEFAULT_ID
         const val EXTRA_MATCH_ID = "zaya_match_id"
         const val EXTRA_NOTIFICATION_ID = "zaya_notification_id"
         const val EXTRA_NOTIFICATION_KIND = "zaya_notification_kind"

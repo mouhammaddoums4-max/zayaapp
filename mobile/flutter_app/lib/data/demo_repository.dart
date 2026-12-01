@@ -840,6 +840,9 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   Future<List<DiscoveryProfile>> discoveryFeed() => discoveryFeedFiltered(null);
 
   @override
+  Future<Set<String>> currentlyAvailableProfiles() async => {for (final profile in await discoveryFeed()) profile.id};
+
+  @override
   Future<List<DiscoveryProfile>> nearbyProfiles() async {
     final city = _profile?.city?.trim().toLowerCase();
     if (city == null || city.isEmpty) return const <DiscoveryProfile>[];
@@ -884,15 +887,21 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   }
 
   @override
-  Future<List<DestinyRecommendation>> destinyRecommendations({Map<String, Object?> criteria = const {}, int limit = 5}) async {
+  Future<List<DestinyRecommendation>> destinyRecommendations({
+    Map<String, Object?> criteria = const {},
+    int limit = 5,
+  }) async {
     final nearby = criteria['nearby'] == true;
     final soon = criteria['marriage_soon'] == true;
-    final requested = (criteria['interests'] as List? ?? const <String>[]).map((e) => e.toString().toLowerCase()).toSet();
+    final requested = (criteria['interests'] as List? ?? const <String>[])
+        .map((e) => e.toString().toLowerCase())
+        .toSet();
     final currentCity = _profile?.city?.trim().toLowerCase();
     final rows = (await discoveryFeed()).where((profile) {
       if (nearby && (currentCity == null || profile.city?.trim().toLowerCase() != currentCity)) return false;
       if (soon && profile.horizon != 'soon') return false;
-      if (requested.isNotEmpty && !profile.interests.any((item) => requested.contains(item.toLowerCase()))) return false;
+      if (requested.isNotEmpty && !profile.interests.any((item) => requested.contains(item.toLowerCase())))
+        return false;
       return true;
     }).toList();
     int score(DiscoveryProfile profile) =>
@@ -908,9 +917,11 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
           reasons: <String>[
             if (currentCity != null && profile.city?.trim().toLowerCase() == currentCity) 'MÃªme commune',
             if (profile.horizon == 'soon') 'Projet de mariage Ã  court terme',
-            for (final interest in profile.interests.where((item) => _profile?.interests.contains(item) == true).take(2))
+            for (final interest
+                in profile.interests.where((item) => _profile?.interests.contains(item) == true).take(2))
               'Centre d’intÃ©rÃªt partagÃ© : $interest',
-            for (final language in profile.languages.where((item) => _profile?.languages.contains(item) == true).take(2))
+            for (final language
+                in profile.languages.where((item) => _profile?.languages.contains(item) == true).take(2))
               'Langue en commun : $language',
           ],
         ),
@@ -1417,6 +1428,10 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   }
 
   @override
+  Future<LiveKitCallCredentials> liveKitCallToken(String matchId, {required bool video}) async =>
+      throw Exception('CALLS_DISABLED');
+
+  @override
   Future<void> block(String userId) async {
     _blocked[userId] = _person(userId)?.profile.displayName ?? _community.authorName(userId) ?? 'Membre';
     _matches.removeWhere((m) => m.userId == userId);
@@ -1635,6 +1650,13 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   @override
   Future<EventReservation> reserveFreeEvent(String eventId, int quantity, {String? promoCode}) async =>
       throw Exception('EVENT_NOT_FOUND');
+
+  @override
+  Future<EventCheckout> startEventPayment(String eventId, int quantity, {String? promoCode}) async =>
+      throw Exception('EVENT_PAYMENT_NOT_CONFIGURED');
+
+  @override
+  Future<String> eventPaymentStatus(String reference) async => throw Exception('EVENT_ORDER_NOT_FOUND');
 
   @override
   Future<void> reportPost(String postId, {required String reason, String? details}) async =>

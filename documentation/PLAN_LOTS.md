@@ -227,3 +227,71 @@ Mise en ligne :
 | Console admin | Projet web authentifié par SMS, avec revue photo, événements gratuits et promos, notifications système, drapeaux Destiny/Magic/Fleurs et poids de recommandation. Les droits sont vérifiés par les RPC Supabase. | `npm run build` réussi avec URL Supabase et clé publishable ; la console s’exécute localement. Aucun hébergement public n’a été configuré. Paiements événementiels et Boost restent désactivés tant que leurs règles et prestataires ne sont pas choisis. |
 | APK 0.1.28+32 | Release connectée au projet Supabase via `SUPABASE_URL` et `SUPABASE_PUBLISHABLE_KEY`, puis installée et ouverte sur le téléphone `RFCT202S9PT`. | Vérification du nom/code de version par ADB ; tests automatisés non exécutés. |
 | Vérifications | `flutter build apk --release` et `npm run build` réussis. `flutter analyze` n’a signalé aucune erreur Dart après correction, mais présente encore des remarques de niveau info. | Parcours visuels et tests Flutter non exécutés. |
+
+### Console admin : recherche, modération groupée, tableau de bord et assistant — 29/11/2026
+
+| Bloc | Changement | État / reste |
+|---|---|---|
+| Compte 620000002 | Recherché par le numéro dans Supabase : compte « Mari », profil actif, vérification en attente, 3 photos en attente et aucune photo approuvée. La migration 0102 ajoute la recherche par numéro sans renvoyer le numéro en clair. | Migration 0102 appliquée sur le projet Supabase lié ; lecture seule distante confirme les 3 photos en attente. La recherche côté interface est à publier avec la console web. |
+| Revue photo | Liste groupée par membre, filtre par nom / numéro / ID, cases individuelles ou par membre, approbation et refus groupés atomiques ; chaque photo garde son audit serveur et un refus exige un motif. | Test ciblé de recherche, droits membre/modérateur, validation groupée et atomicité réussi dans PGlite. |
+| Tableau de bord | Interface violet/verre dépoli inspirée de la maquette, logo ZAYA blanc, indicateurs agrégés (inscriptions, matches, visites, modération, événements, notifications et campagnes) ; aucun graphique de religion ou d’origine. | `npm run build` réussi avant l’ajout du RPC métriques 0103 ; à reconstruire après application de 0103. Aucun hébergement public n’est configuré. |
+| Assistant ZAYA | Edge Function réservée aux rôles admin ; analyse des indicateurs agrégés, rédaction de brouillons promo / notification, données personnelles filtrées et validation humaine obligatoire. | Code local préparé. Réglages de fournisseur et budget à confirmer (C31). Aucun secret IA fourni : aucun appel ni coût tant que `OPENAI_API_KEY` et `OPENAI_MODEL` ne sont pas définis dans les secrets Edge Supabase. |
+| Vérification SQL | Les deux nouveaux tests admin dédiés passent. | `npm test` complet reste en échec sur les tests historiques avant les tests suivants, notamment les préconditions PROFILE_NOT_READY ; cette suite doit être réparée séparément. |
+
+
+### Administration du code de connexion ? 29/11/2026
+
+| Bloc | Changement | Etat / reste |
+|---|---|---|
+| Changement impose du PIN | L'administrateur peut obliger un membre actif a choisir un nouveau code a sa prochaine connexion. Le PIN reste secret ; l'action exige un motif, controle le role cote serveur et est inscrite au journal d'audit. Le membre doit encore connaitre son code actuel ; en cas d'oubli, la recuperation reste le parcours SMS OTP defini en D18. | Migration 0104 et bouton console prepares. Deploiement Supabase et verifications a confirmer. |
+
+### Paiement des billets Djomy sandbox — 30/11/2026
+
+| Bloc | Changement / critère d'acceptation | État / reste |
+|---|---|---|
+| Démarrage du paiement | Un membre éligible crée une commande serveur ; tarif, promo, places et profil sont revérifiés côté serveur. Le téléphone ouvre le portail Djomy sandbox. | Migration 0112 et fonctions Edge préparées. Aucune clé marchande n'est présente dans le dépôt ou l'APK. |
+| Confirmation du billet | Seul un webhook Djomy authentifié par HMAC, avec référence, statut, montant et devise conformes, peut marquer le billet payé. Les doublons sont idempotents et les échecs libèrent les places. | À configurer sur Supabase/Djomy et à valider avec une transaction sandbox. |
+| Activation des achats | Activation limitée à Djomy sandbox et aux billets d'événements. Le endpoint est codé en sandbox; aucun parcours Premium/Boost ni URL Djomy live n'est activé. | L'utilisateur confirme que le compte est en démo. À déployer sur le projet Supabase relié; aucun vrai paiement ne doit être possible via ce code. |
+| Vérifications | Analyse Flutter, compilation APK, déploiement des migrations/fonctions et test bout en bout sur sandbox. | Non vérifié à ce stade. |
+
+### Sonneries ZAYA ? 30/11/2026
+
+| Bloc | Changement | V?rification / reste |
+|---|---|---|
+| Sons fournis | Les 6 WAV `zaya_call`, `zaya_like`, `zaya_match`, `zaya_message`, `zaya_send`, `zaya_visit` sont embarqu?s ; ils sont courts (0,38 ? 1,95 s), PCM 48 kHz / 16 bits st?r?o. | Ressources Android et asset Flutter pr?sents. |
+| Notifications Android | Canaux distincts avec son personnalis? : appel, like/fleur, match, message, visite ; le canal de repli reprend le son message. Le signal d'appel est accept? par le client natif s'il est ?mis. | Compilation/analyse en cours ; essai sonore r?el non v?rifi?. Les notifications d'appel entrantes ne sont pas ?mises par le backend actuel. |
+| Sons en cours d'utilisation | Retour sonore `zaya_send` apr?s l'envoi r?ussi d'un message, d'un m?dia, d'une note vocale, d'un autocollant ou d'une position ; `zaya_call` au lancement d'un appel. | D?pend du volume/mode silencieux et des r?glages Android. |
+| Confidentialit? | Les notifications restent priv?es sur l'?cran verrouill? ; l'utilisateur peut r?gler s?par?ment le son de chaque canal dans Android. | Les canaux Android ont de nouveaux identifiants pour appliquer les sons malgr? les anciens canaux d?j? cr??s. |
+
+### Lot Explorer et avantages Premium — 01/12/2026
+
+- Critères : les rubriques de Pour toi sont alignées sur la même marge ; profils récemment vus et nouveaux membres ouvrent leur profil ; les nouveaux membres portent leur badge ; les recommandations de compliments restent limitées aux profils déjà aimés ; les profils disponibles gardent leur cadenas pour les comptes non Premium ; les likes reçus restent dans Messages / Nouveaux matchs.
+- Page Premium : groupes de cartes pour personnaliser la recherche, gagner en visibilité et consulter les visites ; chaque carte ouvre l'écran correspondant ; le comparatif reste replié ; aucun tarif ni achat n'est inventé.
+- Design : hiérarchie et cartes illustrées inspirées de conventions mobiles générales, avec les couleurs, textes et icônes ZAYA.
+- Vérifié : APK release 0.1.33+37 compilé, installé et lancé sur le téléphone connecté (ADB).
+- Non vérifié : tests automatisés et parcours visuels manuels.
+
+### Correctifs Pour toi : chargement, défilement et orientation — 01/12/2026
+
+- Critères : l’application reste en portrait ; les titres des rubriques sont réduits ; le fil Pour toi défile verticalement et garde sa position ; les rubriques de profils n’apparaissent que si elles ont des résultats ; la liste des profils consultés est rechargée au retour dans Explorer et les visites depuis Mariage sont enregistrées sans interrompre la navigation.
+- Vérifié : APK release 0.1.34+38 compilé, installé et lancé sur le téléphone connecté (ADB).
+- Non vérifié : parcours visuel manuel et tests automatisés ; aucun test n’a été lancé.
+
+### Visites de profil et notifications Android — 01/12/2026
+
+- Cause des visites : la fonction `my_profile_visitors` comparait l’énumération `verification_status` à `verified`, valeur inexistante ; la valeur correcte est `approved`.
+- Vérifié côté Supabase : migration 0115 appliquée au projet lié `wocgmmwwopzrgleeevof` ; la définition distante ne contient plus `verified` et contient `approved`.
+- Interface : le détail de l’erreur des visites est affiché avec un code serveur éventuel ; le bouton de nouvelle tentative attend la fin du chargement.
+- Notifications : retrait des sons personnalisés ZAYA en lecture et à l’envoi ; canaux Android de haute priorité avec le son système par défaut et de nouveaux identifiants pour remplacer les anciens canaux enregistrés.
+- Push backend : fonction `push-dispatch` redéployée sur Supabase, version 11 active ; notifications de compliments incluses.
+- Vérifié : APK release 0.1.35+39 compilé, installé et lancé sur le téléphone connecté (ADB) ; permission de notification autorisée et canaux Android v2 créés en importance haute avec le son système.
+- Non vérifié : livraison réelle d’une notification push et apparition visuelle de la bannière ; tests automatisés non lancés.
+
+### Diagnostic des notifications push — 01/12/2026
+
+- Cause serveur vérifiée dans les journaux Supabase : les webhooks atteignent `push-dispatch`, mais l'envoi s'arrête en erreur 502 car `FIREBASE_SERVICE_ACCOUNT_JSON` ne contient pas `client_email`, `private_key` et `project_id`. Le `google-services.json` Android ne permet pas d'envoyer des push serveur.
+- La base a bien le trigger de push et le Vault contient les deux noms de configuration attendus. Quatre jetons existent globalement, mais le compte identifié dans la dernière connexion Android consultée n'a pas de jeton enregistré.
+- Correctif local : resynchronisation FCM à chaque ouverture de session et reprise de l'application ; validation du compte de service plus explicite ; un jeton n'est supprimé que quand FCM confirme `UNREGISTERED`.
+- Reste bloquant : fournir le fichier JSON du compte de service Firebase Admin du projet `zaya-55b84`, puis enregistrer son contenu dans le secret Edge Supabase `FIREBASE_SERVICE_ACCOUNT_JSON`. Ne pas partager la clé privée dans le chat ni dans Git.
+- Vérifié : fonction Supabase `push-dispatch` version 12 active ; APK `0.1.36+40` compilée, installée et ouverte sur le téléphone ; permission Android autorisée ; quatre jetons Android inscrits dans la base, dont un actualisé dans les dix minutes après le lancement.
+- Non vérifié / bloqué : réception réelle, bannière sur écran verrouillé et son, car le secret de compte de service est encore invalide. Aucun test automatisé n'a été lancé.

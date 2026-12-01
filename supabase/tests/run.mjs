@@ -28,6 +28,7 @@ import { lot2Tests } from './lot2_tests.mjs';
 import { fleurConversationsTests } from './fleur_conversations_tests.mjs';
 import { codeConnexionTests } from './code_connexion_tests.mjs';
 import { systemNotificationsTests } from './system_notifications_tests.mjs';
+import { adminConsoleTests } from './admin_console_tests.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const db = new PGlite();
@@ -39,7 +40,12 @@ async function emulateSupabase(target) {
     create role authenticated nologin;
     create role service_role nologin bypassrls;
     create schema auth;
-    create table auth.users (id uuid primary key, phone text, phone_confirmed_at timestamptz);
+    create table auth.users (id uuid primary key, email text unique, email_confirmed_at timestamptz, phone text, phone_confirmed_at timestamptz);
+    create table auth.sessions (
+      id uuid primary key default gen_random_uuid(), user_id uuid not null,
+      created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
+      refreshed_at timestamptz, user_agent text, ip inet, not_after timestamptz
+    );
     create function auth.uid() returns uuid language sql stable as $$
       select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
     create function auth.jwt() returns jsonb language sql stable as $$
@@ -141,7 +147,8 @@ await seedMember(U.aicha, 'Aïcha', 'femme', '1998-03-10', 'muslim');
 await seedMember(U.moussa, 'Moussa', 'homme', '1994-07-22', 'muslim');
 await seedMember(U.fatou, 'Fatou', 'femme', '1996-01-05', null);
 await seedMember(U.paul, 'Paul', 'homme', '1992-11-30', 'christian');
-for (const id of [U.admin, U.modo]) await db.query(`insert into auth.users (id) values ($1)`, [id]);
+await db.query(`insert into auth.users (id, email, email_confirmed_at) values
+  ($1, 'admin@zaya.test', now()), ($2, 'moderator@zaya.test', now())`, [U.admin, U.modo]);
 await db.query(`insert into staff_roles (user_id, role) values ($1, 'super_admin'), ($2, 'moderator')`, [U.admin, U.modo]);
 
 // ───────────── Tests
@@ -836,6 +843,7 @@ await filtresAvancesTests({ db, test, assert, as, rpc, fails, U, seedMember });
 await securiteTests({ db, test, assert, as, rpc, fails, seedMember });
 await etudesEnfantsTests({ db, test, assert, as, rpc, fails, U, seedMember });
 await signauxTests({ db, test, assert, as, rpc, fails, U, seedMember });
+await adminConsoleTests({ db, test, assert, as, rpc, fails, U });
 await reactionsTests({ db, test, assert, as, rpc, fails, seedMember });
 await lot0Tests({ db, test, assert, as, rpc, fails, U, seedMember });
 await lot1Tests({ db, test, assert, as, rpc, fails, U, seedMember });

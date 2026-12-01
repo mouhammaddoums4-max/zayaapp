@@ -457,6 +457,7 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   // URLs signées gardées en mémoire 50 minutes : une même photo n'est pas re-signée ni re-téléchargée
   // à chaque écran (économie de données).
   final Map<String, ({String url, DateTime expires})> _signedUrls = <String, ({String url, DateTime expires})>{};
+  final Map<String, Future<String?>> _pendingPhotoUrls = <String, Future<String?>>{};
 
   @override
   String? cachedPhotoUrl(String? path, {bool blurred = false}) {
@@ -472,6 +473,18 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
     if (cached != null) return cached;
     final bucket = blurred ? 'profile-photos-blur' : 'profile-photos';
     final key = '$bucket/$path';
+    final pending = _pendingPhotoUrls[key];
+    if (pending != null) return pending;
+    final request = _createSignedPhotoUrl(bucket, path, key);
+    _pendingPhotoUrls[key] = request;
+    try {
+      return await request;
+    } finally {
+      if (identical(_pendingPhotoUrls[key], request)) _pendingPhotoUrls.remove(key);
+    }
+  }
+
+  Future<String?> _createSignedPhotoUrl(String bucket, String path, String key) async {
     try {
       final url = await _db.storage.from(bucket).createSignedUrl(path, 3600);
       _signedUrls[key] = (url: url, expires: DateTime.now().add(const Duration(minutes: 50)));
@@ -523,6 +536,15 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   Future<List<DiscoveryProfile>> discoveryFeed() => discoveryFeedFiltered(null);
 
   @override
+  Future<Set<String>> currentlyAvailableProfiles() async {
+    final rows = await _db.rpc('my_online_discovery_profiles') as List;
+    return {
+      for (final row in rows)
+        if (row is Map) '${row.values.first}' else '$row',
+    };
+  }
+
+  @override
   Future<List<DiscoveryProfile>> discoveryFeedFiltered(String? filter) async {
     final rows = filter == null
         ? await _db.rpc('discovery_feed', params: {'p_limit': 50}) as List
@@ -530,12 +552,15 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
     return [for (final r in rows) DiscoveryProfile.fromRow(Map<String, dynamic>.from(r as Map))];
   }
 
+  @Deprecated('Destiny is retired; the server denies this RPC.')
   @override
-  Future<List<DestinyRecommendation>> destinyRecommendations({Map<String, Object?> criteria = const {}, int limit = 5}) async {
-    final rows = await _db.rpc('destiny_recommendations', params: {
-      'p_criteria': criteria,
-      'p_limit': limit.clamp(1, 5),
-    }) as List;
+  Future<List<DestinyRecommendation>> destinyRecommendations({
+    Map<String, Object?> criteria = const {},
+    int limit = 5,
+  }) async {
+    final rows =
+        await _db.rpc('destiny_recommendations', params: {'p_criteria': criteria, 'p_limit': limit.clamp(1, 5)})
+            as List;
     return [for (final row in rows) DestinyRecommendation.fromRow(Map<String, dynamic>.from(row as Map))];
   }
 
@@ -1107,6 +1132,18 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
     await _db.rpc('hide_message', params: {'p_message': messageId});
   }
 
+  @override
+  Future<LiveKitCallCredentials> liveKitCallToken(String matchId, {required bool video}) async {
+    final response = await _db.functions.invoke(
+      'livekit-token',
+      body: {'match_id': matchId, 'call_type': video ? 'video' : 'audio'},
+    );
+    if (response.status < 200 || response.status >= 300 || response.data is! Map) {
+      throw Exception('CALL_SETUP_FAILED');
+    }
+    return LiveKitCallCredentials.fromJson(Map<String, dynamic>.from(response.data as Map));
+  }
+
   // ── Sécurité
   @override
   Future<void> block(String userId) async {
@@ -1377,6 +1414,26 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
           as Map,
     );
     return EventReservation.fromRow(result);
+  }
+
+  @override
+  Future<EventCheckout> startEventPayment(String eventId, int quantity, {String? promoCode}) async {
+    final response = await _db.functions.invoke(
+      'djomy-event-payment',
+      body: {'event_id': eventId, 'quantity': quantity, 'promo_code': promoCode},
+    );
+    if (response.status < 200 || response.status >= 300 || response.data is! Map) {
+      throw Exception('EVENT_PAYMENT_START_FAILED');
+    }
+    return EventCheckout.fromRow(Map<String, dynamic>.from(response.data as Map));
+  }
+
+  @override
+  Future<String> eventPaymentStatus(String reference) async {
+    final result = Map<String, dynamic>.from(
+      await _db.rpc('my_event_payment_status', params: {'p_reference': reference}) as Map,
+    );
+    return result['status'] as String? ?? 'pending_payment';
   }
 
   @override

@@ -489,7 +489,9 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
 
   /// Le membre fait défiler une carte pour lire le profil : c'est une vraie visite (statistiques du profil).
   void _onCardRead(DiscoveryProfile profile) {
-    if (_viewed.add(profile.id)) Session.read(context).repo.recordProfileView(profile.id);
+    if (_viewed.add(profile.id)) {
+      unawaited(Session.read(context).repo.recordProfileView(profile.id).catchError((_) {}));
+    }
   }
 
   void _openPremium() => Navigator.of(context).push(zRoute<void>(const PremiumScreen()));

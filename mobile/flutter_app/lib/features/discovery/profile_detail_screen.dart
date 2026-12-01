@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../app.dart';
@@ -56,9 +58,25 @@ class _ProfileDetailScreenState extends State<ProfileDetailScreen> {
           _detail = detail;
           _error = null;
         });
+        // Précharge quelques images autorisées de la galerie en cache privé ; l'ouverture de la photo suivante
+        // ne dépend ainsi plus de la génération d'une URL signée au moment du balayage.
+        for (final photo in detail.photos.where((photo) => !photo.isHidden).take(4)) {
+          final path = photo.isBlurred ? photo.blurPath : photo.path;
+          if (path != null) unawaited(_warmPhoto(path, blurred: photo.isBlurred));
+        }
       }
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
+    }
+  }
+
+  Future<void> _warmPhoto(String path, {required bool blurred}) async {
+    try {
+      final repo = Session.read(context).repo;
+      final url = repo.cachedPhotoUrl(path, blurred: blurred) ?? await repo.photoUrl(path, blurred: blurred);
+      if (url != null) await cacheZayaPhoto(url, path, blurred: blurred);
+    } catch (_) {
+      // Le préchargement est opportuniste ; il ne retarde jamais l'affichage ni l'ouverture d'une photo.
     }
   }
 

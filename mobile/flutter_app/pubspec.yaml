@@ -1,7 +1,7 @@
 name: zaya
 description: ZAYA — rencontres sérieuses en vue du mariage.
 publish_to: none
-version: 0.1.28+32
+version: 0.1.36+40
 
 environment:
   sdk: ^3.12.0
@@ -38,6 +38,9 @@ dependencies:
   google_mlkit_face_detection: 1.0.3
   google_mlkit_commons: 1.0.3
   speech_to_text: 7.5.0
+  flutter_tts: 4.2.5
+  model_viewer_plus: 1.10.0
+  livekit_client: 2.14.0
 
 dev_dependencies:
   flutter_test:
@@ -48,4 +51,6 @@ flutter:
   uses-material-design: true
   assets:
     - assets/brand/
+    - assets/destiny/
+    - assets/for_you/
     - assets/google_fonts/

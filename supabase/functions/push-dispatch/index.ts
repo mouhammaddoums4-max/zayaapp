@@ -8,6 +8,7 @@ type Signal = { user_id?: string; kind?: string; actor_id?: string | null; entit
 // Signaux qui méritent une alerte sonore ; les autres (photo, Premium, profil, visite, portefeuille) servent seulement
 // à synchroniser l'application en temps réel. Textes neutres : aucun nom ni contenu privé sur l'écran verrouillé.
 const NOTIFIED_KINDS: Record<string, { title: string; body: string }> = {
+  flower: { title: 'Compliment reçu', body: 'Quelqu’un vous a envoyé un compliment.' },
   message: { title: 'Nouveau message', body: 'Vous avez reçu un message.' },
   match: { title: 'Nouveau match', body: 'Une nouvelle rencontre vous attend.' },
   like: { title: 'Nouvel intérêt', body: 'Quelqu’un s’intéresse à votre profil.' },
@@ -20,7 +21,7 @@ const NOTIFIED_KINDS: Record<string, { title: string; body: string }> = {
 };
 
 const DEFAULT_NOTIFICATION_PREFERENCES: Record<string, boolean> = {
-  message: true, match: true, like: true, visit: true, premium: true, verification: true,
+  message: true, match: true, like: true, flower: true, visit: true, premium: true, verification: true,
 };
 
 Deno.serve(async (request) => {
@@ -63,16 +64,16 @@ Deno.serve(async (request) => {
     });
   }
 
+  let account: FirebaseServiceAccount;
   try {
-    let account: { client_email: string; private_key: string; project_id: string };
-    try {
-      account = JSON.parse(accountValue);
-    } catch {
-      throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON is not valid JSON');
-    }
-    if (!account.client_email || !account.private_key || !account.project_id) {
-      throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON lacks client_email, private_key or project_id');
-    }
+    account = parseFirebaseServiceAccount(accountValue);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'Invalid Firebase service account';
+    console.error('Push sender configuration is invalid', reason);
+    return new Response(reason, { status: 503 });
+  }
+
+  try {
     const accessToken = await getGoogleAccessToken(account);
     const tokenResponse = await fetch(
       `${supabaseUrl}/rest/v1/member_push_tokens?select=token&user_id=eq.${encodeURIComponent(signal.user_id)}`,
@@ -93,7 +94,7 @@ Deno.serve(async (request) => {
       : undefined;
     const unreadNotificationCount = await getUnreadNotificationCount(supabaseUrl, serviceRoleKey, signal.user_id);
 
-    const sourceName = ['message', 'match'].includes(signal.kind) && signal.actor_id
+    const sourceName = ['message', 'match', 'flower'].includes(signal.kind) && signal.actor_id
       ? await getProfileName(supabaseUrl, serviceRoleKey, signal.actor_id)
       : null;
     const notificationId = await getNotificationItemId(supabaseUrl, serviceRoleKey, signal);
@@ -138,7 +139,7 @@ Deno.serve(async (request) => {
       const code = providerError?.error?.details?.find((d) => d.errorCode)?.errorCode ?? providerError?.error?.status;
       console.error('FCM delivery failed', { httpStatus: result.status, providerStatus: code });
       // Téléphone désinstallé ou jeton périmé : on le retire, il ne recevra plus rien.
-      if (code === 'UNREGISTERED' || code === 'INVALID_ARGUMENT') {
+      if (code === 'UNREGISTERED') {
         await fetch(`${supabaseUrl}/rest/v1/member_push_tokens?token=eq.${encodeURIComponent(devices[i].token)}`, {
           method: 'DELETE',
           headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
@@ -159,6 +160,46 @@ Deno.serve(async (request) => {
     return new Response(`Push dispatch failed: ${reason}`, { status: 502 });
   }
 });
+
+type FirebaseServiceAccount = { client_email: string; private_key: string; project_id: string };
+
+function parseFirebaseServiceAccount(raw: string): FirebaseServiceAccount {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+    // Tolère une valeur copiée avec un niveau de guillemets JSON en trop.
+    if (typeof value === 'string') value = JSON.parse(value);
+  } catch {
+    throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON doit contenir le JSON du compte de service Firebase.');
+  }
+
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    const root = value as Record<string, unknown>;
+    const nested = root.service_account ?? root.serviceAccount;
+    const account = nested && typeof nested === 'object' && !Array.isArray(nested)
+      ? nested as Record<string, unknown>
+      : root;
+    const projectInfo = account.project_info && typeof account.project_info === 'object'
+      ? account.project_info as Record<string, unknown>
+      : undefined;
+    const clientEmail = account.client_email;
+    const privateKey = account.private_key;
+    const projectId = account.project_id ?? projectInfo?.project_id;
+    if (typeof clientEmail === 'string' && clientEmail.includes('@') &&
+        typeof privateKey === 'string' && privateKey.includes('PRIVATE KEY') &&
+        typeof projectId === 'string' && projectId.length > 0) {
+      return {
+        client_email: clientEmail,
+        private_key: privateKey.replace(/\\n/g, '\n'),
+        project_id: projectId,
+      };
+    }
+    if (account.project_info || account.client || account.api_key) {
+      throw new Error('La valeur Supabase est un google-services.json Android, pas un compte de service Firebase.');
+    }
+  }
+  throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON doit contenir client_email, private_key et project_id du compte de service Firebase.');
+}
 
 async function getUnreadMessageCount(baseUrl: string, serviceRoleKey: string, userId: string): Promise<number> {
   const response = await fetch(`${baseUrl}/rest/v1/rpc/unread_message_count`, {

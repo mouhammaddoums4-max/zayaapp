@@ -2,12 +2,13 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Enregistrement FCM Android. L'affichage des messages et de leurs bulles est assuré par le service Android natif.
-class PushNotifications {
+class PushNotifications with WidgetsBindingObserver {
   PushNotifications._();
   static final instance = PushNotifications._();
 
@@ -16,6 +17,8 @@ class PushNotifications {
   StreamSubscription<String>? _tokenSubscription;
   bool _ready = false;
   bool _starting = false;
+  String? _registeredUserId;
+  String? _registeredToken;
 
   static bool get _supportedMobile => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
@@ -42,13 +45,14 @@ class PushNotifications {
     try {
       await _ensureFirebase();
       final settings = await FirebaseMessaging.instance.requestPermission(alert: true, badge: true, sound: true);
-      final allowed = settings.authorizationStatus == AuthorizationStatus.authorized ||
+      final allowed =
+          settings.authorizationStatus == AuthorizationStatus.authorized ||
           settings.authorizationStatus == AuthorizationStatus.provisional;
       if (allowed) {
         final service = instance;
         service._ready = true;
-        service._tokenSubscription ??= FirebaseMessaging.instance.onTokenRefresh.listen(service._saveToken);
-        unawaited(FirebaseMessaging.instance.getToken().then(service._saveToken));
+        service._listenForTokenRefresh();
+        await service._syncToken();
       }
       return allowed;
     } catch (error) {
@@ -61,15 +65,35 @@ class PushNotifications {
   Future<void> attach(SupabaseClient db) async {
     if (!_supportedMobile || _authSubscription != null) return;
     _db = db;
+    WidgetsBinding.instance.addObserver(this);
     _authSubscription = db.auth.onAuthStateChange.listen((_) {
-      if (db.auth.currentUser == null) return;
+      if (db.auth.currentUser == null) {
+        _registeredUserId = null;
+        _registeredToken = null;
+        return;
+      }
       if (_ready) {
-        unawaited(FirebaseMessaging.instance.getToken().then(_saveToken));
+        unawaited(_syncToken());
       } else {
         unawaited(_enableForSignedInUser());
       }
     });
     if (db.auth.currentUser != null) await _enableForSignedInUser();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _db?.auth.currentUser != null) {
+      // Re-tente l'inscription après une reprise réseau ou un retour depuis les réglages Android.
+      unawaited(_syncToken());
+    }
+  }
+
+  void _listenForTokenRefresh() {
+    _tokenSubscription ??= FirebaseMessaging.instance.onTokenRefresh.listen(
+      (token) => unawaited(_saveToken(token)),
+      onError: (Object error) => debugPrint('ZAYA FCM token refresh failed (${error.runtimeType}).'),
+    );
   }
 
   Future<void> _enableForSignedInUser() async {
@@ -79,16 +103,14 @@ class PushNotifications {
     _starting = true;
     try {
       await _ensureFirebase();
-      final permission = await FirebaseMessaging.instance.requestPermission(
-        alert: true,
-        badge: true,
-        sound: true,
-      );
+      final permission = await FirebaseMessaging.instance.requestPermission(alert: true, badge: true, sound: true);
       if (permission.authorizationStatus == AuthorizationStatus.authorized ||
           permission.authorizationStatus == AuthorizationStatus.provisional) {
         _ready = true;
-        _tokenSubscription ??= FirebaseMessaging.instance.onTokenRefresh.listen(_saveToken);
-        await _saveToken(await FirebaseMessaging.instance.getToken());
+        _listenForTokenRefresh();
+        await _saveToken(await FirebaseMessaging.instance.getToken().timeout(const Duration(seconds: 20)));
+      } else {
+        _ready = false;
       }
     } catch (error) {
       // Une panne de notifications ne doit jamais empêcher l'ouverture de l'application.
@@ -98,12 +120,41 @@ class PushNotifications {
     }
   }
 
+  /// Répare aussi l'inscription au démarrage de session et à chaque retour au premier plan.
+  Future<void> _syncToken() async {
+    final db = _db;
+    if (db == null || db.auth.currentUser == null || _starting) return;
+    _starting = true;
+    try {
+      await _ensureFirebase();
+      final settings = await FirebaseMessaging.instance.getNotificationSettings();
+      final allowed =
+          settings.authorizationStatus == AuthorizationStatus.authorized ||
+          settings.authorizationStatus == AuthorizationStatus.provisional;
+      _ready = allowed;
+      if (!allowed) return;
+      _listenForTokenRefresh();
+      final token = await FirebaseMessaging.instance.getToken().timeout(const Duration(seconds: 20));
+      await _saveToken(token);
+    } catch (error) {
+      // L'échec réseau est réessayé à la prochaine reprise de l'application.
+      debugPrint('ZAYA push token sync failed (${error.runtimeType}).');
+    } finally {
+      _starting = false;
+    }
+  }
+
   Future<void> _saveToken(String? token) async {
     final db = _db;
     final userId = db?.auth.currentUser?.id;
     if (db == null || token == null || userId == null) return;
+    if (_registeredUserId == userId && _registeredToken == token) return;
     try {
-      await db.rpc('register_push_token', params: {'p_token': token, 'p_platform': Platform.isIOS ? 'ios' : 'android'});
+      await db
+          .rpc('register_push_token', params: {'p_token': token, 'p_platform': Platform.isIOS ? 'ios' : 'android'})
+          .timeout(const Duration(seconds: 15));
+      _registeredUserId = userId;
+      _registeredToken = token;
     } catch (error) {
       // Les notifications restent facultatives si la migration serveur n'est pas encore appliquée.
       debugPrint('ZAYA push token registration failed (${error.runtimeType}).');
@@ -117,6 +168,8 @@ class PushNotifications {
       final token = await FirebaseMessaging.instance.getToken().timeout(const Duration(seconds: 2));
       if (token != null) {
         await db.rpc('unregister_push_token', params: {'p_token': token}).timeout(const Duration(seconds: 2));
+        _registeredUserId = null;
+        _registeredToken = null;
       }
     } catch (_) {
       // La déconnexion continue même si Firebase est indisponible.

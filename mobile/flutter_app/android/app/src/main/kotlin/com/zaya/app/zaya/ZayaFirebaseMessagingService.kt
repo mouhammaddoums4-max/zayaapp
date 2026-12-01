@@ -21,8 +21,10 @@ class ZayaFirebaseMessagingService : FlutterFirebaseMessagingService() {
         val data = message.data
         val kind = data["kind"] ?: return
         val manager = getSystemService(NotificationManager::class.java)
+        ZayaNotificationChannels.createAll(this)
         val sourceName = data["source_name"]
         val title = when (kind) {
+            "call" -> sourceName?.let { "Appel de $it" } ?: "Appel ZAYA"
             "message" -> sourceName?.let { "Nouveau message de $it" } ?: "Nouveau message"
             "match" -> sourceName?.let { "Nouveau match avec $it" } ?: "Nouveau match"
             "like" -> "Nouvel intérêt"
@@ -30,30 +32,42 @@ class ZayaFirebaseMessagingService : FlutterFirebaseMessagingService() {
             else -> "Notification ZAYA"
         }
         val body = when (kind) {
+            "call" -> "Touchez pour rejoindre l’appel."
             "message" -> "Touchez pour ouvrir la conversation et répondre."
             "match" -> "Une nouvelle rencontre vous attend."
             "like" -> "Quelqu’un s’intéresse à votre profil."
             "verification" -> "Votre profil a été vérifié et validé. Il peut maintenant apparaître aux membres compatibles."
             else -> "Vous avez une nouvelle notification."
         }
+        val displayTitle = if (kind == "flower") sourceName?.let { "Compliment reçu de $it" } ?: "Compliment reçu" else title
+        val displayBody = if (kind == "flower") "Une personne vous a envoyé un compliment. Touchez pour le découvrir." else body
         val matchId = data["match_id"]
         val notificationItemId = data["notification_id"]
-        val notificationId = matchId?.hashCode() ?: kind.hashCode()
+        val notificationId = notificationItemId?.hashCode() ?: matchId?.hashCode() ?: kind.hashCode()
         val contentIntent = openIntent(kind, matchId, notificationItemId, false)
         val builder = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, MainActivity.CHANNEL_ID)
+            Notification.Builder(this, ZayaNotificationChannels.idForKind(kind))
         } else {
             Notification.Builder(this)
         })
             .setSmallIcon(R.drawable.ic_stat_notification)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setCategory(if (kind == "message") Notification.CATEGORY_MESSAGE else Notification.CATEGORY_SOCIAL)
+            .setContentTitle(displayTitle)
+            .setContentText(displayBody)
+            .setCategory(when (kind) {
+                "call" -> Notification.CATEGORY_CALL
+                "message" -> Notification.CATEGORY_MESSAGE
+                else -> Notification.CATEGORY_SOCIAL
+            })
             .setPriority(Notification.PRIORITY_HIGH)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setAutoCancel(true)
             .setNumber(data["unread_notification_count"]?.toIntOrNull() ?: data["unread_count"]?.toIntOrNull() ?: 1)
             .setContentIntent(contentIntent)
             .setDeleteIntent(dismissIntent(notificationId, "zaya-$kind-${matchId ?: ""}"))
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            builder.setDefaults(Notification.DEFAULT_ALL)
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && kind == "message") {
             val person = Person.Builder().setName(sourceName ?: "Nouveau message").build()

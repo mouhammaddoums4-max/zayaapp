@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../app.dart';
 import '../../core/geo_distance.dart';
@@ -90,62 +92,64 @@ class _EventsTabState extends State<EventsTab> {
 
   @override
   Widget build(BuildContext context) => FutureBuilder<({bool canManage, List<ZayaEvent> events})>(
-        future: _future,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done && !snapshot.hasError) {
-            return ListView.separated(
-              padding: EdgeInsets.zero,
-              itemCount: 4,
-              separatorBuilder: (_, __) => const SizedBox(height: 12),
-              itemBuilder: (_, __) => const Skeleton(height: 152, radius: 20),
-            );
-          }
-          if (snapshot.hasError || !snapshot.hasData) {
-            return EmptyState(
-              icon: Icons.wifi_off,
-              title: context.s.loadError,
-              message: friendlyError(snapshot.error ?? 'EVENTS_UNAVAILABLE'),
-              action: FilledButton(onPressed: _reload, child: Text(context.s.retry)),
-            );
-          }
-          final data = snapshot.data!;
-          final events = _category == 'all'
-              ? data.events
-              : data.events.where((event) => event.category == _category).toList(growable: false);
-          return Column(children: [
-            SizedBox(
-              height: 54,
-              child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                scrollDirection: Axis.horizontal,
-                children: [
-                  _categoryChip('all', context.s.eventCategoryAll),
-                  _categoryChip('rencontre', context.s.eventCategoryMeetup),
-                  _categoryChip('communaute', context.s.eventCategoryCommunity),
-                  _categoryChip('concert', context.s.eventCategoryConcert),
-                  _categoryChip('sortie', context.s.eventCategoryOuting),
-                  _categoryChip('autre', context.s.eventCategoryOther),
-                ],
-              ),
+    future: _future,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done && !snapshot.hasError) {
+        return ListView.separated(
+          padding: EdgeInsets.zero,
+          itemCount: 4,
+          separatorBuilder: (_, __) => const SizedBox(height: 12),
+          itemBuilder: (_, __) => const Skeleton(height: 152, radius: 20),
+        );
+      }
+      if (snapshot.hasError || !snapshot.hasData) {
+        return EmptyState(
+          icon: Icons.wifi_off,
+          title: context.s.loadError,
+          message: friendlyError(snapshot.error ?? 'EVENTS_UNAVAILABLE'),
+          action: FilledButton(onPressed: _reload, child: Text(context.s.retry)),
+        );
+      }
+      final data = snapshot.data!;
+      final events = _category == 'all'
+          ? data.events
+          : data.events.where((event) => event.category == _category).toList(growable: false);
+      return Column(
+        children: [
+          SizedBox(
+            height: 54,
+            child: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              scrollDirection: Axis.horizontal,
+              children: [
+                _categoryChip('all', context.s.eventCategoryAll),
+                _categoryChip('rencontre', context.s.eventCategoryMeetup),
+                _categoryChip('communaute', context.s.eventCategoryCommunity),
+                _categoryChip('concert', context.s.eventCategoryConcert),
+                _categoryChip('sortie', context.s.eventCategoryOuting),
+                _categoryChip('autre', context.s.eventCategoryOther),
+              ],
             ),
-            if (data.canManage)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(0, 0, 0, 8),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: _createEvent,
-                    icon: const Icon(Icons.add_rounded),
-                    label: Text(context.s.eventPublishAction),
-                  ),
+          ),
+          if (data.canManage)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(0, 0, 0, 8),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _createEvent,
+                  icon: const Icon(Icons.add_rounded),
+                  label: Text(context.s.eventPublishAction),
                 ),
               ),
-            Expanded(
-              child: RefreshIndicator(
-                color: ZColors.primary,
-                onRefresh: _reload,
-                child: events.isEmpty
-                    ? ListView(children: [
+            ),
+          Expanded(
+            child: RefreshIndicator(
+              color: ZColors.primary,
+              onRefresh: _reload,
+              child: events.isEmpty
+                  ? ListView(
+                      children: [
                         SizedBox(
                           height: MediaQuery.sizeOf(context).height * 0.55,
                           child: EmptyState(
@@ -154,41 +158,43 @@ class _EventsTabState extends State<EventsTab> {
                             message: context.s.eventEmptyBody,
                           ),
                         ),
-                      ])
-                    : ListenableBuilder(
-                        listenable: _ads,
-                        builder: (context, _) => ListView(
-                          padding: const EdgeInsets.fromLTRB(0, 12, 0, 24),
-                          children: [
-                            for (var index = 0; index < events.length; index++) ...[
-                              _EventCard(
-                                event: events[index],
-                                admin: data.canManage,
-                                onCancel: () => _cancelEvent(events[index]),
-                              ),
-                              if (_ads.slotAfter(index) case final slot?) ...[
-                                const SizedBox(height: 12),
-                                FeedAdSlot(ads: _ads, slot: slot),
-                              ],
-                              if (index + 1 < events.length) const SizedBox(height: 12),
+                      ],
+                    )
+                  : ListenableBuilder(
+                      listenable: _ads,
+                      builder: (context, _) => ListView(
+                        padding: const EdgeInsets.fromLTRB(0, 12, 0, 24),
+                        children: [
+                          for (var index = 0; index < events.length; index++) ...[
+                            _EventCard(
+                              event: events[index],
+                              admin: data.canManage,
+                              onCancel: () => _cancelEvent(events[index]),
+                            ),
+                            if (_ads.slotAfter(index) case final slot?) ...[
+                              const SizedBox(height: 12),
+                              FeedAdSlot(ads: _ads, slot: slot),
                             ],
+                            if (index + 1 < events.length) const SizedBox(height: 12),
                           ],
-                        ),
+                        ],
                       ),
-              ),
+                    ),
             ),
-          ]);
-        },
+          ),
+        ],
       );
+    },
+  );
 
   Widget _categoryChip(String key, String label) => Padding(
-        padding: const EdgeInsets.only(right: 8, top: 4, bottom: 4),
-        child: ChoiceChip(
-          label: Text(label),
-          selected: _category == key,
-          onSelected: (_) => setState(() => _category = key),
-        ),
-      );
+    padding: const EdgeInsets.only(right: 8, top: 4, bottom: 4),
+    child: ChoiceChip(
+      label: Text(label),
+      selected: _category == key,
+      onSelected: (_) => setState(() => _category = key),
+    ),
+  );
 }
 
 class _EventCard extends StatelessWidget {
@@ -200,85 +206,108 @@ class _EventCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-        margin: EdgeInsets.zero,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => Navigator.of(context).push<void>(zRoute<void>(EventDetailScreen(event: event))),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            SizedBox(
-              height: 150,
-              child: event.posterUrl == null
-                  ? const DecoratedBox(
-                      decoration: BoxDecoration(gradient: ZColors.brandGradient),
-                      child: Center(child: Icon(Icons.event_available_rounded, color: Colors.white, size: 48)),
-                    )
-                  : ZayaNetworkImage(
-                      url: event.posterUrl!,
-                      cacheKey: 'event-poster:${event.id}:${event.posterUrl}',
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const ColoredBox(
-                        color: ZColors.primarySoft,
-                        child: Center(child: Icon(Icons.event_rounded, color: ZColors.primary, size: 42)),
-                      ),
+    margin: EdgeInsets.zero,
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: () => Navigator.of(context).push<void>(zRoute<void>(EventDetailScreen(event: event))),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 150,
+            child: event.posterUrl == null
+                ? const DecoratedBox(
+                    decoration: BoxDecoration(gradient: ZColors.brandGradient),
+                    child: Center(child: Icon(Icons.event_available_rounded, color: Colors.white, size: 48)),
+                  )
+                : ZayaNetworkImage(
+                    url: event.posterUrl!,
+                    cacheKey: 'event-poster:${event.id}:${event.posterUrl}',
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const ColoredBox(
+                      color: ZColors.primarySoft,
+                      child: Center(child: Icon(Icons.event_rounded, color: ZColors.primary, size: 42)),
                     ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 8, 14),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                      decoration: BoxDecoration(color: ZColors.primarySoft, borderRadius: BorderRadius.circular(24)),
-                      child: Text(
-                        switch (event.category) {
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                        decoration: BoxDecoration(color: ZColors.primarySoft, borderRadius: BorderRadius.circular(24)),
+                        child: Text(switch (event.category) {
                           'rencontre' => context.s.eventCategoryMeetup,
                           'communaute' => context.s.eventCategoryCommunity,
                           'concert' => context.s.eventCategoryConcert,
                           'sortie' => context.s.eventCategoryOuting,
                           _ => context.s.eventCategoryOther,
-                        },
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(color: ZColors.primaryDark),
+                        }, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: ZColors.primaryDark)),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(event.title,
-                        maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium),
-                    const SizedBox(height: 5),
-                    Text('${formatDate(event.startsAt.toLocal())} · ${formatTime(event.startsAt.toLocal())}',
-                        style: Theme.of(context).textTheme.bodyMedium),
-                    const SizedBox(height: 3),
-                    Text('${event.city}, ${event.countryName} ${countryFlag(event.countryCode)}',
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyMedium),
-                    const SizedBox(height: 6),
-                    Text(
-                      event.ticketPriceGnf == 0
-                          ? context.s.eventFree
-                          : context.s.eventPriceGnf(_formatGnf(event.ticketPriceGnf)),
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(color: ZColors.primaryDark),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(context.s.eventSeatsAvailable(event.remainingSeats),
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall),
-                  ]),
+                      const SizedBox(height: 6),
+                      Text(
+                        event.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        '${formatDate(event.startsAt.toLocal())} · ${formatTime(event.startsAt.toLocal())}',
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${event.city}, ${event.countryName} ${countryFlag(event.countryCode)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        event.ticketPriceGnf == 0
+                            ? context.s.eventFree
+                            : context.s.eventPriceGnf(_formatGnf(event.ticketPriceGnf)),
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(color: ZColors.primaryDark),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        context.s.eventSeatsAvailable(event.remainingSeats),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelSmall,
+                      ),
+                    ],
+                  ),
                 ),
                 if (admin)
                   PopupMenuButton<String>(
                     onSelected: (_) => onCancel(),
-                    itemBuilder: (context) =>
-                        [PopupMenuItem(value: 'cancel', child: Text(context.s.eventCancelAction))],
+                    itemBuilder: (context) => [
+                      PopupMenuItem(value: 'cancel', child: Text(context.s.eventCancelAction)),
+                    ],
                   )
                 else
                   Padding(
                     padding: const EdgeInsets.only(top: 20, right: 8),
-                    child: Text(context.s.eventSeeDetails,
-                        style: Theme.of(context).textTheme.labelLarge?.copyWith(color: ZColors.primary)),
+                    child: Text(
+                      context.s.eventSeeDetails,
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(color: ZColors.primary),
+                    ),
                   ),
-              ]),
+              ],
             ),
-          ]),
-        ),
-      );
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class EventDetailScreen extends StatefulWidget {
@@ -289,27 +318,78 @@ class EventDetailScreen extends StatefulWidget {
   State<EventDetailScreen> createState() => _EventDetailScreenState();
 }
 
-class _EventDetailScreenState extends State<EventDetailScreen> {
+class _EventDetailScreenState extends State<EventDetailScreen> with WidgetsBindingObserver {
   final _promo = TextEditingController();
   int _quantity = 1;
   EventQuote? _quote;
   bool _quoting = false;
   bool _reserving = false;
+  bool _checkingPayment = false;
+  String? _pendingPaymentReference;
+  int _pendingPaymentQuantity = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _promo.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _pendingPaymentReference != null) {
+      unawaited(_checkPaymentStatus());
+    }
+  }
+
+  Future<void> _checkPaymentStatus() async {
+    final reference = _pendingPaymentReference;
+    if (reference == null || _checkingPayment) return;
+    _checkingPayment = true;
+    try {
+      final status = await Session.read(context).repo.eventPaymentStatus(reference);
+      if (!mounted) return;
+      if (status == 'paid') {
+        final quantity = _pendingPaymentQuantity;
+        setState(() {
+          _pendingPaymentReference = null;
+          _pendingPaymentQuantity = 0;
+        });
+        await showDialog<void>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            icon: const Icon(Icons.confirmation_number_rounded, color: ZColors.primary),
+            title: Text(dialogContext.s.eventReservationConfirmed),
+            content: Text(context.s.eventReservationReference(reference, quantity)),
+            actions: [FilledButton(onPressed: () => Navigator.pop(dialogContext), child: Text(dialogContext.s.close))],
+          ),
+        );
+      } else if (status == 'failed' || status == 'cancelled' || status == 'refunded') {
+        setState(() {
+          _pendingPaymentReference = null;
+          _pendingPaymentQuantity = 0;
+        });
+        showZayaSnack(context, context.s.eventPaymentFailed, error: true);
+      }
+    } catch (_) {
+      // Le statut reste vérifiable au prochain retour dans l'application.
+    } finally {
+      _checkingPayment = false;
+    }
   }
 
   Future<void> _applyPromo() async {
     setState(() => _quoting = true);
     try {
-      final quote = await Session.read(context).repo.eventQuote(
-            widget.event.id,
-            _quantity,
-            promoCode: _promo.text.trim().isEmpty ? null : _promo.text.trim(),
-          );
+      final quote = await Session.read(
+        context,
+      ).repo.eventQuote(widget.event.id, _quantity, promoCode: _promo.text.trim().isEmpty ? null : _promo.text.trim());
       if (mounted) setState(() => _quote = quote);
     } catch (error) {
       if (mounted) showZayaSnack(context, friendlyError(error), error: true);
@@ -322,23 +402,36 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     final repo = Session.read(context).repo;
     final promoCode = _promo.text.trim().isEmpty ? null : _promo.text.trim();
     final paymentUnavailableMessage = context.s.eventPaymentUnavailable;
+    final paymentsEnabled = Session.read(context).publicConfigCache['event_ticket_payments_enabled'] == true;
     setState(() => _reserving = true);
     try {
-      final quote = await repo.eventQuote(
-        widget.event.id,
-        _quantity,
-        promoCode: promoCode,
-      );
+      final quote = await repo.eventQuote(widget.event.id, _quantity, promoCode: promoCode);
       if (quote.totalGnf > 0) {
         if (!mounted) return;
-        showZayaSnack(context, paymentUnavailableMessage, error: true);
+        if (!paymentsEnabled || repo.isDemo) {
+          showZayaSnack(context, paymentUnavailableMessage, error: true);
+          return;
+        }
+        final checkout = await repo.startEventPayment(widget.event.id, _quantity, promoCode: promoCode);
+        final checkoutUri = Uri.tryParse(checkout.checkoutUrl);
+        if (checkoutUri == null || checkoutUri.scheme != 'https') {
+          showZayaSnack(context, paymentUnavailableMessage, error: true);
+          return;
+        }
+        setState(() {
+          _pendingPaymentReference = checkout.reference;
+          _pendingPaymentQuantity = checkout.quantity;
+        });
+        final opened = await launchUrl(checkoutUri, mode: LaunchMode.externalApplication);
+        if (!mounted) return;
+        if (!opened) {
+          showZayaSnack(context, paymentUnavailableMessage, error: true);
+          return;
+        }
+        showZayaSnack(context, context.s.eventPaymentPending);
         return;
       }
-      final reservation = await repo.reserveFreeEvent(
-        widget.event.id,
-        _quantity,
-        promoCode: promoCode,
-      );
+      final reservation = await repo.reserveFreeEvent(widget.event.id, _quantity, promoCode: promoCode);
       if (!mounted) return;
       await showDialog<void>(
         context: context,
@@ -360,100 +453,129 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   Widget build(BuildContext context) {
     final event = widget.event;
     final quote = _quote;
-    final canReserveFree = (quote?.totalGnf ?? event.ticketPriceGnf) == 0;
+    final isFree = (quote?.totalGnf ?? event.ticketPriceGnf) == 0;
+    final paymentsEnabled = Session.read(context).publicConfigCache['event_ticket_payments_enabled'] == true;
+    final canContinue = isFree || (paymentsEnabled && !Session.read(context).repo.isDemo);
     final flag = countryFlag(event.countryCode);
     return Scaffold(
-      body: CustomScrollView(slivers: [
-        SliverAppBar(
-          expandedHeight: 300,
-          pinned: true,
-          flexibleSpace: FlexibleSpaceBar(
-            background: event.posterUrl == null
-                ? const DecoratedBox(
-                    decoration: BoxDecoration(gradient: ZColors.brandGradient),
-                    child: Center(child: Icon(Icons.event_available_rounded, color: Colors.white, size: 64)),
-                  )
-                : ZayaNetworkImage(
-                    url: event.posterUrl!,
-                    cacheKey: 'event-poster:${event.id}:${event.posterUrl}',
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const ColoredBox(color: ZColors.primarySoft)),
+      body: CustomScrollView(
+        slivers: [
+          SliverAppBar(
+            expandedHeight: 300,
+            pinned: true,
+            flexibleSpace: FlexibleSpaceBar(
+              background: event.posterUrl == null
+                  ? const DecoratedBox(
+                      decoration: BoxDecoration(gradient: ZColors.brandGradient),
+                      child: Center(child: Icon(Icons.event_available_rounded, color: Colors.white, size: 64)),
+                    )
+                  : ZayaNetworkImage(
+                      url: event.posterUrl!,
+                      cacheKey: 'event-poster:${event.id}:${event.posterUrl}',
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const ColoredBox(color: ZColors.primarySoft),
+                    ),
+            ),
           ),
-        ),
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
-          sliver: SliverList.list(children: [
-            Text(event.title, style: Theme.of(context).textTheme.headlineMedium),
-            const SizedBox(height: 14),
-            _DetailLine(
-                icon: Icons.calendar_month_outlined,
-                text: '${formatDate(event.startsAt.toLocal())} · ${formatTime(event.startsAt.toLocal())}'),
-            _DetailLine(icon: Icons.place_outlined, text: '${event.city}, ${event.countryName} $flag'),
-            _DetailLine(icon: Icons.people_alt_outlined, text: context.s.eventSeatsAvailable(event.remainingSeats)),
-            const SizedBox(height: 18),
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(color: ZColors.primarySoft, borderRadius: BorderRadius.circular(20)),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(context.s.eventAboutTitle, style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 8),
-                Text(event.description, style: Theme.of(context).textTheme.bodyLarge),
-              ]),
-            ),
-            const SizedBox(height: 18),
-            Text(context.s.eventTicketsTitle, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 8),
-            Text(context.s.eventPriceGnf(_formatGnf(event.ticketPriceGnf)),
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(color: ZColors.primaryDark)),
-            const SizedBox(height: 10),
-            DropdownButtonFormField<int>(
-              initialValue: _quantity,
-              decoration: InputDecoration(labelText: context.s.eventQuantity),
-              items: [for (var count = 1; count <= 8; count++) DropdownMenuItem(value: count, child: Text('$count'))],
-              onChanged: (value) => setState(() {
-                _quantity = value ?? 1;
-                _quote = null;
-              }),
-            ),
-            const SizedBox(height: 10),
-            Row(children: [
-              Expanded(
-                child: TextField(
-                  controller: _promo,
-                  textCapitalization: TextCapitalization.characters,
-                  decoration: InputDecoration(labelText: context.s.eventPromoCodeField),
-                  onChanged: (_) => setState(() => _quote = null),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+            sliver: SliverList.list(
+              children: [
+                Text(event.title, style: Theme.of(context).textTheme.headlineMedium),
+                const SizedBox(height: 14),
+                _DetailLine(
+                  icon: Icons.calendar_month_outlined,
+                  text: '${formatDate(event.startsAt.toLocal())} · ${formatTime(event.startsAt.toLocal())}',
                 ),
-              ),
-              const SizedBox(width: 10),
-              OutlinedButton(onPressed: _quoting ? null : _applyPromo, child: Text(context.s.eventApplyPromo)),
-            ]),
-            if (quote != null) ...[
-              const SizedBox(height: 10),
-              Text(quote.promoValid ? context.s.eventPromoApplied : context.s.eventPromoInvalid,
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodyMedium
-                      ?.copyWith(color: quote.promoValid ? ZColors.success : ZColors.danger)),
-              const SizedBox(height: 4),
-              Text(context.s.eventTotalGnf(_formatGnf(quote.totalGnf)), style: Theme.of(context).textTheme.titleMedium),
-            ],
-            const SizedBox(height: 12),
-            if (!canReserveFree)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(context.s.eventPaymentUnavailable, style: Theme.of(context).textTheme.bodySmall),
-              ),
-            FilledButton.icon(
-              onPressed: _reserving || !canReserveFree ? null : _reserve,
-              icon: _reserving
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.confirmation_number_outlined),
-              label: Text(canReserveFree ? context.s.eventReserveButton : context.s.eventBuyButton),
+                _DetailLine(icon: Icons.place_outlined, text: '${event.city}, ${event.countryName} $flag'),
+                _DetailLine(icon: Icons.people_alt_outlined, text: context.s.eventSeatsAvailable(event.remainingSeats)),
+                const SizedBox(height: 18),
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(color: ZColors.primarySoft, borderRadius: BorderRadius.circular(20)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(context.s.eventAboutTitle, style: Theme.of(context).textTheme.titleMedium),
+                      const SizedBox(height: 8),
+                      Text(event.description, style: Theme.of(context).textTheme.bodyLarge),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Text(context.s.eventTicketsTitle, style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 8),
+                Text(
+                  context.s.eventPriceGnf(_formatGnf(event.ticketPriceGnf)),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(color: ZColors.primaryDark),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<int>(
+                  initialValue: _quantity,
+                  decoration: InputDecoration(labelText: context.s.eventQuantity),
+                  items: [
+                    for (var count = 1; count <= 8; count++) DropdownMenuItem(value: count, child: Text('$count')),
+                  ],
+                  onChanged: (value) => setState(() {
+                    _quantity = value ?? 1;
+                    _quote = null;
+                  }),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _promo,
+                        textCapitalization: TextCapitalization.characters,
+                        decoration: InputDecoration(labelText: context.s.eventPromoCodeField),
+                        onChanged: (_) => setState(() => _quote = null),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    OutlinedButton(onPressed: _quoting ? null : _applyPromo, child: Text(context.s.eventApplyPromo)),
+                  ],
+                ),
+                if (quote != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    quote.promoValid ? context.s.eventPromoApplied : context.s.eventPromoInvalid,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodyMedium?.copyWith(color: quote.promoValid ? ZColors.success : ZColors.danger),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    context.s.eventTotalGnf(_formatGnf(quote.totalGnf)),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ],
+                const SizedBox(height: 12),
+                if (!canContinue)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(context.s.eventPaymentUnavailable, style: Theme.of(context).textTheme.bodySmall),
+                  ),
+                if (_pendingPaymentReference != null) ...[
+                  const SizedBox(height: 6),
+                  OutlinedButton.icon(
+                    onPressed: _checkingPayment ? null : _checkPaymentStatus,
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: Text(context.s.eventPaymentVerify),
+                  ),
+                ],
+                FilledButton.icon(
+                  onPressed: _reserving || !canContinue ? null : _reserve,
+                  icon: _reserving
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.confirmation_number_outlined),
+                  label: Text(isFree ? context.s.eventReserveButton : context.s.eventBuyButton),
+                ),
+              ],
             ),
-          ]),
-        ),
-      ]),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -465,13 +587,15 @@ class _DetailLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Row(children: [
-          Icon(icon, color: ZColors.primary),
-          const SizedBox(width: 10),
-          Expanded(child: Text(text, style: Theme.of(context).textTheme.bodyLarge)),
-        ]),
-      );
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Row(
+      children: [
+        Icon(icon, color: ZColors.primary),
+        const SizedBox(width: 10),
+        Expanded(child: Text(text, style: Theme.of(context).textTheme.bodyLarge)),
+      ],
+    ),
+  );
 }
 
 class EventEditorScreen extends StatefulWidget {
@@ -598,125 +722,135 @@ class _EventEditorScreenState extends State<EventEditorScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(context.s.eventCreateTitle)),
-        body: Form(
-          key: _formKey,
-          child: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 24), children: [
-            TextFormField(
-                controller: _title,
-                maxLength: 100,
-                decoration: InputDecoration(labelText: context.s.eventTitleField),
-                validator: _requiredText),
-            TextFormField(
-                controller: _description,
-                minLines: 3,
-                maxLines: 6,
-                maxLength: 3000,
-                decoration: InputDecoration(labelText: context.s.eventDescriptionField),
-                validator: _requiredText),
-            TextFormField(
-                controller: _city,
-                decoration: InputDecoration(labelText: context.s.eventCityField),
-                validator: _requiredText),
-            TextFormField(
-                controller: _country,
-                maxLength: 2,
-                decoration: InputDecoration(labelText: context.s.eventCountryField),
-                validator: _requiredText),
-            DropdownButtonFormField<String>(
-              initialValue: _category,
-              decoration: InputDecoration(labelText: context.s.eventCategoryAll),
-              items: [
-                DropdownMenuItem(value: 'concert', child: Text(context.s.eventCategoryConcert)),
-                DropdownMenuItem(value: 'rencontre', child: Text(context.s.eventCategoryMeetup)),
-                DropdownMenuItem(value: 'communaute', child: Text(context.s.eventCategoryCommunity)),
-                DropdownMenuItem(value: 'sortie', child: Text(context.s.eventCategoryOuting)),
-                DropdownMenuItem(value: 'autre', child: Text(context.s.eventCategoryOther)),
-              ],
-              onChanged: (value) => setState(() => _category = value ?? 'concert'),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: _saving ? null : _choosePoster,
-              icon: const Icon(Icons.add_photo_alternate_outlined),
-              label: Text(_posterBytes == null ? context.s.eventPosterPick : context.s.eventPosterSelected),
-            ),
-            if (_posterBytes != null) ...[
-              const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: Image.memory(_posterBytes!, height: 140, width: double.infinity, fit: BoxFit.cover),
-              ),
+    appBar: AppBar(title: Text(context.s.eventCreateTitle)),
+    body: Form(
+      key: _formKey,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        children: [
+          TextFormField(
+            controller: _title,
+            maxLength: 100,
+            decoration: InputDecoration(labelText: context.s.eventTitleField),
+            validator: _requiredText,
+          ),
+          TextFormField(
+            controller: _description,
+            minLines: 3,
+            maxLines: 6,
+            maxLength: 3000,
+            decoration: InputDecoration(labelText: context.s.eventDescriptionField),
+            validator: _requiredText,
+          ),
+          TextFormField(
+            controller: _city,
+            decoration: InputDecoration(labelText: context.s.eventCityField),
+            validator: _requiredText,
+          ),
+          TextFormField(
+            controller: _country,
+            maxLength: 2,
+            decoration: InputDecoration(labelText: context.s.eventCountryField),
+            validator: _requiredText,
+          ),
+          DropdownButtonFormField<String>(
+            initialValue: _category,
+            decoration: InputDecoration(labelText: context.s.eventCategoryAll),
+            items: [
+              DropdownMenuItem(value: 'concert', child: Text(context.s.eventCategoryConcert)),
+              DropdownMenuItem(value: 'rencontre', child: Text(context.s.eventCategoryMeetup)),
+              DropdownMenuItem(value: 'communaute', child: Text(context.s.eventCategoryCommunity)),
+              DropdownMenuItem(value: 'sortie', child: Text(context.s.eventCategoryOuting)),
+              DropdownMenuItem(value: 'autre', child: Text(context.s.eventCategoryOther)),
             ],
-            TextFormField(
-              controller: _poster,
-              keyboardType: TextInputType.url,
-              decoration: InputDecoration(labelText: context.s.eventPosterUrl),
-              validator: (value) =>
-                  value == null || value.trim().isEmpty || _isHttpsUrl(value) ? null : context.s.eventPosterInvalid,
+            onChanged: (value) => setState(() => _category = value ?? 'concert'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _saving ? null : _choosePoster,
+            icon: const Icon(Icons.add_photo_alternate_outlined),
+            label: Text(_posterBytes == null ? context.s.eventPosterPick : context.s.eventPosterSelected),
+          ),
+          if (_posterBytes != null) ...[
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Image.memory(_posterBytes!, height: 140, width: double.infinity, fit: BoxFit.cover),
             ),
-            const SizedBox(height: 6),
-            OutlinedButton.icon(
-              onPressed: _chooseDate,
-              icon: const Icon(Icons.calendar_month_outlined),
-              label: Text('${context.s.eventDateField} · ${formatDate(_startsAt)} · ${formatTime(_startsAt)}'),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _price,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(labelText: context.s.eventPriceField),
-              validator: (value) {
-                final amount = int.tryParse((value ?? '').trim());
-                return amount == null || amount < 0 ? context.s.eventPriceInvalid : null;
-              },
-            ),
-            TextFormField(
-              controller: _capacity,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(labelText: context.s.eventCapacityField),
-              validator: (value) => int.tryParse((value ?? '').trim()) == null || int.parse(value!.trim()) < 1
-                  ? context.s.eventCapacityInvalid
-                  : null,
-            ),
-            const SizedBox(height: 12),
-            Text(context.s.eventPromoSection, style: Theme.of(context).textTheme.titleMedium),
-            TextFormField(
-                controller: _promo,
-                textCapitalization: TextCapitalization.characters,
-                decoration: InputDecoration(labelText: context.s.eventPromoCodeField)),
-            TextFormField(
-                controller: _discount,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(labelText: context.s.eventPromoPercentField),
-                validator: (value) {
-                  final codeIsEmpty = _promo.text.trim().isEmpty;
-                  final percentIsEmpty = (value ?? '').trim().isEmpty;
-                  if (codeIsEmpty && percentIsEmpty) return null;
-                  if (codeIsEmpty || percentIsEmpty) return context.s.eventPromoPercentInvalid;
-                  final percent = int.tryParse((value ?? '').trim());
-                  return percent == null || percent < 1 || percent > 100 ? context.s.eventPromoPercentInvalid : null;
-                }),
-            TextFormField(
-                controller: _promoLimit,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(labelText: context.s.eventPromoLimitField),
-                validator: (value) {
-                  if ((value ?? '').trim().isEmpty) return null;
-                  final limit = int.tryParse(value!.trim());
-                  return limit == null || limit < 1 ? context.s.eventPromoLimitInvalid : null;
-                }),
-            const SizedBox(height: 20),
-            FilledButton.icon(
-              onPressed: _saving ? null : _save,
-              icon: _saving
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.publish_rounded),
-              label: Text(context.s.eventPublishButton),
-            ),
-          ]),
-        ),
-      );
+          ],
+          TextFormField(
+            controller: _poster,
+            keyboardType: TextInputType.url,
+            decoration: InputDecoration(labelText: context.s.eventPosterUrl),
+            validator: (value) =>
+                value == null || value.trim().isEmpty || _isHttpsUrl(value) ? null : context.s.eventPosterInvalid,
+          ),
+          const SizedBox(height: 6),
+          OutlinedButton.icon(
+            onPressed: _chooseDate,
+            icon: const Icon(Icons.calendar_month_outlined),
+            label: Text('${context.s.eventDateField} · ${formatDate(_startsAt)} · ${formatTime(_startsAt)}'),
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: _price,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(labelText: context.s.eventPriceField),
+            validator: (value) {
+              final amount = int.tryParse((value ?? '').trim());
+              return amount == null || amount < 0 ? context.s.eventPriceInvalid : null;
+            },
+          ),
+          TextFormField(
+            controller: _capacity,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(labelText: context.s.eventCapacityField),
+            validator: (value) => int.tryParse((value ?? '').trim()) == null || int.parse(value!.trim()) < 1
+                ? context.s.eventCapacityInvalid
+                : null,
+          ),
+          const SizedBox(height: 12),
+          Text(context.s.eventPromoSection, style: Theme.of(context).textTheme.titleMedium),
+          TextFormField(
+            controller: _promo,
+            textCapitalization: TextCapitalization.characters,
+            decoration: InputDecoration(labelText: context.s.eventPromoCodeField),
+          ),
+          TextFormField(
+            controller: _discount,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(labelText: context.s.eventPromoPercentField),
+            validator: (value) {
+              final codeIsEmpty = _promo.text.trim().isEmpty;
+              final percentIsEmpty = (value ?? '').trim().isEmpty;
+              if (codeIsEmpty && percentIsEmpty) return null;
+              if (codeIsEmpty || percentIsEmpty) return context.s.eventPromoPercentInvalid;
+              final percent = int.tryParse((value ?? '').trim());
+              return percent == null || percent < 1 || percent > 100 ? context.s.eventPromoPercentInvalid : null;
+            },
+          ),
+          TextFormField(
+            controller: _promoLimit,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(labelText: context.s.eventPromoLimitField),
+            validator: (value) {
+              if ((value ?? '').trim().isEmpty) return null;
+              final limit = int.tryParse(value!.trim());
+              return limit == null || limit < 1 ? context.s.eventPromoLimitInvalid : null;
+            },
+          ),
+          const SizedBox(height: 20),
+          FilledButton.icon(
+            onPressed: _saving ? null : _save,
+            icon: _saving
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.publish_rounded),
+            label: Text(context.s.eventPublishButton),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 bool _isHttpsUrl(String raw) {

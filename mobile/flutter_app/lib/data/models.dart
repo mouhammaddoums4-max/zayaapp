@@ -419,9 +419,9 @@ class DestinyRecommendation {
   final List<String> reasons;
 
   factory DestinyRecommendation.fromRow(Map<String, dynamic> row) => DestinyRecommendation(
-        profile: DiscoveryProfile.fromRow(row),
-        reasons: List<String>.from(row['reasons'] as List? ?? const <String>[]),
-      );
+    profile: DiscoveryProfile.fromRow(row),
+    reasons: List<String>.from(row['reasons'] as List? ?? const <String>[]),
+  );
 }
 
 class ProfileVisitor {
@@ -524,6 +524,20 @@ class EventReservation {
 
   factory EventReservation.fromRow(Map<String, dynamic> row) =>
       EventReservation(reference: row['reference'] as String, quantity: (row['quantity'] as num).toInt());
+}
+
+class EventCheckout {
+  const EventCheckout({required this.reference, required this.quantity, required this.checkoutUrl});
+
+  final String reference;
+  final int quantity;
+  final String checkoutUrl;
+
+  factory EventCheckout.fromRow(Map<String, dynamic> row) => EventCheckout(
+    reference: row['reference'] as String,
+    quantity: (row['quantity'] as num).toInt(),
+    checkoutUrl: row['checkout_url'] as String,
+  );
 }
 
 class ProfilePhoto {
@@ -743,6 +757,15 @@ class LikeQuota {
   final int limit;
   final int remaining;
   final DateTime resetsAt;
+}
+
+class LiveKitCallCredentials {
+  const LiveKitCallCredentials({required this.serverUrl, required this.token});
+  final String serverUrl;
+  final String token;
+
+  factory LiveKitCallCredentials.fromJson(Map<String, dynamic> json) =>
+      LiveKitCallCredentials(serverUrl: json['server_url'] as String, token: json['token'] as String);
 }
 
 class MatchSummary {

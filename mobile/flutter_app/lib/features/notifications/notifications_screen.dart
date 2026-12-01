@@ -22,8 +22,7 @@ import '../profile/verification_screen.dart';
 import 'notification_settings_screen.dart';
 import 'notifications_service.dart';
 
-/// Centre de notifications membre et système. Les annonces système sont publiées par l'administration et leur
-/// état de lecture reste indépendant pour chaque compte.
+/// Centre des notifications liées à l'activité du membre. Les annonces de l'équipe sont dans ZAYA Broadcast.
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key, this.service});
   final NotificationsService? service;
@@ -45,7 +44,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> with WidgetsB
     // Une notification qui arrive pendant que l'écran est ouvert s'affiche aussitôt.
     if (widget.service == null) {
       _live = Session.read(context).signals.listen((kind) {
-        if (mounted && const {'like', 'match', 'message', 'visit', 'premium', 'verification'}.contains(kind)) _reload();
+        if (mounted && const {'like', 'flower', 'match', 'message', 'visit', 'premium', 'verification'}.contains(kind)) _reload();
       });
     }
   }
@@ -59,7 +58,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> with WidgetsB
 
   Future<_NotificationPageData> _load() async {
     final shouldReadPermission = widget.service == null && !Session.read(context).repo.isDemo;
-    final items = await _service.list();
+    final items = (await _service.list()).where((item) => !item.system).toList();
     var canManage = false;
     try {
       canManage = await _service.canManage();
@@ -181,7 +180,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> with WidgetsB
       }
       return;
     }
-    if (n.kind == 'like') {
+    if (n.kind == 'like' || n.kind == 'flower') {
       final navigator = Navigator.of(context);
       await navigator.push(MaterialPageRoute<void>(builder: (_) => LikesScreen(onDiscover: navigator.pop)));
       return;
@@ -357,6 +356,12 @@ class _NotificationTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.s;
     final (IconData memberIcon, String memberText) = switch (item.kind) {
+      'flower' => (
+          Icons.local_florist_rounded,
+          item.sourceName == null
+              ? s.flowerComplimentReceivedTitle
+              : '${s.flowerComplimentReceivedTitle} : ${item.sourceName}',
+        ),
       'like' => (Icons.favorite_rounded, s.notifLike(item.count)),
       'match' => (
           Icons.diversity_1_rounded,

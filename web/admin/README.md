@@ -17,7 +17,13 @@ La construction statique se fait avec `npm run build` et produit `dist/`. Aucun 
 - Publication d’événements gratuits, codes promotionnels et annulation.
 - Publication et archivage de notifications système générales.
 - Réglages admin de Destiny, Magic, compléments Fleur et poids explicables.
+- Tableau de bord visuel avec indicateurs agrégés, recherche des membres par nom, numéro ou identifiant, et file de photos regroupée par membre avec validation multiple.
+- Assistant IA ZAYA pour l’analyse et la préparation de brouillons de campagnes / notifications. Il ne publie rien et n’obtient pas accès aux photos, messages, coordonnées ou données sensibles.
 - La Communauté est désactivée et son historique reste conservé.
 - La vente payante de billets et les achats Boost restent bloqués tant qu’un prestataire, les montants et les règles commerciales n’ont pas été configurés.
 
 Les appels privilégiés sont des RPC Supabase qui contrôlent le rôle serveur. Les contrôles de l’interface ne remplacent jamais les règles de la base.
+
+## Assistant IA
+
+L’Edge Function admin-assistant vérifie la session et le rôle côté Supabase, puis utilise uniquement les compteurs agrégés du tableau de bord. La clé du fournisseur ne doit jamais être placée dans le navigateur ni dans Git. L’assistant reste inactif tant que les secrets OPENAI_API_KEY et OPENAI_MODEL ne sont pas configurés dans les secrets Edge Functions. Leur configuration active les appels facturables du fournisseur ; le modèle et le budget doivent être choisis par le propriétaire. Sans ces secrets, aucun texte n’est envoyé à un fournisseur d’IA.

@@ -9,8 +9,7 @@ import 'settings_widgets.dart';
 import 'support_screens.dart';
 
 /// Langue de l'interface (CARTE_ECRANS F14, cahier des charges §22.15).
-/// Une langue est proposée si elle est entièrement traduite dans l'application **et** activée par
-/// l'administration (`app_config.active_languages`, §22.16). Les autres restent visibles, « bientôt disponibles ».
+/// Une langue est proposée si elle est entièrement traduite et activée. L'anglais est actif à la demande du propriétaire.
 class LanguageScreen extends StatefulWidget {
   const LanguageScreen({super.key});
 
@@ -39,7 +38,8 @@ class _LanguageScreenState extends State<LanguageScreen> {
     }
   }
 
-  bool _available(AppLanguage l) => l.isTranslated && (_active == null || _active!.contains(l.code));
+  bool _available(AppLanguage l) => l.isTranslated &&
+      (l == AppLanguage.en || _active == null || _active!.contains(l.code));
 
   @override
   Widget build(BuildContext context) {
@@ -55,6 +55,21 @@ class _LanguageScreenState extends State<LanguageScreen> {
           child: Text(s.languageIntro, style: Theme.of(context).textTheme.bodyLarge),
         ),
         SettingsGroup(children: [
+          SettingsTile(
+            icon: controller.followsSystem ? Icons.phone_android_rounded : Icons.phone_android_outlined,
+            title: s.languageFollowPhone,
+            subtitle: s.languagePhoneCurrent(s.languageName(AppLanguage.fromCode(
+                  WidgetsBinding.instance.platformDispatcher.locale.languageCode,
+                ) ?? AppLanguage.fr)),
+            enabled: true,
+            trailing: controller.followsSystem
+                ? const Icon(Icons.check, color: ZColors.primary)
+                : const Icon(Icons.radio_button_unchecked_rounded),
+            onTap: () async {
+              await controller.followSystem();
+              if (context.mounted) showZayaSnack(context, LanguageController.stringsFor(controller.language).languageChanged);
+            },
+          ),
           for (final l in AppLanguage.values)
             _LanguageTile(
               language: l,

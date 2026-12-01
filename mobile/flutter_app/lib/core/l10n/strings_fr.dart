@@ -405,6 +405,40 @@ class ZStringsFr extends ZStrings {
   @override
   String get planMySubscription => 'Mon abonnement';
   @override
+  String get premiumPageTitle => 'ZAYA Premium';
+  @override
+  String get premiumIntroTitle => 'Plus de choix pour construire une belle rencontre';
+  @override
+  String get premiumIntroBody =>
+      'Des outils pour personnaliser ta découverte et mieux suivre ton profil. Les fonctions essentielles de ZAYA restent accessibles à tous.';
+  @override
+  String get premiumPersonalizeTitle => 'Personnaliser ta recherche';
+  @override
+  String get premiumRevealFiltersTitle => 'Affiner tes préférences';
+  @override
+  String get premiumRevealFiltersBody => 'Retrouve les critères que tu as choisis pour guider ta découverte.';
+  @override
+  String get premiumAdvancedFiltersTitle => 'Filtres détaillés';
+  @override
+  String get premiumAdvancedFiltersBody => 'Ajoute des critères disponibles dans les préférences ZAYA.';
+  @override
+  String get premiumStandOutTitle => 'Te faire remarquer';
+  @override
+  String get premiumBoostTitle => 'Booster ton profil';
+  @override
+  String get premiumBoostBody => 'Mets ton profil en avant auprès de membres compatibles.';
+  @override
+  String get premiumInterestTitle => 'Mieux suivre ton activité';
+  @override
+  String get premiumVisitsTitle => 'Visites de ton profil';
+  @override
+  String get premiumVisitsBody => 'Retrouve les personnes qui ont consulté ton profil.';
+  @override
+  String get premiumCompareTitle => 'Comparer les avantages';
+  @override
+  String get premiumPaymentsPaused =>
+      'Les abonnements ne sont pas encore disponibles. Les formules et leurs tarifs seront affichés avant l’ouverture des achats.';
+  @override
   String get likesLeftTitle => 'Swipes restants';
   @override
   String likesRenewAt(String time) => 'nouvelle période à $time';
@@ -421,7 +455,7 @@ class ZStringsFr extends ZStrings {
   @override
   String flowerComplimentSentTo(String name) => 'Envoyé à $name.';
   @override
-  String get flowerComplimentReceivedTitle => 'Fleurs et compliments reçus';
+  String get flowerComplimentReceivedTitle => 'Compliment reçu';
   @override
   String get flowerReceivedFallback => 'Cette personne vous a envoyé une fleur Premium.';
   @override
@@ -462,9 +496,9 @@ class ZStringsFr extends ZStrings {
   @override
   String get notifMarkAllRead => 'Tout marquer comme lu';
   @override
-  String get notifAdminPublish => 'Publier une notification';
+  String get notifAdminPublish => 'Publier dans ZAYA Broadcast';
   @override
-  String get notifAdminPublishDone => 'Notification publiée.';
+  String get notifAdminPublishDone => 'Message publié dans ZAYA Broadcast.';
   @override
   String get notifAdminArchive => 'Archiver';
   @override
@@ -724,6 +758,10 @@ class ZStringsFr extends ZStrings {
   String get languageIntro =>
       'Choisissez la langue des écrans de ZAYA. Elle ne change pas les langues parlées '
       'indiquées sur votre profil.';
+  @override
+  String get languageFollowPhone => 'Suivre la langue du téléphone';
+  @override
+  String languagePhoneCurrent(String language) => 'Langue actuelle du téléphone : $language';
   @override
   String languageName(AppLanguage language) => switch (language) {
     AppLanguage.fr => 'Français',
@@ -1009,6 +1047,51 @@ class ZStringsFr extends ZStrings {
   @override
   String get chatVideoCallAction => 'Appel vidéo';
   @override
+  String get callConnecting => 'Connexion à l’appel…';
+  @override
+  String get callSetupError => 'Impossible de démarrer l’appel. Vérifie la connexion et réessaie.';
+  @override
+  String get callMicrophone => 'Activer ou couper le micro';
+  @override
+  String get callCamera => 'Activer ou couper la caméra';
+  @override
+  String get callEnd => 'Terminer l’appel';
+  @override
+  String get callWaiting => 'En attente de l’autre personne';
+  @override
+  String get magicIdleTitle => 'Touche la boule pour parler à Magic';
+  @override
+  String get magicPromptTitle => 'Magic te répond';
+  @override
+  String get magicListeningTitle => 'Magic écoute';
+  @override
+  String get magicSearchingTitle => 'Magic cherche';
+  @override
+  String get magicUnavailable => 'Zaya Destiny est momentanément indisponible.';
+  @override
+  String get magicNoProfiles => 'Aucun profil ne correspond pour le moment.';
+  @override
+  String get magicWelcomePrompt => 'Formule un vœu. Dis-moi ce que tu recherches.';
+  @override
+  String get magicFollowupPrompt =>
+      'Je comprends. Qu’est-ce qui compte le plus pour toi ? Tu peux préciser la ville, le projet de mariage ou les centres d’intérêt.';
+  @override
+  String get magicSearchingPrompt => 'Merci. Je cherche les profils qui correspondent à ce que tu m’as dit.';
+  @override
+  String magicResultsReply(int count, String? firstName, bool failed) {
+    if (failed) return 'Je n’ai pas pu charger les profils. Réessaie quand ta connexion sera rétablie.';
+    if (count == 0) return 'Je n’ai pas trouvé de profil correspondant pour le moment. Tu peux formuler un autre vœu.';
+    if (firstName == null || firstName.isEmpty) return 'J’ai trouvé $count profils qui pourraient te correspondre.';
+    return count == 1
+        ? 'J’ai trouvé un profil qui pourrait te correspondre : $firstName.'
+        : 'J’ai trouvé $count profils qui pourraient te correspondre. Voici $firstName et les autres profils.';
+  }
+
+  @override
+  String get magicReplayReply => 'Écouter la réponse de Magic';
+  @override
+  String get magicNewWish => 'Formuler un autre vœu';
+  @override
   String get chatTyping => 'Écrit…';
   @override
   String get chatMediaUnavailableTitle => 'Pièces jointes indisponibles';
@@ -1101,6 +1184,8 @@ class ZStringsFr extends ZStrings {
   @override
   String get exploreComplimentSuggestionsEmpty => 'Aucun nouveau profil compatible à complimenter pour le moment.';
   @override
+  String get exploreComplimentBannerBody => 'Choisis un profil et accompagne ton intérêt d’un mot attentionné.';
+  @override
   String get exploreComplimentAction => 'Envoyer';
   @override
   String exploreComplimentAlreadySent(String name) => 'Votre intérêt pour $name a déjà été envoyé.';
@@ -1108,6 +1193,8 @@ class ZStringsFr extends ZStrings {
   String get exploreNewMembersTitle => 'Nouveaux membres';
   @override
   String get exploreNewMembersEmpty => 'Les nouvelles inscriptions compatibles apparaîtront ici.';
+  @override
+  String get exploreNewMembersSubtitle => 'Découvre les personnes qui viennent de rejoindre ZAYA.';
   @override
   String get exploreActivityUnavailable =>
       'Impossible de charger cette rubrique. Vérifiez la connexion puis réessayez.';
@@ -1119,6 +1206,61 @@ class ZStringsFr extends ZStrings {
   String get exploreBoostBody => 'Le Boost met votre profil en avant auprès de personnes compatibles.';
   @override
   String get exploreBoostAction => 'Découvrir le Boost';
+  @override
+  String get explorePremiumTitle => 'Fais plus de place aux belles rencontres';
+  @override
+  String get explorePremiumAction => 'Découvrir Premium';
+  @override
+  String get explorePremiumSearchTitle => 'Une recherche plus fine';
+  @override
+  String get explorePremiumSearchBody => 'Explore davantage de filtres avec ZAYA Premium.';
+  @override
+  String get explorePremiumInterestTitle => 'Tous les signes d’intérêt';
+  @override
+  String get explorePremiumInterestBody => 'Retrouve les visites de profil et les likes reçus.';
+  @override
+  String get explorePremiumComplimentTitle => 'Un compliment qui se démarque';
+  @override
+  String get explorePremiumComplimentBody => 'Envoie une fleur avec un mot attentionné à un profil qui te plaît.';
+  @override
+  String get exploreForYouDecorTitle => 'De belles rencontres, à ton rythme';
+  @override
+  String get exploreForYouDecorBody => 'Découvre des personnes qui partagent tes envies de construire.';
+  @override
+  String get exploreRecentProfilesTitle => 'Profils consultés récemment';
+  @override
+  String get exploreRecentProfilesEmpty => 'Les profils que tu consultes apparaîtront ici.';
+  @override
+  String get exploreVisibilityTitle => 'Redonne de l’élan à ton profil';
+  @override
+  String get exploreVisibilityBody => 'Mets ton profil en avant auprès de membres qui te correspondent.';
+  @override
+  String get exploreVisibilityAction => 'Essayer maintenant';
+  @override
+  String get exploreFilteredLikesTitle => 'Mentions J’aime avec tes filtres';
+  @override
+  String get exploreFilteredLikesEmpty => 'Aucun nouveau J’aime correspondant à tes filtres pour le moment.';
+  @override
+  String exploreFilteredLikesBody(int count) =>
+      '$count ${count == 1 ? 'personne a aimé ton profil' : 'personnes ont aimé ton profil'}. Consulte tes nouveaux matchs dans Messages.';
+  @override
+  String get exploreOnlineNowTitle => 'Actuellement disponibles';
+  @override
+  String get exploreOnlineNowSubtitle => 'Membres avec au moins un créneau disponible pour discuter.';
+  @override
+  String get exploreOnlineNowEmpty => 'Aucun membre n’est en ligne pour le moment.';
+  @override
+  String get exploreAvailableSlot => 'Créneau disponible';
+  @override
+  String get zayaNewsTitle => 'ZAYA Broadcast';
+  @override
+  String get zayaNewsSubtitle => 'Messages et actualités de l’équipe ZAYA';
+  @override
+  String get zayaNewsEmpty => 'Les messages de l’équipe ZAYA apparaîtront ici.';
+  @override
+  String get zayaNewsOpenLink => 'Ouvrir';
+  @override
+  String get zayaNewsConversationPreview => 'Messages et actualités de l’équipe ZAYA';
   @override
   String get profileNewMemberBadge => 'Vient de s’inscrire';
   @override
@@ -1221,6 +1363,12 @@ class ZStringsFr extends ZStrings {
   String eventTotalGnf(String amount) => 'Total : $amount GNF';
   @override
   String get eventPaymentUnavailable => 'Le paiement intégré des billets n’est pas encore activé.';
+  @override
+  String get eventPaymentPending => 'Paiement en cours. Le billet sera confirmé après validation sécurisée par Djomy.';
+  @override
+  String get eventPaymentFailed => 'Le paiement n’a pas été confirmé. Tu peux réessayer.';
+  @override
+  String get eventPaymentVerify => 'Vérifier le paiement';
   @override
   String get eventFree => 'Gratuit';
   @override
