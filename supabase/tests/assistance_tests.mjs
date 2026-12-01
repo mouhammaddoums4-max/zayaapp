@@ -55,7 +55,7 @@ export async function assistanceTests({ db, test, assert, as, rpc, fails, U }) {
     await fails(as(U.paul, `select export_my_data_base()`), /permission denied/i);
   });
 
-  await test('langues actives : réglage public, français et anglais au départ', async () => {
+  await test('langues actives : réglage public, français puis anglais (0108), sans doublon', async () => {
     const r = await as(null, `select value from app_config where key = 'active_languages'`);
     assert(r.rows.length === 1 && JSON.stringify(r.rows[0].value) === '["fr","en"]', JSON.stringify(r.rows));
   });

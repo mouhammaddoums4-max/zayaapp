@@ -19,11 +19,14 @@ export async function contentTests({ db, test, assert, as, fails, U }) {
     assert(hidden.rows[0].n === 0, 'une question désactivée n’est pas servie');
   });
 
-  await test('formules Premium : noms et durées lisibles, prix vides (C7), modifiables par l’équipe seulement', async () => {
+  await test('formules Premium : noms, durées et tarifs décidés (C7, 0116), modifiables par l’équipe seulement', async () => {
     const plans = await as(null, `select code, name_fr, duration_days, price_gnf from premium_plans order by position`);
     assert(plans.rows.map((p) => p.name_fr).join(',') === 'Étincelle,Flamme,Alliance', JSON.stringify(plans.rows));
     assert(plans.rows.map((p) => p.duration_days).join(',') === '7,30,90');
-    assert(plans.rows.every((p) => p.price_gnf === null), 'aucun prix inventé');
+    // Tarifs confirmés par la propriétaire le 01/12/2026 : semaine = 1/4 du mois, trimestre = 3 mois.
+    assert(plans.rows.map((p) => Number(p.price_gnf)).join(',') === '6250,25000,75000', JSON.stringify(plans.rows));
+    const boost = await as(null, `select value from app_config where key = 'boost_offer_price_gnf'`);
+    assert(boost.rows.length === 1 && Number(boost.rows[0].value) === 5000, JSON.stringify(boost.rows));
     const changed = await as(U.aicha, `update premium_plans set price_gnf = 1 returning code`);
     assert(changed.rows.length === 0, 'un membre ne fixe aucun prix');
     await as(U.admin, `update premium_plans set tagline_fr = 'Une semaine pour essayer' where code = 'week'`);
@@ -53,20 +56,23 @@ export async function contentTests({ db, test, assert, as, fails, U }) {
     assert(v.max_profile_photos === 6 && String(v.invite_url).startsWith('https://'), JSON.stringify(v));
   });
 
-  await test('photos publiées automatiquement (0032), refus possible ensuite par l’équipe, tracé', async () => {
+  await test('photos validées par l’équipe avant publication (0089) : en attente à l’envoi, décision tracée', async () => {
     const id = '00000000-0000-0000-0000-0000000000c6';
     await as(id, `delete from profile_photos where storage_path = $1`, [`${id}/p4.jpg`]);
-    await as(id, `insert into profile_photos (user_id, storage_path, position, moderation) values ($1, $2, 4, 'rejected')`,
+    await as(id, `insert into profile_photos (user_id, storage_path, position, moderation) values ($1, $2, 4, 'approved')`,
       [id, `${id}/auto.jpg`]);
     const ph = await db.query(`select id, moderation from profile_photos where storage_path = $1`, [`${id}/auto.jpg`]);
-    assert(ph.rows[0].moderation === 'approved', 'publiée dès l’envoi, quel que soit l’état demandé par le membre');
-    await fails(as(id, `select admin_moderate_photo($1, 'rejected', 'moi')`, [ph.rows[0].id]), /FORBIDDEN/);
+    assert(ph.rows[0].moderation === 'pending', 'en attente dès l’envoi, quel que soit l’état demandé par le membre');
+    await fails(as(id, `select admin_moderate_photo($1, 'approved', null)`, [ph.rows[0].id]), /FORBIDDEN/);
     await fails(as(U.admin, `select admin_moderate_photo($1, 'rejected', '')`, [ph.rows[0].id]), /REASON_REQUIRED/);
+    await as(U.admin, `select admin_moderate_photo($1, 'approved', null)`, [ph.rows[0].id]);
+    assert((await db.query(`select moderation from profile_photos where id = $1`, [ph.rows[0].id])).rows[0].moderation
+      === 'approved');
     await as(U.admin, `select admin_moderate_photo($1, 'rejected', 'Photo non conforme')`, [ph.rows[0].id]);
     const after = await db.query(`select moderation from profile_photos where id = $1`, [ph.rows[0].id]);
     assert(after.rows[0].moderation === 'rejected');
-    const audit = await db.query(`select count(*)::int as n from audit_log where action = 'photo.rejected' and entity_id = $1`,
-      [ph.rows[0].id]);
-    assert(audit.rows[0].n === 1, 'le refus doit être tracé');
+    const audit = await db.query(`select string_agg(action, ',' order by id) as a from audit_log
+                                  where action like 'photo.%' and entity_id = $1`, [ph.rows[0].id]);
+    assert(audit.rows[0].a === 'photo.approved,photo.rejected', `décisions tracées : ${audit.rows[0].a}`);
   });
 }

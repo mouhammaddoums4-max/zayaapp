@@ -113,6 +113,17 @@ async function fails(promise, pattern) {
   }
   throw new Error(`aurait dû échouer (${pattern})`);
 }
+/**
+ * Prépare des données d'essai par le chemin interne du serveur (zaya.internal = 1), celui qu'emprunte
+ * admin_moderate_photo. Depuis 0089, toute autre insertion de photo est forcée « pending ».
+ * Réservé à la mise en place des tests : les règles d'accès se vérifient toujours avec as() / rpc().
+ */
+async function internal(sql, params = []) {
+  return db.transaction(async (tx) => {
+    await tx.query(`select set_config('zaya.internal', '1', true)`);
+    return tx.query(sql, params);
+  });
+}
 
 const U = {
   aicha: '00000000-0000-0000-0000-00000000000a',
@@ -123,20 +134,24 @@ const U = {
   modo: '00000000-0000-0000-0000-0000000000a0',
 };
 
-/** Crée un membre complet, vérifié, avec 3 photos approuvées (données fictives). */
+/**
+ * Crée un membre complet, vérifié, avec 3 photos approuvées (données fictives).
+ * Depuis 0099, la validation complète exige le contrôle de présence (presence_checked_at) ET 3 photos approuvées :
+ * le déclencheur photos_after_change repasse le profil en « pending » tant que l'une des deux conditions manque.
+ */
 async function seedMember(id, name, gender, birth, confession) {
   const seeking = gender === 'femme' ? 'homme' : 'femme';
   await db.query(`insert into auth.users (id, phone, phone_confirmed_at) values ($1, $2, now())`, [id, '+2246' + id.slice(-8)]);
   await db.query(
     `insert into profiles (id, display_name, birth_date, gender, seeking_gender, country_code, city_id, status,
-                           is_phone_verified, verification_status)
-     values ($1, $2, $3, $4, $5, 'GN', (select id from cities limit 1), 'active', true, 'approved')`,
+                           is_phone_verified, verification_status, presence_checked_at)
+     values ($1, $2, $3, $4, $5, 'GN', (select id from cities limit 1), 'active', true, 'approved', now())`,
     [id, name, birth, gender, seeking],
   );
   await db.query(`insert into discovery_preferences (user_id) values ($1)`, [id]);
   if (confession) await db.query(`insert into profile_sensitive (user_id, confession) values ($1, $2)`, [id, confession]);
   for (let i = 0; i < 3; i++) {
-    await db.query(
+    await internal(
       `insert into profile_photos (user_id, storage_path, position, moderation) values ($1, $2, $3, 'approved')`,
       [id, `${id}/p${i}.jpg`, i],
     );
@@ -194,12 +209,18 @@ await test("un membre peut mettre son profil en pause mais pas lever une suspens
   await db.query(`update profiles set status = 'active' where id = $1`, [U.fatou]);
 });
 await test("un membre ne peut pas approuver ses propres photos", async () => {
-  // En mode « validation préalable » (0032 : photo_auto_publish = false), la photo reste en attente quoi qu'il envoie.
-  await db.query(`update app_config set value = 'false' where key = 'photo_auto_publish'`);
+  // Depuis 0089, toute photo envoyée reste en attente quoi que demande le membre ; seule la modération la valide.
   await as(U.paul, `insert into profile_photos (user_id, storage_path, position, moderation) values ($1, 'x/p9.jpg', 9, 'approved')`, [U.paul]);
-  const r = await db.query(`select moderation from profile_photos where storage_path = 'x/p9.jpg'`);
-  await db.query(`update app_config set value = 'true' where key = 'photo_auto_publish'`);
-  assert(r.rows[0].moderation === 'pending');
+  try {
+    const r = await db.query(`select id, moderation from profile_photos where storage_path = 'x/p9.jpg'`);
+    assert(r.rows[0].moderation === 'pending', r.rows[0].moderation);
+    // photos_guard remet l'ancienne valeur : la tentative est ignorée, la photo reste en attente.
+    await as(U.paul, `update profile_photos set moderation = 'approved' where id = $1`, [r.rows[0].id]).catch(() => {});
+    const apres = await db.query(`select moderation from profile_photos where id = $1`, [r.rows[0].id]);
+    assert(apres.rows[0].moderation === 'pending', 'le membre a approuvé sa propre photo');
+  } finally {
+    await db.query(`delete from profile_photos where storage_path = 'x/p9.jpg'`);
+  }
 });
 await test("un membre voit le fichier des photos approuvées et publiques des autres, jamais des privées", async () => {
   await db.exec(`grant usage on schema storage to authenticated;
@@ -207,7 +228,7 @@ await test("un membre voit le fichier des photos approuvées et publiques des au
   const [publique, privee] = [`${U.aicha}/p0.jpg`, `${U.aicha}/privee.jpg`];
   await db.query(`insert into storage.objects (bucket_id, name) values ('profile-photos', $1), ('profile-photos', $2)`,
     [publique, privee]);
-  await db.query(`insert into profile_photos (user_id, storage_path, position, visibility, moderation)
+  await internal(`insert into profile_photos (user_id, storage_path, position, visibility, moderation)
                   values ($1, $2, 5, 'private', 'approved')`, [U.aicha, privee]);
   const vus = async (id) => (await as(id, `select name from storage.objects
     where bucket_id = 'profile-photos' and name like $1 order by name`, [`${U.aicha}/%`])).rows.map((x) => x.name);
@@ -262,11 +283,15 @@ await test("Gratuit et Premium se découvrent mutuellement", async () => {
 });
 await test("supprimer une photo sous le minimum retire le badge et sort le profil de la découverte", async () => {
   await as(U.paul, `delete from profile_photos where user_id = $1 and position = 0`, [U.paul]);
-  const r = await db.query(`select verification_status from profiles where id = $1`, [U.paul]);
-  assert(r.rows[0].verification_status === 'redo', r.rows[0].verification_status);
-  assert(!(await feed(U.aicha)).some((x) => x.display_name === 'Paul'));
-  await db.query(`insert into profile_photos (user_id, storage_path, position, moderation) values ($1, $2, 0, 'approved')`, [U.paul, `${U.paul}/p0b.jpg`]);
-  await db.query(`update profiles set verification_status = 'approved' where id = $1`, [U.paul]);
+  try {
+    // 0099 : sous le minimum, le profil repasse « pending » (photos à faire valider), plus « redo ».
+    const r = await db.query(`select verification_status from profiles where id = $1`, [U.paul]);
+    assert(r.rows[0].verification_status === 'pending', r.rows[0].verification_status);
+    assert(!(await feed(U.aicha)).some((x) => x.display_name === 'Paul'));
+  } finally {
+    await internal(`insert into profile_photos (user_id, storage_path, position, moderation) values ($1, $2, 0, 'approved')`, [U.paul, `${U.paul}/p0b.jpg`]);
+    await db.query(`update profiles set verification_status = 'approved' where id = $1`, [U.paul]);
+  }
 });
 await test("filtre par ville ou commune : restreint ce que je vois, sans me cacher aux autres villes", async () => {
   const nomsVus = async (u) => (await feed(U.moussa === u ? U.moussa : u)).map((r) => r.display_name).sort().join();
@@ -298,7 +323,11 @@ await test("un like unilatéral ne crée pas de match", async () => {
 });
 await test("insertion directe d'un match ou d'un like interdite (hors fonction)", async () => {
   await fails(as(U.aicha, `insert into matches (user_a, user_b) values ($1, $2)`, [U.aicha, U.paul]), /row-level security|permission/i);
-  await fails(as(U.aicha, `insert into interests (from_user, to_user) values ($1, $2)`, [U.paul, U.aicha]), /row-level security|permission/i);
+  // Le garde 0099 refuse dès qu'on écrit au nom d'un autre membre, avant même la politique RLS.
+  await fails(as(U.aicha, `insert into interests (from_user, to_user) values ($1, $2)`, [U.paul, U.aicha]),
+    /row-level security|permission|ACTION_OWNER_MISMATCH/i);
+  await fails(as(U.aicha, `insert into interests (from_user, to_user) values ($1, $2)`, [U.aicha, U.paul]),
+    /row-level security|permission/i);
 });
 await test("Moussa ne voit pas qui l'a aimé sans Premium, mais voit le compteur", async () => {
   assert((await rpc(U.moussa, 'received_interests_count')) === 1);
@@ -528,16 +557,48 @@ await test("le journal d'audit trace les actions Premium avec l'administrateur",
 });
 
 console.log('\nVérification du profil');
-await test("demande refusée sans consentement biométrique, acceptée avec ; décision réservée au staff", async () => {
-  await db.query(`update profiles set verification_status = 'not_requested' where id = $1`, [U.fatou]);
-  await fails(rpc(U.fatou, 'request_verification', ['x/selfie.jpg']), /BIOMETRIC_CONSENT_REQUIRED/);
+await test("contrôle de présence (0099) : refusé sans consentement biométrique, accepté avec, tracé", async () => {
+  await db.query(`update profiles set presence_checked_at = null, verification_status = 'pending' where id = $1`, [U.fatou]);
+  await fails(rpc(U.fatou, 'complete_presence_check'), /BIOMETRIC_CONSENT_REQUIRED/);
+  // Anciennes versions de l'application : le selfie doit être un fichier à soi, réellement déposé.
+  await fails(rpc(U.fatou, 'request_verification', [`${U.paul}/selfie-1.jpg`]), /INVALID_SELFIE_PATH/);
+  await fails(rpc(U.fatou, 'request_verification', [`${U.fatou}/selfie-1.jpg`]), /SELFIE_NOT_FOUND/);
   await as(U.fatou, `insert into consents (user_id, kind, document_version, granted) values ($1, 'biometric', 'v0-draft', true)`, [U.fatou]);
-  const r = await rpc(U.fatou, 'request_verification', [`${U.fatou}/selfie.jpg`]);
-  assert(r.status === 'pending', JSON.stringify(r));
-  await fails(as(U.fatou, `select admin_decide_verification($1, 'approved', null)`, [r.request_id]), /FORBIDDEN/);
-  await as(U.modo, `select admin_decide_verification($1, 'approved', null)`, [r.request_id]);
-  const p = await db.query(`select verification_status from profiles where id = $1`, [U.fatou]);
-  assert(p.rows[0].verification_status === 'approved');
+  const r = await rpc(U.fatou, 'complete_presence_check');
+  assert(r.status === 'presence_confirmed' && r.approved_photo_count === 3, JSON.stringify(r));
+  const p = await db.query(`select verification_status, presence_checked_at is not null as pr from profiles where id = $1`, [U.fatou]);
+  assert(p.rows[0].verification_status === 'approved' && p.rows[0].pr, JSON.stringify(p.rows[0]));
+  const audit = await db.query(`select count(*)::int as n from audit_log
+    where action = 'verification.presence_confirmed' and entity_id = $1`, [U.fatou]);
+  assert(audit.rows[0].n === 1, 'contrôle de présence non tracé');
+  assert((await rpc(U.fatou, 'complete_presence_check')).already_checked === true, 'second contrôle non idempotent');
+});
+await test("un membre ne peut pas cocher lui-même le contrôle de présence (colonne protégée)", async () => {
+  await db.query(`update profiles set presence_checked_at = null where id = $1`, [U.paul]);
+  try {
+    await as(U.paul, `update profiles set presence_checked_at = now() where id = $1`, [U.paul]);
+    const r = await db.query(`select presence_checked_at is null as vide from profiles where id = $1`, [U.paul]);
+    assert(r.rows[0].vide, 'presence_checked_at modifié directement par le membre, sans caméra ni consentement');
+  } finally {
+    await db.query(`update profiles set presence_checked_at = now() where id = $1`, [U.paul]);
+  }
+});
+await test("décision de vérification réservée au staff ; elle n'approuve jamais les photos", async () => {
+  // Demande héritée d'une ancienne version de l'application, avec une photo encore en attente.
+  const req = (await db.query(`insert into verification_requests (user_id, selfie_path) values ($1, $2) returning id`,
+    [U.paul, `${U.paul}/selfie-1.jpg`])).rows[0].id;
+  await db.query(`insert into profile_photos (user_id, storage_path, position) values ($1, 'x/attente.jpg', 5)`, [U.paul]);
+  try {
+    await fails(as(U.paul, `select admin_decide_verification($1, 'approved', null)`, [req]), /FORBIDDEN/);
+    await fails(as(U.modo, `select admin_decide_verification($1, 'rejected', '')`, [req]), /REASON_REQUIRED/);
+    await as(U.modo, `select admin_decide_verification($1, 'approved', null)`, [req]);
+    const r = await db.query(`select status, decided_by from verification_requests where id = $1`, [req]);
+    assert(r.rows[0].status === 'approved' && r.rows[0].decided_by === U.modo, JSON.stringify(r.rows[0]));
+    const enAttente = await db.query(`select moderation from profile_photos where storage_path = 'x/attente.jpg'`);
+    assert(enAttente.rows[0].moderation === 'pending', 'la décision de vérification a approuvé une photo');
+  } finally {
+    await db.query(`delete from profile_photos where storage_path = 'x/attente.jpg'`);
+  }
 });
 await test("les consentements ne peuvent être ni modifiés ni supprimés par le membre", async () => {
   await as(U.fatou, `update consents set granted = false where user_id = $1`, [U.fatou]);
@@ -600,11 +661,7 @@ await test("export des données : mes données uniquement, sans identité d'autr
   assert(!withoutOwnMessages.includes('Moussa'), "l'export contient le nom d'un autre membre hors de mes propres messages");
 });
 
-console.log('\nCommunauté');
-const communityId = async (slug) => (await db.query(`select id from communities where slug = $1`, [slug])).rows[0].id;
-const prep = await communityId('preparation-mariage');
-const couple = await communityId('vie-de-couple');
-let postId;
+console.log('\nCommunauté (retirée en 0100, historique conservé)');
 await test('détection des coordonnées : numéros, e-mails, liens ; pas les montants, dates ni petits nombres', async () => {
   const yes = [
     'Appelle-moi au 622 11 22 33',
@@ -627,156 +684,42 @@ await test('détection des coordonnées : numéros, e-mails, liens ; pas les mon
     assert((await db.query(`select contains_contact_details($1) as c`, [t])).rows[0].c === false, `faux positif : ${t}`);
   }
 });
-await test('les 8 communautés de départ sont listées ; anon n’a accès à rien', async () => {
-  const r = await as(U.aicha, `select * from list_communities()`);
-  assert(r.rows.length === 8 && r.rows.every((c) => c.joined === false), r.rows.map((c) => c.slug).join());
-  await fails(as(null, `select * from list_communities()`), /permission denied/i);
-  await fails(as(null, `select * from community_feed()`), /permission denied/i);
+await test('Communauté fermée : configuration publique « désactivée »', async () => {
+  const r = await as(null, `select value from app_config where key = 'community_enabled'`);
+  assert(r.rows.length === 1 && r.rows[0].value === false, JSON.stringify(r.rows));
 });
-await test('un profil non vérifié peut lire mais pas publier', async () => {
-  await db.query(`update profiles set verification_status = 'pending' where id = $1`, [U.paul]);
-  await fails(rpc(U.paul, 'create_post', [prep, 'question', 'Bonjour à tous']), /VERIFICATION_REQUIRED/);
-  await fails(rpc(U.paul, 'add_comment', [prep, 'Bonjour']), /VERIFICATION_REQUIRED/);
-  assert(Array.isArray((await as(U.paul, `select * from community_feed()`)).rows));
-  await db.query(`update profiles set verification_status = 'approved' where id = $1`, [U.paul]);
+await test('Communauté fermée : aucune fonction de lecture ou de publication appelable, membre comme visiteur', async () => {
+  const prep = (await db.query(`select id from communities where slug = 'preparation-mariage'`)).rows[0].id;
+  const appels = [
+    [`select * from list_communities()`, []],
+    [`select * from community_feed()`, []],
+    [`select join_community($1)`, [prep]],
+    [`select create_post($1, 'question', 'Bonjour à tous')`, [prep]],
+    [`select add_comment($1, 'Bonjour')`, [prep]],
+    [`select react_to_post($1, true)`, [prep]],
+    [`select report_post($1, 'spam', null)`, [prep]],
+  ];
+  for (const [sql, params] of appels) {
+    await fails(as(U.aicha, sql, params), /permission denied/i);
+    await fails(as(null, sql, params), /permission denied/i);
+  }
 });
-await test('filtre avant publication : coordonnées et termes interdits jamais enregistrés', async () => {
-  const before = (await db.query(`select count(*)::int as n from posts`)).rows[0].n;
-  const a = await rpc(U.aicha, 'create_post', [prep, 'question', 'Écrivez-moi au 622 11 22 33 pour en parler']);
-  assert(a.status === 'blocked' && a.category === 'contact_details', JSON.stringify(a));
-  const b = await rpc(U.aicha, 'create_post', [prep, 'advice', "Envoie-moi de l'argent et je t'explique"]);
-  assert(b.status === 'blocked' && b.category === 'money_request', JSON.stringify(b));
-  assert((await db.query(`select count(*)::int as n from posts`)).rows[0].n === before, 'contenu bloqué enregistré');
-  const v = await db.query(
-    `select count(*)::int as n from message_violations where user_id = $1 and context = 'post'`, [U.aicha]);
-  assert(v.rows[0].n === 2);
-});
-await test('publier fait suivre la communauté ; « Pour vous » ne montre que les communautés suivies', async () => {
-  const r = await rpc(U.aicha, 'create_post', [prep, 'question', 'Quels sujets aborder avant de s’engager ?']);
-  assert(r.status === 'published' && r.id, JSON.stringify(r));
-  postId = r.id;
-  const mine = await as(U.aicha, `select * from list_communities() where joined`);
-  assert(mine.rows.length === 1 && mine.rows[0].slug === 'preparation-mariage');
-  // Paul ne suit aucune communauté : il voit tout.
-  assert((await as(U.paul, `select * from community_feed()`)).rows.some((p) => p.post_id === postId));
-  // Paul suit une autre communauté : la publication sort de « Pour vous » mais reste dans sa communauté.
-  await as(U.paul, `select join_community($1)`, [couple]);
-  assert(!(await as(U.paul, `select * from community_feed()`)).rows.some((p) => p.post_id === postId));
-  assert((await as(U.paul, `select * from community_feed($1)`, [prep])).rows.some((p) => p.post_id === postId));
-  const row = (await as(U.paul, `select * from community_post($1)`, [postId])).rows[0];
-  assert(row.author_name === 'Aïcha' && row.author_verified === true && row.is_mine === false, JSON.stringify(row));
-  assert(!('author_photo' in row) && !('phone' in row), 'la publication expose plus que le nom et le badge');
-});
-await test('aucune lecture directe des publications par un membre ; la modération y a accès', async () => {
-  assert((await as(U.paul, `select * from posts`)).rows.length === 0);
-  assert((await as(U.paul, `select * from comments`)).rows.length === 0);
-  assert((await as(U.paul, `select * from post_reactions`)).rows.length === 0);
-  assert((await as(U.modo, `select * from posts`)).rows.length >= 1);
+await test('historique conservé : lisible par la modération, jamais en lecture directe par un membre', async () => {
+  const prep = (await db.query(`select id from communities where slug = 'preparation-mariage'`)).rows[0].id;
+  const post = (await db.query(`insert into posts (community_id, author_id, body) values ($1, $2, 'Publication historique')
+                                returning id`, [prep, U.aicha])).rows[0].id;
+  assert((await as(U.paul, `select * from posts`)).rows.length === 0, 'un membre lit les publications');
+  assert((await as(U.aicha, `select * from posts`)).rows.length === 0, 'l’autrice lit ses publications hors fonction');
+  assert((await as(U.modo, `select id from posts where id = $1`, [post])).rows.length === 1, 'la modération ne lit plus l’historique');
   await fails(as(U.paul, `insert into posts (community_id, author_id, body) values ($1, $2, 'x')`, [prep, U.paul]),
     /row-level security|permission/i);
 });
-await test('réactions, commentaires filtrés, enregistrement', async () => {
-  assert((await rpc(U.paul, 'react_to_post', [postId, true])) === 1);
-  assert((await rpc(U.paul, 'react_to_post', [postId, true])) === 1, 'double réaction comptée');
-  assert((await rpc(U.fatou, 'react_to_post', [postId, true])) === 2);
-  assert((await rpc(U.fatou, 'react_to_post', [postId, false])) === 1);
-  const c = await rpc(U.paul, 'add_comment', [postId, 'Les finances et le lieu de vie, sans hésiter.']);
-  assert(c.status === 'published', JSON.stringify(c));
-  const blocked = await rpc(U.paul, 'add_comment', [postId, 'Écris-moi : paul@exemple.com']);
-  assert(blocked.status === 'blocked' && blocked.category === 'contact_details', JSON.stringify(blocked));
-  await as(U.fatou, `select save_post($1, true)`, [postId]);
-  const saved = await as(U.fatou, `select * from saved_community_posts()`);
-  assert(saved.rows.length === 1 && saved.rows[0].saved === true);
-  const row = (await as(U.aicha, `select * from community_post($1)`, [postId])).rows[0];
-  assert(row.reaction_count === 1 && row.comment_count === 1 && row.is_mine === true, JSON.stringify(row));
-});
-await test('seul l’auteur peut désactiver les commentaires', async () => {
-  await fails(as(U.paul, `select set_post_comments($1, false)`, [postId]), /POST_NOT_FOUND/);
-  await as(U.aicha, `select set_post_comments($1, false)`, [postId]);
-  await fails(rpc(U.fatou, 'add_comment', [postId, 'Merci pour la question']), /COMMENTS_DISABLED/);
-  await as(U.aicha, `select set_post_comments($1, true)`, [postId]);
-});
-await test('modifier : seul l’auteur ; la version précédente est conservée pour la modération', async () => {
-  await fails(rpc(U.paul, 'edit_post', [postId, 'piraté']), /POST_NOT_FOUND/);
-  const r = await rpc(U.aicha, 'edit_post', [postId, 'Quels sujets avez-vous abordés avant de vous engager ?']);
-  assert(r.status === 'published');
-  const row = (await as(U.paul, `select * from community_post($1)`, [postId])).rows[0];
-  assert(row.edited === true && row.body.startsWith('Quels sujets avez-vous'), JSON.stringify(row));
-  const rev = await db.query(`select previous_body from post_revisions where post_id = $1`, [postId]);
-  assert(rev.rows.length === 1 && rev.rows[0].previous_body.startsWith('Quels sujets aborder'));
-});
-await test('blocage : publications et commentaires invisibles dans les deux sens', async () => {
-  await as(U.fatou, `select block_user($1)`, [U.paul]);
-  assert((await as(U.fatou, `select * from post_comments($1)`, [postId])).rows.length === 0,
-    'commentaire d’une personne bloquée visible');
-  assert((await as(U.fatou, `select * from community_post($1)`, [postId])).rows[0].comment_count === 0,
-    'compteur incluant un commentaire invisible');
-  const pr = await rpc(U.paul, 'create_post', [couple, 'advice', 'Parler des désaccords à tête reposée.']);
-  assert(!(await as(U.fatou, `select * from community_feed()`)).rows.some((p) => p.post_id === pr.id));
-  const pf = await rpc(U.fatou, 'create_post', [couple, 'experience', 'Premier rendez-vous dans un lieu public.']);
-  assert(!(await as(U.paul, `select * from community_feed($1)`, [couple])).rows.some((p) => p.post_id === pf.id));
-  await as(U.fatou, `select unblock_user($1)`, [U.paul]);
-  assert((await as(U.paul, `select * from community_feed($1)`, [couple])).rows.some((p) => p.post_id === pf.id));
-});
-await test('signaler masque aussitôt pour soi ; la modération retire et restaure, avec audit', async () => {
-  const id = await rpc(U.moussa, 'report_post', [postId, 'spam', null]);
-  const rep = await db.query(`select priority, context, post_id from reports where id = $1`, [id]);
-  assert(rep.rows[0].context === 'post' && rep.rows[0].post_id === postId && rep.rows[0].priority === 'low');
-  await fails(as(U.moussa, `select * from community_post($1)`, [postId]), /POST_NOT_FOUND/);
-  assert((await as(U.paul, `select * from community_post($1)`, [postId])).rows.length === 1, 'masqué pour tous');
-  await fails(as(U.aicha, `select admin_moderate_post($1, 'remove', 'test')`, [postId]), /FORBIDDEN/);
-  await as(U.modo, `select admin_moderate_post($1, 'remove', 'Hors sujet')`, [postId]);
-  await fails(as(U.paul, `select * from community_post($1)`, [postId]), /POST_NOT_FOUND/);
-  await as(U.modo, `select admin_moderate_post($1, 'restore', 'Erreur de modération')`, [postId]);
-  assert((await as(U.paul, `select * from community_post($1)`, [postId])).rows.length === 1);
-  const audit = await db.query(
-    `select action, actor from audit_log where entity = 'posts' and entity_id = $1 order by id`, [postId]);
-  assert(audit.rows.map((r) => r.action).join() === 'post.remove,post.restore' && audit.rows[0].actor === U.modo);
-});
-await test('l’auteur supprime sa publication : elle disparaît pour tous, conservée pour la modération', async () => {
-  const r = await rpc(U.paul, 'create_post', [couple, 'question', 'Comment gérer les avis de la famille ?']);
-  await fails(as(U.aicha, `select delete_post($1)`, [r.id]), /POST_NOT_FOUND/);
-  await as(U.paul, `select delete_post($1)`, [r.id]);
-  await fails(as(U.aicha, `select * from community_post($1)`, [r.id]), /POST_NOT_FOUND/);
-  assert((await db.query(`select status from posts where id = $1`, [r.id])).rows[0].status === 'deleted');
-});
-await test('limite de publications par jour ; un compte restreint lit mais ne publie pas', async () => {
-  await db.query(`update app_config set value = '1' where key = 'community_posts_per_day'`);
-  await fails(rpc(U.aicha, 'create_post', [prep, 'question', 'Encore une question']), /RATE_LIMITED/);
-  await db.query(`update app_config set value = '5' where key = 'community_posts_per_day'`);
-  await db.query(
-    `insert into sanctions (user_id, kind, reason, created_by, ends_at)
-     values ($1, 'restriction', 'Test', $2, now() + interval '1 day')`, [U.moussa, U.modo]);
-  await fails(rpc(U.moussa, 'create_post', [prep, 'question', 'Bonjour']), /ACCOUNT_RESTRICTED/);
-  assert(Array.isArray((await as(U.moussa, `select * from community_feed()`)).rows), 'la lecture reste possible');
-  await db.query(`delete from sanctions where user_id = $1`, [U.moussa]);
-});
-await test('communauté fermée par la configuration : lecture et publication refusées', async () => {
-  await db.query(`update app_config set value = 'false' where key = 'community_enabled'`);
-  await fails(as(U.aicha, `select * from community_feed()`), /COMMUNITY_DISABLED/);
-  await fails(rpc(U.aicha, 'create_post', [prep, 'question', 'Bonjour']), /COMMUNITY_DISABLED/);
-  await db.query(`update app_config set value = 'true' where key = 'community_enabled'`);
-});
-await test('quitter une communauté, régler ses notifications', async () => {
-  await as(U.paul, `select set_community_notifications($1, 'none')`, [couple]);
-  const c = (await as(U.paul, `select * from list_communities() where slug = 'vie-de-couple'`)).rows[0];
-  assert(c.joined === true && c.notif_level === 'none' && c.member_count >= 2, JSON.stringify(c));
-  await as(U.paul, `select leave_community($1)`, [couple]);
-  assert((await as(U.paul, `select * from list_communities() where joined`)).rows.length === 0);
-  await fails(as(U.paul, `select set_community_notifications($1, 'all')`, [couple]), /NOT_A_MEMBER/);
-});
-await test('fonctions internes de la communauté non appelables ; export avec mes contenus', async () => {
-  await fails(as(U.aicha, `select * from post_query($1, null, null, false, false, null, 5)`, [U.aicha]),
-    /permission denied/i);
-  await fails(as(U.aicha, `select community_violation('x')`), /permission denied/i);
-  const data = await rpc(U.aicha, 'export_my_data');
-  assert(data.community_posts.length === 1 && data.communities_followed[0] === 'Préparation au mariage',
-    JSON.stringify(data.community_posts));
-});
 
 console.log('\nOutil de préproduction (supabase/preproduction)');
-await test('valider les comptes d’essai : seulement les numéros listés, au nom d’un modérateur, tracé, sans effet si relancé',
+await test('valider les demandes d’essai : seulement les numéros listés, au nom d’un modérateur, tracé, photos jamais approuvées',
   async () => {
+    // Depuis 0089/0099, ce script ne valide que les demandes de vérification héritées des anciennes versions de
+    // l'application ; les photos restent à examiner par une personne dans la console (Revue photo).
     const script = readFileSync(join(here, '..', 'preproduction', 'valider_verifications_essai.sql'), 'utf8');
     const essai = {
       a: ['00000000-0000-0000-0000-0000000000e1', '224620000001', 'homme'],
@@ -787,40 +730,45 @@ await test('valider les comptes d’essai : seulement les numéros listés, au n
       await db.query(`insert into auth.users (id, phone, phone_confirmed_at) values ($1, $2, now())`, [id, phone]);
       await db.query(
         `insert into profiles (id, display_name, birth_date, gender, seeking_gender, country_code, city_id, status,
-                               is_phone_verified)
-         values ($1, 'Essai', '1995-05-05', $2, $3, 'GN', (select id from cities limit 1), 'active', true)`,
+                               is_phone_verified, verification_status)
+         values ($1, 'Essai', '1995-05-05', $2, $3, 'GN', (select id from cities limit 1), 'active', true, 'pending')`,
         [id, gender, gender === 'homme' ? 'femme' : 'homme'],
       );
       for (let i = 0; i < 3; i++) {
         await db.query(`insert into profile_photos (user_id, storage_path, position) values ($1, $2, $3)`,
           [id, `${id}/p${i}.jpg`, i]);
       }
-      await as(id, `insert into consents (user_id, kind, document_version, granted) values ($1, 'biometric', 'v0-draft', true)`,
-        [id]);
-      assert((await rpc(id, 'request_verification', [`${id}/selfie.jpg`])).status === 'pending');
+      await db.query(`insert into verification_requests (user_id, selfie_path) values ($1, $2)`, [id, `${id}/selfie-1.jpg`]);
     }
     const ids = Object.values(essai).map(([id]) => id);
-    const statut = async () => Object.fromEntries((await db.query(
-      `select id, verification_status::text as s from profiles where id = any($1::uuid[])`, [ids])).rows.map((r) => [r.id, r.s]));
+    const etat = async () => Object.fromEntries((await db.query(
+      `select p.id, p.verification_status::text as s, p.presence_checked_at is not null as presence,
+              (select r.status::text from verification_requests r where r.user_id = p.id) as demande
+         from profiles p where p.id = any($1::uuid[])`, [ids])).rows.map((r) => [r.id, r]));
     const validations = async () => (await db.query(
       `select count(*)::int as n from audit_log where action = 'verification.approved' and actor = $1`, [essai.a[0]])).rows[0].n;
 
     // Premier numéro inconnu : refus explicite, rien n'est modifié.
     await fails(db.exec(script.replace("array['224620000001'", "array['224699999999'")), /Aucun compte avec le numéro/);
-    assert(Object.values(await statut()).every((s) => s === 'pending'), JSON.stringify(await statut()));
+    assert(Object.values(await etat()).every((x) => x.demande === 'pending' && !x.presence), JSON.stringify(await etat()));
 
     const resultats = await db.exec(script);
-    const s = await statut();
-    assert(s[essai.a[0]] === 'approved' && s[essai.b[0]] === 'approved', JSON.stringify(s));
-    assert(s[essai.horsListe[0]] === 'pending', 'un numéro hors liste ne doit pas être validé');
+    const s = await etat();
+    for (const [id] of [essai.a, essai.b]) {
+      assert(s[id].demande === 'approved' && s[id].presence, JSON.stringify(s[id]));
+      // Photos encore en attente : le profil reste en aperçu, jamais validé sans examen des photos.
+      assert(s[id].s === 'pending', `profil validé sans examen des photos : ${JSON.stringify(s[id])}`);
+    }
+    assert(s[essai.horsListe[0]].demande === 'pending' && !s[essai.horsListe[0]].presence,
+      'un numéro hors liste ne doit pas être validé');
     const photos = await db.query(`select count(*)::int as n from profile_photos where user_id = any($1::uuid[])
-                                   and moderation = 'approved'`, [[essai.a[0], essai.b[0]]]);
-    assert(photos.rows[0].n === 6, 'les photos des comptes validés sont approuvées');
+                                   and moderation = 'approved'`, [ids]);
+    assert(photos.rows[0].n === 0, 'le script a approuvé des photos sans examen');
     const roles = await db.query(`select role::text as r from staff_roles where user_id = $1`, [essai.a[0]]);
     assert(roles.rows.length === 1 && roles.rows[0].r === 'moderator', JSON.stringify(roles.rows));
     assert((await validations()) === 2, 'deux validations tracées au nom du modérateur');
     const tableau = resultats.at(-1).rows.find((r) => r.numero === '224620000002');
-    assert(tableau && tableau.verification === 'approved', 'le tableau final montre l’état des comptes');
+    assert(tableau && tableau.verification === 'pending', 'le tableau final montre l’état des comptes');
 
     await db.exec(script);
     assert((await validations()) === 2, 'relancer le script ne doit rien valider de plus');

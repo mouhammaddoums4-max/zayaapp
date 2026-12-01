@@ -1,12 +1,13 @@
--- ZAYA — outil de PRÉPRODUCTION : valider la vérification des comptes d'essai.
+-- ZAYA — outil de PRÉPRODUCTION : valider les demandes de vérification héritées des comptes d'essai.
 --
--- Pourquoi : la console de modération n'existe pas encore (documentation/PLAN_LOTS.md, A12). Or un profil
--- n'apparaît dans Découvrir, et ne peut publier dans la Communauté, qu'une fois sa vérification validée par
--- l'équipe ZAYA. Ce script joue ce rôle, uniquement pour les numéros listés ci-dessous.
--- En production, chaque demande est examinée par un modérateur (selfie, photos) : ne pas utiliser ce script.
+-- Depuis les migrations 0089 et 0099, ce script n'est plus le moyen normal de valider un compte :
+--   * l'application actuelle confirme la présence par un contrôle caméra local (complete_presence_check) et ne crée
+--     plus de demande de vérification ;
+--   * un profil n'est validé qu'après l'examen de ses photos par une personne, dans la console d'administration
+--     (web/admin, rubrique « Revue photo »). Ce script n'approuve jamais de photo.
+-- Il sert seulement à solder les demandes en attente créées par d'anciennes versions de l'application, pour les
+-- numéros listés ci-dessous. En production : ne pas utiliser ce script.
 --
--- Avant : chaque compte d'essai s'est connecté dans l'application, a ajouté 3 photos et a demandé la
--- vérification (Profil → Vérifier mon profil).
 -- Usage : Supabase → SQL Editor → New query → coller ce fichier → adapter la liste des numéros → Run.
 -- Effets : le premier numéro de la liste devient modérateur ; les demandes en attente des numéros listés sont
 -- validées en son nom et tracées dans le journal d'audit. Relancer le script ne fait rien de plus.

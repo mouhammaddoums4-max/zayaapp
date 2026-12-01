@@ -15,7 +15,10 @@ export async function googleAdsTests({ db, test, assert, as, rpc, fails, U }) {
     assert(s.direct === false && s.admob === false, JSON.stringify(s));
     assert(s.non_personalized === true, 'annonces Google non personnalisées par défaut');
     assert(s.interstitial_every_swipes === 0, 'aucun interstitiel tant que l’équipe ne l’a pas réglé');
-    assert(JSON.stringify(s.banner_placements) === '["explore","community","profile"]', JSON.stringify(s.banner_placements));
+    // 0090 (C18) : emplacements Événements et Mariage ajoutés ; jamais dans les messages.
+    assert(JSON.stringify([...s.banner_placements].sort()) === '["community","events","explore","marriage","profile"]',
+      JSON.stringify(s.banner_placements));
+    assert(!s.banner_placements.includes('chat') && !s.banner_placements.includes('messages'), 'publicité dans les messages');
     const pub = await as(null, `select count(*)::int as n from app_config
                                 where is_public and key in ('ads_banner_placements', 'admob_interstitial_unit_android',
                                   'ads_interstitial_every_swipes', 'ads_interstitial_min_minutes', 'ads_explore_every',
