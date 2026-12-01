@@ -107,9 +107,11 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen> {
 
   Future<void> _connect() async {
     try {
+      // Jeton d'abord : si le service d'appel n'est pas prêt, le téléphone de l'autre ne sonne pas pour rien.
+      final credentials = await Session.read(context).repo.liveKitCallToken(widget.match.matchId, video: widget.video);
+      if (!mounted) return;
       if (_outgoing && !await _invite()) return;
       if (!mounted) return;
-      final credentials = await Session.read(context).repo.liveKitCallToken(widget.match.matchId, video: widget.video);
       final room = Room(roomOptions: const RoomOptions(adaptiveStream: true, dynacast: true));
       _room = room;
       room.addListener(_roomChanged);
