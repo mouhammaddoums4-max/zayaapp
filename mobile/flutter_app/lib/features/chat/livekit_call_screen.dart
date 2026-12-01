@@ -8,11 +8,15 @@ import '../../core/l10n/l10n.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../discovery/profile_widgets.dart';
+import 'call_service.dart';
 
 class LiveKitCallScreen extends StatefulWidget {
-  const LiveKitCallScreen({super.key, required this.match, required this.video});
+  const LiveKitCallScreen({super.key, required this.match, required this.video, this.callId});
   final MatchSummary match;
   final bool video;
+
+  /// Appel entrant déjà décroché (0118). Sans identifiant, l'écran lance l'appel et fait sonner l'autre téléphone.
+  final String? callId;
 
   @override
   State<LiveKitCallScreen> createState() => _LiveKitCallScreenState();
@@ -24,15 +28,87 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen> {
   bool _microphoneEnabled = true;
   bool _cameraEnabled = true;
   String? _error;
+  late final CallService _calls = CallService.forRepository(Session.read(context).repo);
+  String? _callId;
+  String _callStatus = 'accepted';
+  String? _ended;
+  Timer? _ringTimeout;
+  StreamSubscription<String>? _signals;
+
+  bool get _outgoing => widget.callId == null;
 
   @override
   void initState() {
     super.initState();
+    _callId = widget.callId;
+    _signals = Session.read(context).signals.listen((kind) {
+      if (kind == 'call_update') unawaited(_refreshCallStatus());
+    });
     unawaited(_connect());
+  }
+
+  /// Lance l'invitation : le téléphone de l'autre membre sonne jusqu'à la réponse ou la fin du délai.
+  Future<bool> _invite() async {
+    try {
+      final started = await _calls.start(widget.match.matchId, video: widget.video);
+      if (started == null) return true;
+      _callId = started.callId;
+      _callStatus = 'ringing';
+      _ringTimeout = Timer(Duration(seconds: started.ringSeconds + 2), _onRingTimeout);
+      return true;
+    } catch (error) {
+      if (mounted) {
+        final message = error.toString();
+        setState(() => _error = message.contains('CALL_RATE_LIMITED') ? context.s.callRateLimited : context.s.callSetupError);
+      }
+      return false;
+    }
+  }
+
+  void _onRingTimeout() {
+    final room = _room;
+    if (!mounted || _callStatus != 'ringing' || (room != null && room.remoteParticipants.isNotEmpty)) return;
+    final callId = _callId;
+    if (callId != null) unawaited(_calls.end(callId).catchError((Object _) => null));
+    _finish(context.s.callNoAnswer);
+  }
+
+  Future<void> _refreshCallStatus() async {
+    final callId = _callId;
+    if (callId == null) return;
+    CallInvite? invite;
+    try {
+      invite = await _calls.details(callId);
+    } catch (_) {
+      return;
+    }
+    if (!mounted || invite == null) return;
+    final status = invite.status;
+    setState(() => _callStatus = status);
+    switch (status) {
+      case 'declined':
+        _finish(context.s.callDeclined);
+      case 'missed':
+        _finish(context.s.callNoAnswer);
+      case 'ended' || 'cancelled':
+        _finish(context.s.callEndedByOther);
+    }
+  }
+
+  /// Affiche brièvement la raison de la fin, puis ferme l'écran.
+  void _finish(String message) {
+    if (!mounted || _ended != null) return;
+    _ringTimeout?.cancel();
+    setState(() => _ended = message);
+    Future<void>.delayed(const Duration(milliseconds: 1600), () {
+      if (mounted) Navigator.of(context).maybePop();
+    });
   }
 
   Future<void> _connect() async {
     try {
+      if (_outgoing && !await _invite()) return;
+      if (!mounted) return;
       final credentials = await Session.read(context).repo.liveKitCallToken(widget.match.matchId, video: widget.video);
       final room = Room(roomOptions: const RoomOptions(adaptiveStream: true, dynacast: true));
       _room = room;
@@ -55,6 +131,12 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen> {
   }
 
   void _roomChanged() {
+    final room = _room;
+    // L'autre personne a rejoint : l'appel est en cours, même si le signal du serveur arrive après.
+    if (room != null && room.remoteParticipants.isNotEmpty && _callStatus == 'ringing') {
+      _callStatus = 'accepted';
+      _ringTimeout?.cancel();
+    }
     if (mounted) setState(() {});
   }
 
@@ -91,6 +173,11 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen> {
 
   @override
   void dispose() {
+    _ringTimeout?.cancel();
+    _signals?.cancel();
+    // Raccrocher : annule l'appel qui sonne encore ou termine l'appel en cours, des deux côtés.
+    final callId = _callId;
+    if (callId != null && _ended == null) unawaited(_calls.end(callId).then((_) {}, onError: (Object _) {}));
     unawaited(_disposeRoom(_room));
     super.dispose();
   }
@@ -112,9 +199,13 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen> {
         const SizedBox(height: 18),
         Text(widget.match.displayName,
             style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w700)),
-        if (room == null || room.remoteParticipants.isEmpty) ...[
+        if (_ended != null) ...[
           const SizedBox(height: 9),
-          Text(context.s.callWaiting, style: const TextStyle(color: Colors.white70)),
+          Text(_ended!, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+        ] else if (room == null || room.remoteParticipants.isEmpty) ...[
+          const SizedBox(height: 9),
+          Text(_callStatus == 'ringing' ? context.s.callRinging : context.s.callWaiting,
+              style: const TextStyle(color: Colors.white70)),
         ],
       ]),
     );
@@ -160,7 +251,7 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen> {
               icon: const Icon(Icons.keyboard_arrow_down_rounded),
             ),
           ),
-          if (_connecting || _error != null)
+          if ((_connecting || _error != null) && _ended == null)
             Center(
               child: Card(
                 child: Padding(

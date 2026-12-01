@@ -56,3 +56,23 @@ ouvre la conversation, les likes reçus, les visiteurs ou l'écran pertinent sel
 préparés localement ; la migration 0087, la fonction Edge et l'APK n'ont pas encore été déployées ni vérifiées sur
 téléphone. Les campagnes d'annonces générales restent visibles dans le centre ; leur envoi push ciblé nécessite
 encore un mécanisme d'audience et de programmation.
+
+## Lot 0118 — photo de la personne et appels entrants
+
+Données jointes au push par `push-dispatch` (jamais de contenu de message) :
+
+| Type | Champs | Affichage Android |
+|---|---|---|
+| `message`, `match`, `flower` | `source_name`, `source_photo_url` (lien signé 10 min vers la photo principale publique) | Photo ronde en grande icône ; pour un message, avatar de la conversation et de la bulle. |
+| `like`, `visit`, `premium`, `verification` | aucun nom | Pictogramme du type (cœur, œil, étoile, badge vérifié) sur un rond rose. |
+| `call` | `call_id`, `match_id`, `call_type`, `ring_seconds`, nom et photo | Canal `zaya_call_v3` (sonnerie du téléphone, vibration longue), alerte plein écran, sonnerie en boucle jusqu'à la réponse, au refus ou à la fin du délai ; TTL FCM égal au temps de sonnerie restant. |
+| `call_update` | `call_id`, `call_status` | Silencieux : retire l'alerte d'appel du téléphone. |
+
+Le centre de notifications reçoit `source_photo_path`, `call_type` et `call_status` de `my_notifications`, selon les mêmes
+règles que le nom : match actif, compliment visible, appel reçu, visite seulement pour un membre Premium et jamais pour
+une visite discrète, rien en cas de blocage. La photo est ensuite signée par l'application avec les règles de stockage
+habituelles (`photo_is_viewable`).
+
+Prérequis pour que tout cela s'affiche : un secret `FIREBASE_SERVICE_ACCOUNT_JSON` valide (clé du compte de service
+Firebase Admin du projet `zaya-55b84`, avec `client_email`, `private_key`, `project_id`). Les appels demandent en plus
+`calls_enabled = true`, la fonction `livekit-token` déployée et les secrets LiveKit.

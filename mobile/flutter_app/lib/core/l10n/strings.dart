@@ -469,6 +469,19 @@ abstract class ZStrings {
   String get callCamera;
   String get callEnd;
   String get callWaiting;
+  // ── Appels entrants et centre de notifications avec photo (0118)
+  String get callIncomingAudio;
+  String get callIncomingVideo;
+  String get callAccept;
+  String get callDecline;
+  String get callRinging;
+  String get callDeclined;
+  String get callNoAnswer;
+  String get callEndedByOther;
+  String get callUnavailable;
+  String get callRateLimited;
+  String notifCall(String? name, {required bool video, required bool missed});
+  String notifVisitFrom(String name);
   String get magicIdleTitle;
   String get magicPromptTitle;
   String get magicListeningTitle;

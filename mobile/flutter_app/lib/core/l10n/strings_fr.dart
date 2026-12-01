@@ -1064,6 +1064,35 @@ class ZStringsFr extends ZStrings {
   @override
   String get callWaiting => 'En attente de l’autre personne';
   @override
+  String get callIncomingAudio => 'Appel audio entrant';
+  @override
+  String get callIncomingVideo => 'Appel vidéo entrant';
+  @override
+  String get callAccept => 'Répondre';
+  @override
+  String get callDecline => 'Refuser';
+  @override
+  String get callRinging => 'Ça sonne…';
+  @override
+  String get callDeclined => 'Appel refusé';
+  @override
+  String get callNoAnswer => 'Pas de réponse';
+  @override
+  String get callEndedByOther => 'Appel terminé';
+  @override
+  String get callUnavailable => 'Cet appel n’est plus disponible.';
+  @override
+  String get callRateLimited => 'Trop d’appels en peu de temps. Réessayez dans quelques minutes.';
+  @override
+  String notifCall(String? name, {required bool video, required bool missed}) {
+    if (missed) return name == null ? 'Appel manqué' : 'Appel manqué de $name';
+    final type = video ? 'Appel vidéo' : 'Appel audio';
+    return name == null ? type : '$type de $name';
+  }
+
+  @override
+  String notifVisitFrom(String name) => '$name a visité votre profil.';
+  @override
   String get magicIdleTitle => 'Touche la boule pour parler à Magic';
   @override
   String get magicPromptTitle => 'Magic te répond';

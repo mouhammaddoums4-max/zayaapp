@@ -18,10 +18,27 @@ const NOTIFIED_KINDS: Record<string, { title: string; body: string }> = {
     title: 'Profil vérifié',
     body: 'Votre profil a été vérifié et validé. Il peut maintenant apparaître aux membres compatibles.',
   },
+  call: { title: 'Appel entrant', body: 'Un membre ZAYA vous appelle.' },
 };
 
+// Signaux techniques envoyés sans alerte : ils arrêtent la sonnerie d'un appel décroché, refusé ou annulé.
+const SILENT_KINDS = new Set(['call_update']);
+
+// Seuls ces types affichent le nom et la photo de la personne (mêmes règles que le centre de notifications).
+const PERSON_KINDS = ['message', 'match', 'flower', 'call'];
+
 const DEFAULT_NOTIFICATION_PREFERENCES: Record<string, boolean> = {
-  message: true, match: true, like: true, flower: true, visit: true, premium: true, verification: true,
+  message: true, match: true, like: true, flower: true, visit: true, premium: true, verification: true, call: true,
+};
+
+type CallInvite = {
+  id: string;
+  match_id: string;
+  caller_id: string;
+  callee_id: string;
+  call_type: 'audio' | 'video';
+  status: string;
+  created_at: string;
 };
 
 Deno.serve(async (request) => {
@@ -43,7 +60,8 @@ Deno.serve(async (request) => {
 
   if (!signal.user_id || !signal.kind) return new Response('Missing signal fields', { status: 400 });
   const content = NOTIFIED_KINDS[signal.kind];
-  if (!content) return new Response(null, { status: 204 });
+  const silent = SILENT_KINDS.has(signal.kind);
+  if (!content && !silent) return new Response(null, { status: 204 });
 
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
@@ -52,7 +70,25 @@ Deno.serve(async (request) => {
     return new Response('Push sender is not configured', { status: 503 });
   }
 
-  const preference = await getNotificationPreference(
+  // Un appel ne sonne que s'il attend encore une réponse et s'adresse bien à ce membre.
+  let call: CallInvite | null = null;
+  let ringSeconds = 45;
+  if (signal.kind === 'call' || silent) {
+    call = signal.entity_id ? await getCallInvite(supabaseUrl, serviceRoleKey, signal.entity_id) : null;
+    if (!call || ![call.caller_id, call.callee_id].includes(signal.user_id)) {
+      return new Response(null, { status: 204 });
+    }
+    if (signal.kind === 'call') {
+      ringSeconds = await getRingSeconds(supabaseUrl, serviceRoleKey);
+      const remaining = ringSeconds - Math.floor((Date.now() - Date.parse(call.created_at)) / 1000);
+      if (call.status !== 'ringing' || call.callee_id !== signal.user_id || remaining <= 2) {
+        return new Response(null, { status: 204 });
+      }
+      ringSeconds = remaining;
+    }
+  }
+
+  const preference = silent || await getNotificationPreference(
     supabaseUrl,
     serviceRoleKey,
     signal.user_id,
@@ -94,16 +130,30 @@ Deno.serve(async (request) => {
       : undefined;
     const unreadNotificationCount = await getUnreadNotificationCount(supabaseUrl, serviceRoleKey, signal.user_id);
 
-    const sourceName = ['message', 'match', 'flower'].includes(signal.kind) && signal.actor_id
-      ? await getProfileName(supabaseUrl, serviceRoleKey, signal.actor_id)
-      : null;
-    const notificationId = await getNotificationItemId(supabaseUrl, serviceRoleKey, signal);
+    const actorId = PERSON_KINDS.includes(signal.kind) ? signal.actor_id ?? null : null;
+    const sourceName = actorId ? await getProfileName(supabaseUrl, serviceRoleKey, actorId) : null;
+    // Photo ronde de la personne dans l'alerte : lien signé de courte durée, jamais la photo elle-même.
+    const sourcePhotoUrl = actorId && sourceName ? await getMainPhotoUrl(supabaseUrl, serviceRoleKey, actorId) : null;
+    const notificationId = silent ? null : await getNotificationItemId(supabaseUrl, serviceRoleKey, signal);
     const pushData: Record<string, string> = { kind: signal.kind };
     if (['message', 'match'].includes(signal.kind) && signal.entity_id) pushData.match_id = signal.entity_id;
+    if (call) {
+      pushData.match_id = call.match_id;
+      pushData.call_id = call.id;
+      pushData.call_type = call.call_type;
+      pushData.call_status = call.status;
+      if (signal.kind === 'call') pushData.ring_seconds = String(ringSeconds);
+    }
     if (sourceName) pushData.source_name = sourceName;
+    if (sourcePhotoUrl) pushData.source_photo_url = sourcePhotoUrl;
     if (notificationId) pushData.notification_id = notificationId;
     if (unreadCount != null) pushData.unread_count = String(unreadCount);
     pushData.unread_notification_count = String(unreadNotificationCount);
+    // Un appel ou son arrêt qui arriverait trop tard ne doit plus faire sonner le téléphone.
+    const androidTtl = signal.kind === 'call' ? `${ringSeconds}s` : silent ? '60s' : undefined;
+    const apns = silent
+      ? { headers: { 'apns-push-type': 'background', 'apns-priority': '5' }, payload: { aps: { 'content-available': 1 } } }
+      : { payload: { aps: { alert: content, sound: 'default', badge: unreadNotificationCount } } };
 
     const results = await Promise.all(devices.map(({ token }) => fetch(
       `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(account.project_id)}/messages:send`,
@@ -116,16 +166,9 @@ Deno.serve(async (request) => {
             data: pushData,
             android: {
               priority: 'HIGH',
+              ...(androidTtl ? { ttl: androidTtl } : {}),
             },
-            apns: {
-              payload: {
-                aps: {
-                  alert: content,
-                  sound: 'default',
-                  badge: unreadNotificationCount,
-                },
-              },
-            },
+            apns,
           },
         }),
       },
@@ -292,6 +335,63 @@ async function getNotificationPreference(
       error: error instanceof Error ? error.name : 'unknown',
     });
     return DEFAULT_NOTIFICATION_PREFERENCES[kind] ?? true;
+  }
+}
+
+async function getCallInvite(baseUrl: string, serviceRoleKey: string, callId: string): Promise<CallInvite | null> {
+  const response = await fetch(
+    `${baseUrl}/rest/v1/call_invites?select=id,match_id,caller_id,callee_id,call_type,status,created_at&id=eq.${encodeURIComponent(callId)}`,
+    { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` } },
+  );
+  if (!response.ok) {
+    console.warn('Call invite lookup failed', { httpStatus: response.status });
+    return null;
+  }
+  const rows = await response.json() as CallInvite[];
+  return rows[0] ?? null;
+}
+
+async function getRingSeconds(baseUrl: string, serviceRoleKey: string): Promise<number> {
+  const response = await fetch(`${baseUrl}/rest/v1/app_config?select=value&key=eq.call_ring_seconds`, {
+    headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
+  });
+  if (!response.ok) return 45;
+  const rows = await response.json() as Array<{ value?: unknown }>;
+  const value = Number(rows[0]?.value);
+  return Number.isFinite(value) ? Math.min(120, Math.max(15, Math.floor(value))) : 45;
+}
+
+async function getMainPhotoUrl(baseUrl: string, serviceRoleKey: string, userId: string): Promise<string | null> {
+  try {
+    const headers = { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` };
+    const query = new URLSearchParams({
+      select: 'storage_path',
+      user_id: `eq.${userId}`,
+      moderation: 'eq.approved',
+      visibility: 'eq.public',
+      order: 'position.asc',
+      limit: '1',
+    });
+    const photoResponse = await fetch(`${baseUrl}/rest/v1/profile_photos?${query}`, { headers });
+    if (!photoResponse.ok) return null;
+    const rows = await photoResponse.json() as Array<{ storage_path?: string }>;
+    const path = rows[0]?.storage_path;
+    if (!path) return null;
+    const encodedPath = path.split('/').map(encodeURIComponent).join('/');
+    const signResponse = await fetch(`${baseUrl}/storage/v1/object/sign/profile-photos/${encodedPath}`, {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ expiresIn: 600 }),
+    });
+    if (!signResponse.ok) return null;
+    const signed = await signResponse.json() as { signedURL?: string; signedUrl?: string };
+    const relative = signed.signedURL ?? signed.signedUrl;
+    if (!relative) return null;
+    if (relative.startsWith('http')) return relative;
+    return `${baseUrl}/storage/v1${relative.startsWith('/') ? '' : '/'}${relative}`;
+  } catch (error) {
+    console.warn('Notification photo lookup failed', { error: error instanceof Error ? error.name : 'unknown' });
+    return null;
   }
 }
 

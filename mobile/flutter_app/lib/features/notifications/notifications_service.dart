@@ -2,7 +2,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../data/repository.dart';
 
-/// Une ligne de l'historique (migration 0072) : type, nombre regroupé, date, lue ou non. Aucun nom ni contenu privé.
+/// Une ligne de l'historique (migration 0072) : type, nombre regroupé, date, lue ou non. Aucun contenu privé.
+/// Nom et photo de la personne seulement quand le serveur les autorise (0118 : match, message, compliment, appel,
+/// visite pour un membre Premium).
 class NotificationItem {
   const NotificationItem({
     required this.id,
@@ -11,6 +13,9 @@ class NotificationItem {
     required this.at,
     this.read = false,
     this.sourceName,
+    this.sourcePhotoPath,
+    this.callType,
+    this.callStatus,
     this.entityId,
     this.system = false,
     this.title,
@@ -25,6 +30,9 @@ class NotificationItem {
         at: DateTime.parse(j['at'] as String),
         read: j['read'] == true,
         sourceName: j['source_name'] as String?,
+        sourcePhotoPath: j['source_photo_path'] as String?,
+        callType: j['call_type'] as String?,
+        callStatus: j['call_status'] as String?,
         entityId: j['entity_id'] as String?,
         system: j['system'] == true,
         title: j['title'] as String?,
@@ -34,11 +42,14 @@ class NotificationItem {
 
   final String id;
   final String
-      kind; // like | match | message | visit | premium | promotion | advertisement | announcement | maintenance | event
+      kind; // like | match | message | visit | premium | verification | flower | call | promotion | advertisement | announcement | maintenance | event
   final int count;
   final DateTime at;
   final bool read;
   final String? sourceName;
+  final String? sourcePhotoPath;
+  final String? callType; // audio | video (appels, 0118)
+  final String? callStatus; // ringing | accepted | declined | cancelled | missed | ended
   final String? entityId;
   final bool system;
   final String? title;

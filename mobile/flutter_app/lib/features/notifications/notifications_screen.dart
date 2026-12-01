@@ -15,6 +15,8 @@ import '../../data/models.dart';
 import '../likes/likes_screen.dart';
 import '../chat/chat_screen.dart';
 import '../chat/conversations_screen.dart';
+import '../chat/incoming_calls.dart';
+import '../discovery/profile_widgets.dart';
 import '../events/event_screens.dart';
 import '../premium/premium_screens.dart';
 import '../profile/profile_visitors_screen.dart';
@@ -24,8 +26,11 @@ import 'notifications_service.dart';
 
 /// Centre des notifications liées à l'activité du membre. Les annonces de l'équipe sont dans ZAYA Broadcast.
 class NotificationsScreen extends StatefulWidget {
-  const NotificationsScreen({super.key, this.service});
+  const NotificationsScreen({super.key, this.service, this.photoBuilder});
   final NotificationsService? service;
+
+  /// Photo ronde de la personne ; par défaut la photo du serveur (remplaçable pour les tests et aperçus).
+  final NotificationPhotoBuilder? photoBuilder;
 
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
@@ -44,7 +49,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> with WidgetsB
     // Une notification qui arrive pendant que l'écran est ouvert s'affiche aussitôt.
     if (widget.service == null) {
       _live = Session.read(context).signals.listen((kind) {
-        if (mounted && const {'like', 'flower', 'match', 'message', 'visit', 'premium', 'verification'}.contains(kind)) _reload();
+        if (mounted &&
+            const {'like', 'flower', 'match', 'message', 'visit', 'premium', 'verification', 'call', 'call_update'}
+                .contains(kind)) {
+          _reload();
+        }
       });
     }
   }
@@ -197,6 +206,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> with WidgetsB
       await Navigator.of(context).push(zRoute<void>(const VerificationScreen()));
       return;
     }
+    if (n.kind == 'call' && n.entityId != null) {
+      // Appel qui sonne encore : écran de réponse ; sinon la conversation, pour rappeler.
+      await IncomingCalls.instance.openFromHistory(context, n.entityId!);
+      return;
+    }
     if ((n.kind == 'message' || n.kind == 'match') && n.entityId != null) {
       try {
         final session = Session.read(context);
@@ -293,6 +307,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> with WidgetsB
                 final item = items[listIndex - (hasUnread ? 1 : 0)];
                 return _NotificationTile(
                   item: item,
+                  photoBuilder: widget.photoBuilder,
                   onTap: () => _open(item),
                   onArchive: page?.canManage == true && item.system ? () => _archiveSystemNotification(item) : null,
                 );
@@ -347,8 +362,9 @@ class _NotificationPermissionInfo extends StatelessWidget {
 }
 
 class _NotificationTile extends StatelessWidget {
-  const _NotificationTile({required this.item, required this.onTap, this.onArchive});
+  const _NotificationTile({required this.item, required this.onTap, this.onArchive, this.photoBuilder});
   final NotificationItem item;
+  final NotificationPhotoBuilder? photoBuilder;
   final VoidCallback onTap;
   final VoidCallback? onArchive;
 
@@ -371,7 +387,14 @@ class _NotificationTile extends StatelessWidget {
           Icons.chat_bubble_rounded,
           item.sourceName == null ? s.notifMessage(item.count) : s.notifMessageFrom(item.sourceName!, item.count)
         ),
-      'visit' => (Icons.visibility_rounded, s.notifVisit(item.count)),
+      'visit' => (
+          Icons.visibility_rounded,
+          item.sourceName == null ? s.notifVisit(item.count) : s.notifVisitFrom(item.sourceName!)
+        ),
+      'call' => (
+          item.callType == 'video' ? Icons.videocam_rounded : Icons.call_rounded,
+          s.notifCall(item.sourceName, video: item.callType == 'video', missed: _missedCall(item))
+        ),
       'verification' => (Icons.verified_rounded, s.notifVerifiedProfile),
       _ => (Icons.workspace_premium_rounded, s.notifPremium),
     };
@@ -387,15 +410,7 @@ class _NotificationTile extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
           child: Row(children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: unread ? Colors.white : ZColors.primarySoft,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, color: ZColors.primary, size: 22),
-            ),
+            NotificationAvatar(item: item, icon: icon, photoBuilder: photoBuilder),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -438,6 +453,9 @@ class _NotificationTile extends StatelessWidget {
     );
   }
 
+  static bool _missedCall(NotificationItem item) =>
+      const {'missed', 'cancelled'}.contains(item.callStatus);
+
   String _systemKindLabel(ZStrings s, String kind) => switch (kind) {
         'promotion' => s.notifKindPromotion,
         'advertisement' => s.notifKindAdvertisement,
@@ -455,6 +473,67 @@ class _NotificationTile extends StatelessWidget {
         'event' => Icons.event_available_rounded,
         _ => Icons.notifications_rounded,
       };
+}
+
+typedef NotificationPhotoBuilder = Widget Function(NotificationItem item, double size);
+
+/// Rond de la notification : photo de la personne avec un petit badge du type, ou pictogramme du type seul.
+class NotificationAvatar extends StatelessWidget {
+  const NotificationAvatar({super.key, required this.item, required this.icon, this.size = 50, this.photoBuilder});
+  final NotificationItem item;
+  final IconData icon;
+  final double size;
+  final NotificationPhotoBuilder? photoBuilder;
+
+  (Color, Color) get _colors {
+    if (item.system) return (ZColors.ink, ZColors.fill);
+    return switch (item.kind) {
+      'like' || 'flower' || 'match' => (ZColors.brand, ZColors.brandSoft),
+      'verification' => (ZColors.verified, ZColors.verified.withValues(alpha: 0.12)),
+      'premium' => (ZColors.premium, ZColors.premium.withValues(alpha: 0.14)),
+      'call' => const {'missed', 'cancelled', 'declined'}.contains(item.callStatus)
+          ? (ZColors.danger, ZColors.dangerSoft)
+          : (ZColors.success, ZColors.success.withValues(alpha: 0.12)),
+      _ => (ZColors.ink, ZColors.fill),
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (color, soft) = _colors;
+    final name = item.sourceName;
+    if (!item.system && (item.sourcePhotoPath != null || name != null)) {
+      final badge = size * 0.42;
+      return SizedBox(
+        width: size,
+        height: size,
+        child: Stack(clipBehavior: Clip.none, children: [
+          photoBuilder?.call(item, size) ??
+              RemoteAvatar(name: name ?? '', photoPath: item.sourcePhotoPath, size: size),
+          Positioned(
+            right: -3,
+            bottom: -3,
+            child: Container(
+              width: badge,
+              height: badge,
+              decoration: BoxDecoration(
+                color: color,
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 2),
+              ),
+              child: Icon(icon, color: Colors.white, size: badge * 0.55),
+            ),
+          ),
+        ]),
+      );
+    }
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(color: soft, shape: BoxShape.circle),
+      child: Icon(icon, color: color, size: size * 0.46),
+    );
+  }
 }
 
 class _SystemNotificationDraft {
