@@ -618,6 +618,8 @@ abstract class ZStrings {
   String get eventPaymentPending;
   String get eventPaymentFailed;
   String get eventPaymentVerify;
+  String get eventPaymentSandbox;
+  String eventPaymentError(String code);
   String get eventFree;
   String get eventTicketsTitle;
   String get eventAboutTitle;

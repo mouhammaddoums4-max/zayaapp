@@ -259,6 +259,20 @@ Mise en ligne :
 | Activation des achats | Activation limitée à Djomy sandbox et aux billets d'événements. Le endpoint est codé en sandbox; aucun parcours Premium/Boost ni URL Djomy live n'est activé. | L'utilisateur confirme que le compte est en démo. À déployer sur le projet Supabase relié; aucun vrai paiement ne doit être possible via ce code. |
 | Vérifications | Analyse Flutter, compilation APK, déploiement des migrations/fonctions et test bout en bout sur sandbox. | Non vérifié à ce stade. |
 
+### Paiement Djomy sandbox sécurisé et mis en ligne — 01/12/2026
+
+| Bloc | Changement / critère d'acceptation | État |
+|---|---|---|
+| Liaison de transaction | Un billet n'est payé que si la transaction Djomy est celle créée par le serveur pour cette commande (enregistrée de serveur à serveur, une seule par commande). Une autre transaction, même réussie, est refusée. | Vérifié (tests `npm run test:djomy`, 24/24). |
+| Double confirmation | Le webhook signé (HMAC `v1:` sur le corps brut, comparaison à temps constant, corps ≤ 64 Ko) ne suffit plus : un `payment.success` n'est accepté qu'après relecture du statut chez Djomy (`GET /v1/payments/{id}/status`). Montant payé ≥ total et devise GNF exigés. | Règles SQL vérifiées par tests ; échange réel avec Djomy **non vérifié** (attend les identifiants sandbox). |
+| Vérification à la demande | Au retour du portail ou par « Vérifier le paiement », le serveur relit Djomy avec la transaction liée (jamais une valeur du téléphone). Propriétaire seul, 1 vérification / 5 s, 60 max par commande. Le billet est confirmé même si le webhook n'arrive pas. | Vérifié par tests et par appel réel avec un compte d'essai (référence invalide 400, inconnue 409). |
+| Expiration et paiement tardif | Une commande en attente garde ses places `event_payment_pending_minutes` (30) puis expire. Payée après expiration : reprise s'il reste des places, sinon anomalie « remboursement à traiter ». | Vérifié (tests). |
+| Anti-abus | `event_payment_max_pending_per_user` (3), `event_payment_max_orders_per_hour` (10), un seul code promo en attente par membre et par événement, créations sérialisées par membre. Interrupteur général `event_ticket_payments_enabled`. | Vérifié (tests). |
+| Journal | `event_payment_verifications` append-only ; anomalies (montant, devise, transaction, paiement après annulation) lisibles par super_admin / admin / finance via `admin_event_payment_anomalies`. | Vérifié (tests). L'écran de console n'existe pas encore. |
+| Mise en ligne | Migrations 0112 + 0117 appliquées sur `wocgmmwwopzrgleeevof` (fichier `deploy/mise_a_jour_0112_0117.sql`, essayé deux fois sur une base simulée). Fonctions `djomy-event-payment` (JWT exigé), `djomy-webhook` et `djomy-return` (sans JWT, signature/texte seul) déployées. Événement « Essai paiement Djomy (sandbox) » publié (10 000 GNF, 50 places, 31/12/2026). | Vérifié par lecture distante et appels réels (webhook et achat répondent 503 tant que les secrets manquent). |
+| Application | Fiche d'achat : le bouton « Appliquer » du code promo recevait du thème une largeur infinie et faisait échouer la mise en page de la fiche (bug antérieur) — corrigé. Mention « Mode essai Djomy (sandbox) », messages d'erreur traduits (FR/EN), vérification serveur au retour du portail, statut « expiré » géré. | Vérifié par capture d'aperçu (test widget local) et `flutter analyze` sans erreur. Parcours réel sur téléphone **non vérifié**. |
+| Reste à faire | Le propriétaire pose `DJOMY_CLIENT_ID` et `DJOMY_CLIENT_SECRET` (sandbox) dans Supabase > Edge Functions > Secrets et déclare le webhook `…/functions/v1/djomy-webhook` dans l'espace développeur Djomy ; puis achat d'essai bout en bout. Format du numéro payeur (`00224…`) et nom exact des champs de statut Djomy **non vérifiés**. Premium/Boost restent fermés. | Bloqué (identifiants). |
+
 ### Sonneries ZAYA ? 30/11/2026
 
 | Bloc | Changement | V?rification / reste |

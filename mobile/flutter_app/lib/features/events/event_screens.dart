@@ -370,7 +370,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> with WidgetsBindi
             actions: [FilledButton(onPressed: () => Navigator.pop(dialogContext), child: Text(dialogContext.s.close))],
           ),
         );
-      } else if (status == 'failed' || status == 'cancelled' || status == 'refunded') {
+      } else if (status == 'failed' || status == 'cancelled' || status == 'refunded' || status == 'expired') {
         setState(() {
           _pendingPaymentReference = null;
           _pendingPaymentQuantity = 0;
@@ -413,6 +413,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> with WidgetsBindi
           return;
         }
         final checkout = await repo.startEventPayment(widget.event.id, _quantity, promoCode: promoCode);
+        if (!mounted) return;
         final checkoutUri = Uri.tryParse(checkout.checkoutUrl);
         if (checkoutUri == null || checkoutUri.scheme != 'https') {
           showZayaSnack(context, paymentUnavailableMessage, error: true);
@@ -442,6 +443,8 @@ class _EventDetailScreenState extends State<EventDetailScreen> with WidgetsBindi
           actions: [FilledButton(onPressed: () => Navigator.pop(dialogContext), child: Text(context.s.close))],
         ),
       );
+    } on EventPaymentException catch (error) {
+      if (mounted) showZayaSnack(context, context.s.eventPaymentError(error.code), error: true);
     } catch (error) {
       if (mounted) showZayaSnack(context, friendlyError(error), error: true);
     } finally {
@@ -533,7 +536,12 @@ class _EventDetailScreenState extends State<EventDetailScreen> with WidgetsBindi
                       ),
                     ),
                     const SizedBox(width: 10),
-                    OutlinedButton(onPressed: _quoting ? null : _applyPromo, child: Text(context.s.eventApplyPromo)),
+                    // Le thème donne aux boutons toute la largeur : dans une ligne, il faut une largeur minimale finie.
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 52)),
+                      onPressed: _quoting ? null : _applyPromo,
+                      child: Text(context.s.eventApplyPromo),
+                    ),
                   ],
                 ),
                 if (quote != null) ...[
@@ -555,6 +563,19 @@ class _EventDetailScreenState extends State<EventDetailScreen> with WidgetsBindi
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Text(context.s.eventPaymentUnavailable, style: Theme.of(context).textTheme.bodySmall),
+                  ),
+                if (canContinue && !isFree)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.science_outlined, size: 18, color: ZColors.primaryDark),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(context.s.eventPaymentSandbox, style: Theme.of(context).textTheme.bodySmall),
+                        ),
+                      ],
+                    ),
                   ),
                 if (_pendingPaymentReference != null) ...[
                   const SizedBox(height: 6),

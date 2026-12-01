@@ -1375,6 +1375,21 @@ class ZStringsFr extends ZStrings {
   @override
   String get eventPaymentVerify => 'Vérifier le paiement';
   @override
+  String get eventPaymentSandbox => 'Mode essai Djomy (sandbox) : aucun montant réel n’est débité.';
+  @override
+  String eventPaymentError(String code) => switch (code) {
+    'payment_not_configured' || 'EVENT_PAYMENT_NOT_CONFIGURED' => 'Le paiement n’est pas encore activé. Réessaie plus tard.',
+    'verified_phone_required' => 'Un numéro de téléphone vérifié est nécessaire pour payer un billet.',
+    'PROFILE_NOT_READY' => 'Ton profil doit être complet et validé avant d’acheter un billet.',
+    'EVENT_PAYMENT_TOO_MANY_PENDING' => 'Tu as déjà des paiements en attente. Termine-les ou attends qu’ils expirent.',
+    'EVENT_PAYMENT_RATE_LIMITED' => 'Trop de tentatives de paiement. Réessaie dans une heure.',
+    'EVENT_SOLD_OUT' => 'Il ne reste plus assez de places pour cet événement.',
+    'EVENT_NOT_FOUND' => 'Cet événement n’est plus disponible.',
+    'DJOMY_COUNTRY_UNAVAILABLE' => 'Le paiement Djomy n’est disponible que pour les événements en Guinée.',
+    'network' => 'Connexion impossible. Vérifie ta connexion et réessaie.',
+    _ => 'Le service de paiement ne répond pas. Réessaie dans quelques minutes.',
+  };
+  @override
   String get eventFree => 'Gratuit';
   @override
   String get eventTicketsTitle => 'Billets et réservation';

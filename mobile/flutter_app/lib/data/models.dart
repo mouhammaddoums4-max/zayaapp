@@ -540,6 +540,15 @@ class EventCheckout {
   );
 }
 
+/// Refus du paiement d'un billet, avec le code renvoyé par le serveur (traduit à l'écran).
+class EventPaymentException implements Exception {
+  const EventPaymentException(this.code);
+  final String code;
+
+  @override
+  String toString() => 'EventPaymentException($code)';
+}
+
 class ProfilePhoto {
   const ProfilePhoto({required this.id, required this.visibility, required this.access, this.path, this.blurPath});
   final String id;

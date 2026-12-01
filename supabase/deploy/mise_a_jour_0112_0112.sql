@@ -15,7 +15,7 @@ end $zaya$;
 -- ═════════════════════════════ 0112_djomy_sandbox_event_tickets.sql
 do $zaya$
 begin
-  if to_regclass('public.event_payment_attempts') is not null and to_regprocedure('public.djomy_apply_event_payment_webhook(uuid,text,text,text,text,bigint,text)') is not null then
+  if to_regclass('public.event_payment_attempts') is not null then
     raise notice '0112_djomy_sandbox_event_tickets : déjà présente, ignorée';
   else
     execute $m0112$
