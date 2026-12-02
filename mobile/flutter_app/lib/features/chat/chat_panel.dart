@@ -91,7 +91,7 @@ class _EmojiStickerPanelState extends State<EmojiStickerPanel> {
     return Container(
       height: widget.height,
       decoration: const BoxDecoration(
-        color: Colors.white,
+        color: ZColors.surface,
         border: Border(top: BorderSide(color: ZColors.line, width: 0.8)),
       ),
       child: Column(children: [

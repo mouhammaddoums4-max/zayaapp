@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/l10n/l10n.dart';
 import 'core/image_cache.dart';
 import 'core/motion.dart';
+import 'core/system_bars.dart';
 import 'core/theme.dart';
 import 'features/discovery/profile_widgets.dart' show cacheZayaPhoto;
 import 'core/widgets.dart';
@@ -15,6 +16,7 @@ import 'data/models.dart';
 import 'data/repository.dart';
 import 'features/app/app_update.dart';
 import 'features/app/rating_prompt.dart';
+import 'features/chat/incoming_calls.dart';
 import 'features/home/home_shell.dart';
 import 'features/onboarding/welcome_screen.dart';
 import 'features/profile/verification_screen.dart';
@@ -383,17 +385,44 @@ class ZayaApp extends StatefulWidget {
 
 class _ZayaAppState extends State<ZayaApp> with WidgetsBindingObserver {
   late final Session _session = Session(widget.repository);
-  // Thème construit une seule fois : le reconstruire à chaque changement de langue recalculait toutes les polices.
+  // Thèmes construits une seule fois : les reconstruire à chaque changement de langue recalculait toutes les polices.
   late final ThemeData _theme = buildZayaTheme();
+  late final ThemeData _darkTheme = buildZayaTheme(dark: true);
+
+  /// Mode sombre du téléphone (01/12/2026) : l'application suit le réglage du système, y compris quand il change
+  /// pendant qu'elle est ouverte. Les couleurs ZAYA ([ZColor]) se résolvent au dessin ; pour qu'aucun écran ne
+  /// garde d'anciennes couleurs en mémoire, l'interface est reconstruite (retour à l'accueil, données conservées).
+  bool _dark = WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark;
+  int _themeEpoch = 0;
   final LanguageController _language = LanguageController();
+  // Permet d'ouvrir l'écran d'appel entrant par-dessus n'importe quel écran (0118).
+  // Recréée quand le thème du téléphone change (voir didChangePlatformBrightness).
+  GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    IncomingCalls.instance.attach(_session, _navigatorKey);
     _language.restore();
     // Profil, réglages publics, fil, pastilles et premières photos, pendant l'écran de démarrage.
     _session.start();
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    final dark = WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark;
+    if (dark == _dark) return;
+    ZColor.dark = dark;
+    SystemChrome.setSystemUIOverlayStyle(zSystemUi);
+    setState(() {
+      _dark = dark;
+      _themeEpoch++;
+      _navigatorKey = GlobalKey<NavigatorState>();
+    });
+    // Les appels entrants s'ouvrent par-dessus le nouveau navigateur.
+    IncomingCalls.instance.detach();
+    IncomingCalls.instance.attach(_session, _navigatorKey);
   }
 
   @override
@@ -405,6 +434,7 @@ class _ZayaAppState extends State<ZayaApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    IncomingCalls.instance.detach();
     _session.feed.dispose();
     _session.dispose();
     _language.dispose();
@@ -420,9 +450,11 @@ class _ZayaAppState extends State<ZayaApp> with WidgetsBindingObserver {
         child: ListenableBuilder(
           listenable: _language,
           builder: (context, _) => MaterialApp(
+            key: ValueKey<int>(_themeEpoch),
             title: 'ZAYA',
+            navigatorKey: _navigatorKey,
             debugShowCheckedModeBanner: false,
-            theme: _theme,
+            theme: (ZColor.dark = _dark) ? _darkTheme : _theme,
             locale: _language.locale,
             supportedLocales: const [Locale('fr'), Locale('en')],
             localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -430,29 +462,50 @@ class _ZayaAppState extends State<ZayaApp> with WidgetsBindingObserver {
             navigatorObservers: [zRouteObserver],
             home: const _RootGate(),
             // Verrouillage par code PIN, empreinte ou Face ID (CDC V6.4 §22.9), au-dessus de tous les écrans.
+            // Rien ne passe sous les boutons du téléphone (01/12/2026, « ne masque pas les boutons ») : l'application
+            // s'arrête au-dessus de la barre de navigation, posée sur une bande de la couleur des pages. Avant, la
+            // bande était dessinée PAR-DESSUS l'écran et cachait le bas des boutons placés tout en bas (« Acheter les
+            // billets »). Les écrans voient une marge basse nulle ; le clavier est corrigé de la hauteur de la bande.
             builder: (context, child) => ListenableBuilder(
               listenable: _session,
-              builder: (context, _) => Stack(
-                fit: StackFit.expand,
-                children: [
-                  AppLockGate(
-                    signedIn: _session.me != null && _session.me!.status != 'draft',
-                    onForgot: () async {
-                      await AppLock.instance.disable();
-                      await _session.signOut();
-                    },
-                    child: child ?? const SizedBox.shrink(),
-                  ),
-                  if (MediaQuery.viewPaddingOf(context).bottom > 0)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      height: MediaQuery.viewPaddingOf(context).bottom,
-                      child: const IgnorePointer(child: ColoredBox(color: Colors.white)),
+              builder: (context, _) {
+                final media = MediaQuery.of(context);
+                final band = media.viewPadding.bottom;
+                final app = AppLockGate(
+                  signedIn: _session.me != null && _session.me!.status != 'draft',
+                  onForgot: () async {
+                    await AppLock.instance.disable();
+                    await _session.signOut();
+                  },
+                  child: child ?? const SizedBox.shrink(),
+                );
+                if (band <= 0) return app;
+                return Column(
+                  children: [
+                    Expanded(
+                      child: MediaQuery(
+                        data: media.copyWith(
+                          padding: media.padding.copyWith(bottom: 0),
+                          viewPadding: media.viewPadding.copyWith(bottom: 0),
+                          viewInsets: media.viewInsets.copyWith(
+                            bottom: (media.viewInsets.bottom - band).clamp(0.0, double.infinity),
+                          ),
+                          systemGestureInsets: media.systemGestureInsets.copyWith(bottom: 0),
+                        ),
+                        child: app,
+                      ),
                     ),
-                ],
-              ),
+                    SizedBox(
+                      height: band,
+                      width: double.infinity,
+                      child: ValueListenableBuilder<Color?>(
+                        valueListenable: zNavBand,
+                        builder: (context, color, _) => ColoredBox(color: color ?? ZColors.bg),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ),
@@ -467,6 +520,8 @@ class _RootGate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Le premier écran a pris sa propre prise plein écran s'il en a besoin : celle du démarrage peut être rendue.
+    ZSystemBars.releaseStartup();
     final session = Session.of(context);
     final Widget page;
     if (session.loading) {
@@ -487,9 +542,19 @@ class _RootGate extends StatelessWidget {
         page = const HomeShell();
       }
     }
-    // Fondu court entre le démarrage et l'écran suivant, au lieu d'un changement sec.
+    // Écran ordinaire : les barres du téléphone reviennent tout de suite (voir ZSystemBars.releaseAll).
+    if (page is! WelcomeScreen && page is! _ReturningMemberLoading) ZSystemBars.releaseAll();
+    // Fondu enchaîné : l'ancien écran s'efface d'abord, le nouveau n'apparaît qu'ensuite, une fois les marges du
+    // téléphone stabilisées. Plus de décalage visible à l'ouverture.
     return AnimatedSwitcher(
-      duration: ZMotion.of(context, const Duration(milliseconds: 220)),
+      duration: ZMotion.of(context, const Duration(milliseconds: 360)),
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: CurvedAnimation(
+          parent: animation,
+          curve: const Interval(0.4, 1, curve: Curves.easeOut),
+        ),
+        child: child,
+      ),
       child: KeyedSubtree(key: ValueKey<Type>(page.runtimeType), child: page),
     );
   }
@@ -507,13 +572,13 @@ class _ReturningMemberLoadingState extends State<_ReturningMemberLoading> {
   @override
   void initState() {
     super.initState();
-    // Hide Android's navigation bar while the returning-member loader is visible.
-    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: const [SystemUiOverlay.top]));
+    // Plein écran complet pendant le chargement : barre de navigation du téléphone cachée (voir ZSystemBars).
+    ZSystemBars.hold();
   }
 
   @override
   void dispose() {
-    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+    ZSystemBars.release();
     super.dispose();
   }
 

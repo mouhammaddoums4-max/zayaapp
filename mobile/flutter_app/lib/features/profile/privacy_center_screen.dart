@@ -243,7 +243,7 @@ class _Group extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: Colors.white,
+        color: ZColors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
           side: const BorderSide(color: ZColors.line),
@@ -272,7 +272,7 @@ class _PrivacySwitchTile extends StatelessWidget {
             value: value,
             onChanged: onChanged,
             activeTrackColor: ZColors.primary,
-            inactiveTrackColor: const Color(0xFFD8D4D8),
+            inactiveTrackColor: const ZColor(0xFFD8D4D8),
             thumbColor: const WidgetStatePropertyAll(Colors.white),
             trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
           ),

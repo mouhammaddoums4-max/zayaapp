@@ -83,12 +83,13 @@ const marqueurs = {
   '0109_livekit_call_runtime': "exists (select 1 from public.app_config where key = 'calls_enabled')",
   '0110_presence_decouverte': "to_regprocedure('public.my_online_discovery_profiles()') is not null",
   '0111_fil_officiel_zaya': "exists (select 1 from public.system_notifications where created_by is null and kind = 'announcement' and title = 'Bienvenue sur ZAYA / Welcome to ZAYA')",
-  '0112_djomy_sandbox_event_tickets': "to_regclass('public.event_payment_attempts') is not null and to_regprocedure('public.djomy_apply_event_payment_webhook(uuid,text,text,text,text,bigint,text)') is not null",
+  '0112_djomy_sandbox_event_tickets': "to_regclass('public.event_payment_attempts') is not null",
   '0113_activate_livekit_calls': "exists (select 1 from public.app_config where key = 'calls_enabled' and value = 'true'::jsonb)",
   '0114_retire_destiny': "exists (select 1 from public.app_config where key = 'destiny_enabled' and value = 'false'::jsonb) and not has_function_privilege('authenticated', 'public.destiny_recommendations(jsonb,integer)', 'EXECUTE')",
   '0115_fix_profile_visitors_verification_status': "position('verification_status = ''approved''' in pg_get_functiondef('public.my_profile_visitors(integer)'::regprocedure)) > 0",
   '0116_tarifs_boost_premium': "(select count(*) from public.premium_plans where (code = 'week' and price_gnf = 6250) or (code = 'month' and price_gnf = 25000) or (code = 'quarter' and price_gnf = 75000)) = 3 and exists (select 1 from public.app_config where key = 'boost_offer_price_gnf' and value = '5000'::jsonb) and exists (select 1 from public.app_config where key = 'boost_offer_enabled' and value = 'true'::jsonb) and exists (select 1 from public.app_config where key = 'premium_offers_enabled' and value = 'true'::jsonb)",
-  '0120_correctifs_presence_langues': "position('new.presence_checked_at := old.presence_checked_at' in pg_get_functiondef('public.profiles_guard()'::regprocedure)) > 0 and not exists (select 1 from public.app_config c cross join lateral jsonb_array_elements_text(c.value) as e(item) where c.key = 'active_languages' and jsonb_typeof(c.value) = 'array' group by e.item having count(*) > 1)",
+  '0117_djomy_paiement_securise': "to_regclass('public.event_payment_verifications') is not null and to_regprocedure('public.djomy_settle_event_payment(text,text,text,bigint,text,text,text,text)') is not null",
+  '0119_djomy_premium_sandbox': "to_regprocedure('public.djomy_settle_premium_payment(text,text,text,bigint,text,text,text,text)') is not null",
 };
 
 const lots = [
@@ -439,12 +440,23 @@ const lots = [
     apres: [],
   },
   {
-    fichier: 'mise_a_jour_0120_0120.sql',
-    titre: 'migration 0120 (contrôle de présence protégé, langues sans doublon)',
+    fichier: 'mise_a_jour_0112_0117.sql',
+    titre: 'migrations 0112 et 0117 (billets payants Djomy sandbox, confirmation verifiee aupres de Djomy)',
     prealable: [
-      ["not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = 'presence_checked_at')", "La migration 0099 (contrôle de présence) doit d'abord être appliquée."],
+      ["to_regclass('public.event_orders') is null or to_regclass('public.zaya_events') is null or to_regprocedure('public.is_discoverable(uuid)') is null",
+        "Les evenements admin 0082 et la regle de profil valide 0099 doivent d'abord etre appliques."],
     ],
-    migrations: ['0120_correctifs_presence_langues'],
+    migrations: ['0112_djomy_sandbox_event_tickets', '0117_djomy_paiement_securise'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0119_0119.sql',
+    titre: 'migration 0119 (achat Premium par Djomy sandbox, Premium accorde apres confirmation Djomy)',
+    prealable: [
+      ["to_regprocedure('public.djomy_settle_event_payment(text,text,text,bigint,text,text,text,text)') is null",
+        "La mise a jour 0112-0117 (paiement Djomy des billets) doit d'abord etre appliquee."],
+    ],
+    migrations: ['0119_djomy_premium_sandbox'],
     apres: [],
   },
 ];

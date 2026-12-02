@@ -181,7 +181,7 @@ class _ProfileDetailScreenState extends State<ProfileDetailScreen> {
           SliverAppBar(
             pinned: true,
             expandedHeight: MediaQuery.of(context).size.height * 0.62,
-            backgroundColor: ZColors.primary,
+            backgroundColor: const Color(0xFF111114),
             foregroundColor: Colors.white,
             automaticallyImplyLeading: false,
             leading: Padding(

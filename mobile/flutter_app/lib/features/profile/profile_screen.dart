@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -8,14 +10,13 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/models.dart';
 import '../ads/sponsored_card.dart';
+import '../boost/boost_button.dart';
 import '../discovery/profile_widgets.dart';
 import '../premium/premium_screens.dart';
 import '../safety/safety_sheets.dart';
 import '../settings/help_screen.dart';
 import '../settings/settings_screen.dart';
 import '../zaya2/invitation_screen.dart';
-import '../zaya2/zaya_hub_screen.dart';
-import 'edit_profile_screen.dart';
 import 'my_profile_screen.dart';
 import 'preferences_screen.dart';
 import 'privacy_center_screen.dart';
@@ -23,7 +24,9 @@ import 'profile_visitors_screen.dart';
 import 'profile_menu_widgets.dart';
 import 'verification_screen.dart';
 
-/// Onglet Profil : mon profil, sa complétude, la vérification et l'accès aux réglages.
+/// Onglet Profil (refonte plate du 01/12/2026) : mon profil et sa complétude, mes raccourcis, mon offre, mes
+/// swipes, puis des panneaux sable pour être vu, affiner ma recherche et gérer mon compte.
+/// Rien n'est inventé : chaque carte ouvre une fonction existante, les prix viennent de `app_config`.
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
@@ -35,6 +38,14 @@ class ProfileScreen extends StatelessWidget {
     if (changed == true) feed.load();
   }
 
+  void _boost(BuildContext context) {
+    if (Session.read(context).me?.isVerified != true) {
+      unawaited(requireVerifiedProfile(context));
+      return;
+    }
+    showBoostSheet(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = context.s;
@@ -42,10 +53,16 @@ class ProfileScreen extends StatelessWidget {
     final me = session.me;
     if (me == null) return const SizedBox.shrink();
     final deletion = me.deletionScheduledFor;
+    void openPlan() => _push(context, me.isPremium ? const SubscriptionsScreen() : const PremiumScreen());
+    var i = 0;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(s.profileTitle),
+        toolbarHeight: 60,
+        title: Text(
+          s.profileTitle,
+          style: GoogleFonts.sora(fontSize: 24, fontWeight: FontWeight.w700, color: ZColors.ink),
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.shield_outlined),
@@ -61,20 +78,21 @@ class ProfileScreen extends StatelessWidget {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 28 + MediaQuery.paddingOf(context).bottom),
         children: [
           // « Mon profil » : mes photos (toutes, y compris en vérification), la complétude et l'aperçu public.
           FadeSlideIn(
-            child: _Header(me: me, onEdit: () => _push(context, const MyProfileScreen())),
+            index: i++,
+            child: _Header(
+              me: me,
+              onEdit: () => _push(context, const MyProfileScreen()),
+              onPreview: () => _push(context, const MyProfileScreen(initialTab: 0)),
+            ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           ProfileShortcuts(
             items: [
-              (
-                Icons.workspace_premium_outlined,
-                s.chipSubscription,
-                () => _push(context, me.isPremium ? const SubscriptionsScreen() : const PremiumScreen()),
-              ),
+              (Icons.workspace_premium_outlined, s.chipSubscription, openPlan),
               // Invitation avec code personnel (ZAYA 2.0) quand le serveur la propose ; sinon partage simple du lien.
               (
                 Icons.person_add_alt,
@@ -86,9 +104,7 @@ class ProfileScreen extends StatelessWidget {
               (Icons.help_outline, s.chipHelp, () => _push(context, const HelpScreen())),
             ],
           ),
-          // ZAYA+ seulement quand le serveur propose ces fonctions (migrations 0067 à 0069 appliquées).
-          if (session.zaya2Ready) ...[const SizedBox(height: 12), const FadeSlideIn(index: 1, child: Zaya2EntryCard())],
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           if (deletion != null) ...[
             InfoBanner(
               tone: BannerTone.danger,
@@ -109,91 +125,161 @@ class ProfileScreen extends StatelessWidget {
           ],
           if (!me.isVerified) ...[
             FadeSlideIn(
-              index: 1,
-              child: _ActionCard(
-                icon: Icons.verified_outlined,
-                color: ZColors.verified,
-                title: me.isReadOnlyPreview
-                    ? 'Photos en cours de validation'
-                    : me.verificationStatus == 'pending'
-                    ? 'Contrôle de présence à terminer'
-                    : 'Faites vérifier votre profil',
-                text: me.isReadOnlyPreview
-                    ? 'Nous vous informerons dès que la vérification de vos photos sera terminée.'
-                    : me.verificationStatus == 'pending'
-                    ? 'Terminez le contrôle caméra pour finaliser la vérification de votre profil.'
-                    : 'La validation complète nécessite un contrôle caméra et au moins trois photos approuvées.',
-                actionLabel: me.isReadOnlyPreview ? 'Voir le statut' : 'Commencer',
-                onTap: () => _push(context, const VerificationScreen()),
+              index: i++,
+              child: ZPanel(
+                color: ZColors.sky,
+                padding: const EdgeInsets.all(10),
+                child: ZIllustratedCard(
+                  icon: Icons.verified_outlined,
+                  color: ZColors.sky,
+                  height: 128,
+                  title: me.isReadOnlyPreview
+                      ? 'Photos en cours de validation'
+                      : me.verificationStatus == 'pending'
+                      ? 'Contrôle de présence à terminer'
+                      : 'Faites vérifier votre profil',
+                  body: me.isReadOnlyPreview
+                      ? 'Nous vous informerons dès que la vérification de vos photos sera terminée.'
+                      : me.verificationStatus == 'pending'
+                      ? 'Terminez le contrôle caméra pour finaliser la vérification de votre profil.'
+                      : 'La validation complète nécessite un contrôle caméra et au moins trois photos approuvées.',
+                  action: ZPill(
+                    label: me.isReadOnlyPreview ? 'Voir le statut' : 'Commencer',
+                    color: ZColors.verified,
+                    onTap: () => _push(context, const VerificationScreen()),
+                  ),
+                  onTap: () => _push(context, const VerificationScreen()),
+                ),
               ),
             ),
             const SizedBox(height: 12),
           ],
           FadeSlideIn(
-            index: 2,
+            index: i++,
             child: PlanCard(
               premium: me.isPremium,
               freeSwipes: me.isPremium ? null : session.feed.quota?.limit,
               windowHours: session.swipeWindowHours,
-              onOpen: () => _push(context, me.isPremium ? const SubscriptionsScreen() : const PremiumScreen()),
+              onOpen: openPlan,
             ),
           ),
           const SizedBox(height: 12),
+          FadeSlideIn(
+            index: i++,
+            child: ZPanel(
+              padding: const EdgeInsets.all(10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  LikesLeftCard(premium: me.isPremium, onMore: () => _push(context, const PremiumScreen())),
+                  const SizedBox(height: 10),
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: _FeatureCard(
+                            icon: Icons.local_fire_department_rounded,
+                            tint: ZColors.teal,
+                            title: 'Boost',
+                            body: 'Votre profil montré à plus de membres, pendant quelques heures.',
+                            action: 'Booster',
+                            onTap: () => _boost(context),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _FeatureCard(
+                            icon: Icons.visibility_rounded,
+                            tint: ZColors.indigo,
+                            title: s.profileVisitorsTitle,
+                            body: me.isPremium ? s.profileVisitorsSubtitle : s.profileVisitorsPremiumBody,
+                            action: 'Voir',
+                            onTap: () => _push(context, const ProfileVisitorsScreen()),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (!me.isPremium) ...[
+            const SizedBox(height: 12),
+            FadeSlideIn(
+              index: i++,
+              child: _PremiumBanner(onTap: () => _push(context, const PremiumScreen())),
+            ),
+          ],
           // Emplacement « Sponsorisé » de la régie : invisible tant qu'aucune campagne n'est active.
           const SponsoredSlot(placement: 'profile', padding: EdgeInsets.only(top: 12)),
-          const SizedBox(height: 18),
-          const SectionTitle('Mon profil'),
-          _MenuGroup(
-            children: [
-              _MenuTile(
-                icon: Icons.edit_outlined,
-                title: 'Modifier mon profil',
-                subtitle: 'Présentation, projet de mariage, langues, centres d’intérêt',
-                onTap: () => _push(context, const EditProfileScreen()),
-              ),
-              _MenuTile(
-                icon: Icons.tune,
-                title: 'Préférences de découverte',
-                subtitle: 'Âge recherché, préférence confessionnelle',
-                onTap: () => _openPreferences(context),
-              ),
-              _MenuTile(
-                icon: Icons.visibility_outlined,
-                title: s.profileVisitorsTitle,
-                subtitle: me.isPremium ? s.profileVisitorsSubtitle : s.profileVisitorsPremiumBody,
-                onTap: () => _push(context, const ProfileVisitorsScreen()),
-              ),
-              _MenuTile(
-                icon: Icons.verified_outlined,
-                title: 'Vérification du profil',
-                subtitle: _verificationLabel(me),
-                onTap: () => _push(context, const VerificationScreen()),
-              ),
-            ],
+          const SizedBox(height: 12),
+          ZPanel(
+            title: 'Affiner ma recherche',
+            padding: const EdgeInsets.all(10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ZIllustratedCard(
+                  icon: Icons.tune_rounded,
+                  color: ZColors.mint,
+                  height: 104,
+                  title: 'Préférences de découverte',
+                  body: 'Âge, ville ou commune, confession.',
+                  onTap: () => _openPreferences(context),
+                ),
+                const SizedBox(height: 10),
+                ZIllustratedCard(
+                  icon: Icons.manage_search_rounded,
+                  color: ZColors.blush,
+                  height: 104,
+                  title: s.premiumAdvancedFiltersTitle,
+                  body: 'Langues, projet de mariage, situation, études, enfants.',
+                  badge: me.isPremium ? null : const PremiumBadge(),
+                  onTap: () => _openPreferences(context),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 18),
-          SectionTitle(s.settingsAccount),
-          _MenuGroup(
-            children: [
-              _MenuTile(
-                icon: Icons.settings_outlined,
-                title: s.settingsTitle,
-                subtitle: s.settingsEntrySubtitle,
-                onTap: () => _push(context, const SettingsScreen()),
-              ),
-              _MenuTile(
-                icon: Icons.lock_outline,
-                title: s.settingsPrivacy,
-                subtitle: s.settingsPrivacySubtitle,
-                onTap: () => _push(context, const PrivacyCenterScreen()),
-              ),
-              _MenuTile(
-                icon: Icons.help_outline,
-                title: s.settingsHelp,
-                subtitle: s.settingsHelpSubtitle,
-                onTap: () => _push(context, const HelpScreen()),
-              ),
-            ],
+          const SizedBox(height: 12),
+          ZPanel(
+            title: s.settingsAccount,
+            padding: const EdgeInsets.all(10),
+            child: _MenuGroup(
+              children: [
+                _MenuTile(
+                  icon: Icons.person_outline_rounded,
+                  title: 'Modifier mon profil',
+                  subtitle: 'Photos, présentation, projet de mariage',
+                  onTap: () => _push(context, const MyProfileScreen()),
+                ),
+                _MenuTile(
+                  icon: Icons.verified_outlined,
+                  title: 'Vérification du profil',
+                  subtitle: _verificationLabel(me),
+                  onTap: () => _push(context, const VerificationScreen()),
+                ),
+                _MenuTile(
+                  icon: Icons.settings_outlined,
+                  title: s.settingsTitle,
+                  subtitle: s.settingsEntrySubtitle,
+                  onTap: () => _push(context, const SettingsScreen()),
+                ),
+                _MenuTile(
+                  icon: Icons.lock_outline,
+                  title: s.settingsPrivacy,
+                  subtitle: s.settingsPrivacySubtitle,
+                  onTap: () => _push(context, const PrivacyCenterScreen()),
+                ),
+                _MenuTile(
+                  icon: Icons.help_outline,
+                  title: s.settingsHelp,
+                  subtitle: s.settingsHelpSubtitle,
+                  onTap: () => _push(context, const HelpScreen()),
+                ),
+              ],
+            ),
           ),
           if (session.repo.isDemo) ...[
             const SizedBox(height: 14),
@@ -215,164 +301,156 @@ class ProfileScreen extends StatelessWidget {
   };
 }
 
-/// En-tête : avatar entouré d'un anneau de complétude qui se remplit à l'ouverture.
+/// En-tête : avatar dans un anneau de complétude qui se remplit à l'ouverture, nom, ville, et deux boutons
+/// (modifier, voir mon profil comme les autres).
 class _Header extends StatelessWidget {
-  const _Header({required this.me, required this.onEdit});
+  const _Header({required this.me, required this.onEdit, required this.onPreview});
   final MyProfile me;
   final VoidCallback onEdit;
+  final VoidCallback onPreview;
 
   @override
   Widget build(BuildContext context) {
     final percent = (me.completeness * 100).round();
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: ZColors.line),
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 104,
-            height: 104,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                TweenAnimationBuilder<double>(
-                  tween: Tween<double>(begin: 0, end: me.completeness),
-                  duration: ZMotion.of(context, const Duration(milliseconds: 900)),
-                  curve: ZMotion.emphasized,
-                  builder: (context, value, _) => SizedBox(
-                    width: 104,
-                    height: 104,
-                    child: CircularProgressIndicator(
-                      value: value,
-                      strokeWidth: 5,
-                      strokeCap: StrokeCap.round,
-                      backgroundColor: ZColors.line,
-                      color: ZColors.primary,
-                      semanticsLabel: 'Complétude du profil',
-                      semanticsValue: '$percent %',
-                    ),
-                  ),
-                ),
-                RemoteAvatar(name: me.displayName, photoPath: me.mainPhotoPath, size: 86),
-              ],
-            ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        me.age == null ? me.displayName : '${me.displayName}, ${me.age}',
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                    ),
-                    if (me.isVerified) ...[const SizedBox(width: 6), const VerifiedBadge()],
-                  ],
-                ),
-                if (me.city != null) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    me.city!,
-                    style: Theme.of(context).textTheme.bodyMedium,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if (me.isPremium) const PremiumBadge(),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                      decoration: BoxDecoration(color: ZColors.primarySoft, borderRadius: BorderRadius.circular(99)),
-                      child: Text(
-                        'Profil complété à $percent %',
-                        style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700, color: ZColors.primaryDark),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                TextButton(
-                  style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 32)),
-                  onPressed: onEdit,
-                  child: Text(
-                    percent < 100 ? 'Compléter mon profil  →' : 'Modifier mon profil  →',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ActionCard extends StatelessWidget {
-  const _ActionCard({
-    required this.icon,
-    required this.color,
-    required this.title,
-    required this.text,
-    required this.actionLabel,
-    required this.onTap,
-  });
-  final IconData icon;
-  final Color color;
-  final String title;
-  final String text;
-  final String actionLabel;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Material(
-    color: Colors.white,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(20),
-      side: const BorderSide(color: ZColors.line),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
           children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(14)),
-              child: Icon(icon, color: color),
+            GestureDetector(
+              onTap: onEdit,
+              child: SizedBox(
+                width: 96,
+                height: 96,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    TweenAnimationBuilder<double>(
+                      tween: Tween<double>(begin: 0, end: me.completeness),
+                      duration: ZMotion.of(context, const Duration(milliseconds: 900)),
+                      curve: ZMotion.emphasized,
+                      builder: (context, value, _) => SizedBox(
+                        width: 96,
+                        height: 96,
+                        child: CircularProgressIndicator(
+                          value: value,
+                          strokeWidth: 4,
+                          strokeCap: StrokeCap.round,
+                          backgroundColor: ZColors.sand,
+                          color: ZColors.brand,
+                          semanticsLabel: 'Complétude du profil',
+                          semanticsValue: '$percent %',
+                        ),
+                      ),
+                    ),
+                    RemoteAvatar(name: me.displayName, photoPath: me.mainPhotoPath, size: 80),
+                    if (me.isPremium)
+                      const Positioned(
+                        bottom: 2,
+                        right: 2,
+                        child: CircleAvatar(
+                          radius: 13,
+                          backgroundColor: ZColors.surface,
+                          child: Icon(Icons.workspace_premium_rounded, size: 18, color: ZColors.gold),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: 16),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: 3),
-                  Text(text, style: Theme.of(context).textTheme.bodyMedium),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          me.age == null ? me.displayName : '${me.displayName}, ${me.age}',
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.sora(fontSize: 22, fontWeight: FontWeight.w700, color: ZColors.ink),
+                        ),
+                      ),
+                      if (me.isVerified) ...[const SizedBox(width: 6), const VerifiedBadge(size: 20)],
+                    ],
+                  ),
+                  if (me.city != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      me.city!,
+                      style: GoogleFonts.inter(fontSize: 14, color: ZColors.muted),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
                   const SizedBox(height: 8),
-                  Text(
-                    '$actionLabel  →',
-                    style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w700, color: ZColors.primaryDark),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: percent >= 100 ? ZColors.mint : ZColors.blushSoft,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: Text(
+                      'Profil complété à $percent %',
+                      style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700, color: ZColors.ink),
+                    ),
                   ),
                 ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(
+              child: _OutlinePill(
+                icon: Icons.edit_outlined,
+                label: percent < 100 ? 'Compléter' : 'Modifier',
+                onTap: onEdit,
+              ),
+            ),
+            const SizedBox(width: 10),
+            _OutlinePill(icon: Icons.visibility_outlined, label: 'Aperçu', onTap: onPreview),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _OutlinePill extends StatelessWidget {
+  const _OutlinePill({required this.icon, required this.label, required this.onTap});
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: PressScale(
+      onTap: onTap,
+      pressedScale: 0.96,
+      child: Container(
+        height: 42,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(99),
+          border: Border.all(color: const ZColor(0xFFD6D0C8), width: 1.2),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 17, color: ZColors.ink),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.inter(fontSize: 13.5, fontWeight: FontWeight.w600, color: ZColors.ink),
               ),
             ),
           ],
@@ -382,21 +460,164 @@ class _ActionCard extends StatelessWidget {
   );
 }
 
+/// Carte d'une fonction (Boost, visites) : pastille colorée, titre, explication, pilule d'action de la même couleur.
+class _FeatureCard extends StatelessWidget {
+  const _FeatureCard({
+    required this.icon,
+    required this.tint,
+    required this.title,
+    required this.body,
+    required this.action,
+    required this.onTap,
+  });
+  final IconData icon;
+  final Color tint;
+  final String title;
+  final String body;
+  final String action;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => PressScale(
+    onTap: onTap,
+    pressedScale: 0.98,
+    child: Container(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+      decoration: BoxDecoration(color: ZColors.surface, borderRadius: BorderRadius.circular(22)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(color: tint.withValues(alpha: 0.12), shape: BoxShape.circle),
+            child: Icon(icon, color: tint, size: 22),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            title,
+            style: GoogleFonts.inter(fontSize: 14.5, fontWeight: FontWeight.w700, color: ZColors.ink),
+          ),
+          const SizedBox(height: 3),
+          Expanded(
+            child: Text(
+              body,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.inter(fontSize: 12.3, color: ZColors.muted, height: 1.35),
+            ),
+          ),
+          const SizedBox(height: 12),
+          ZPill(label: action, color: tint, expand: true, onTap: onTap),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Bandeau Premium (aplat or). Le prix affiché est celui de la formule la moins chère fixée par l'administration
+/// (`premium_plans`) ; sans offre ouverte, le bandeau présente simplement Premium, sans prix.
+class _PremiumBanner extends StatelessWidget {
+  const _PremiumBanner({required this.onTap});
+  final VoidCallback onTap;
+
+  static int _int(Object? v) => v is num ? v.toInt() : int.tryParse('$v') ?? 0;
+
+  static String _gnf(int amount) => amount.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ' ');
+
+  @override
+  Widget build(BuildContext context) {
+    final config = Session.of(context).publicConfigCache;
+    final plans = config['premium_offers_enabled'] == true
+        ? (config['premium_plans'] as List? ?? const <dynamic>[])
+              .whereType<Map>()
+              .where((p) => _int(p['price_gnf']) > 0 && _int(p['duration_days']) > 0)
+              .toList()
+        : const <Map>[];
+    plans.sort((a, b) => _int(a['price_gnf']).compareTo(_int(b['price_gnf'])));
+    final cheapest = plans.isEmpty ? null : plans.first;
+    final days = cheapest == null ? 0 : _int(cheapest['duration_days']);
+    final period = switch (days) {
+      7 => 'par semaine',
+      30 || 31 => 'par mois',
+      90 || 91 || 92 => 'par trimestre',
+      _ => 'pour $days jours',
+    };
+    return PressScale(
+      onTap: onTap,
+      pressedScale: 0.98,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(20, 18, 16, 18),
+        decoration: BoxDecoration(gradient: ZColors.goldGradient, borderRadius: BorderRadius.circular(22)),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 5,
+              child: cheapest == null
+                  ? Row(
+                      children: [
+                        const Icon(Icons.workspace_premium_rounded, color: Colors.white, size: 30),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            'Premium',
+                            style: GoogleFonts.sora(fontSize: 24, fontWeight: FontWeight.w700, color: Colors.white),
+                          ),
+                        ),
+                      ],
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            '${_gnf(_int(cheapest['price_gnf']))} FG',
+                            style: GoogleFonts.sora(fontSize: 26, fontWeight: FontWeight.w700, color: Colors.white),
+                          ),
+                        ),
+                        Text(
+                          period,
+                          style: GoogleFonts.inter(fontSize: 13.5, fontWeight: FontWeight.w600, color: Colors.white),
+                        ),
+                      ],
+                    ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              flex: 6,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Voyez qui vous aime, plus de swipes et des filtres détaillés.',
+                    style: GoogleFonts.inter(fontSize: 13, color: Colors.white, height: 1.35),
+                  ),
+                  const SizedBox(height: 10),
+                  ZPill(label: 'En savoir plus', color: Colors.white, foreground: ZColors.gold, onTap: onTap),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _MenuGroup extends StatelessWidget {
   const _MenuGroup({required this.children});
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) => Material(
-    color: Colors.white,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(20),
-      side: const BorderSide(color: ZColors.line),
-    ),
+    color: ZColors.surface,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     clipBehavior: Clip.antiAlias,
     child: Column(
       children: [
-        for (var i = 0; i < children.length; i++) ...[if (i > 0) const Divider(indent: 60), children[i]],
+        for (var i = 0; i < children.length; i++) ...[if (i > 0) const Divider(indent: 64), children[i]],
       ],
     ),
   );
@@ -411,14 +632,19 @@ class _MenuTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListTile(
-    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-    leading: Icon(icon, color: ZColors.primaryDark),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+    leading: Container(
+      width: 38,
+      height: 38,
+      decoration: const BoxDecoration(color: ZColors.sand, shape: BoxShape.circle),
+      child: Icon(icon, color: ZColors.ink, size: 20),
+    ),
     title: Text(
       title,
       style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w600, color: ZColors.ink),
     ),
     subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-    trailing: const Icon(Icons.chevron_right, color: ZColors.muted),
+    trailing: const Icon(Icons.chevron_right_rounded, color: ZColors.subtle),
     onTap: onTap,
   );
 }

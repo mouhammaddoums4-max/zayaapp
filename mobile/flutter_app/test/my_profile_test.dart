@@ -39,7 +39,8 @@ void main() {
     await repo.addPhoto(Uint8List(0));
 
     await tapText(tester, 'Profil');
-    await tester.tap(find.textContaining('mon profil  →'));
+    // Refonte du 01/12/2026 : bouton « Compléter » / « Modifier » (icône crayon) sous l'en-tête du profil.
+    await tester.tap(find.byIcon(Icons.edit_outlined).first);
     await settle(tester);
     expect(find.text('Aperçu'), findsOneWidget);
     expect(find.text('Modifier'), findsOneWidget);

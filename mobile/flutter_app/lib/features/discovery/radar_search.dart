@@ -119,7 +119,7 @@ class _RadarSearchState extends State<RadarSearch> with SingleTickerProviderStat
           padding: const EdgeInsets.all(2.5),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: Colors.white,
+            color: ZColors.surface,
             boxShadow: [
               BoxShadow(color: ZColors.primary.withValues(alpha: 0.18), blurRadius: 14, offset: const Offset(0, 5))
             ],
@@ -154,7 +154,7 @@ class _CenterPhoto extends StatelessWidget {
         ),
         child: Container(
           padding: const EdgeInsets.all(3),
-          decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.white),
+          decoration: const BoxDecoration(shape: BoxShape.circle, color: ZColors.surface),
           child: ClipOval(
             child: ProfilePhotoView(name: name, photoPath: photoPath, avatar: true, initialSize: size * 0.4),
           ),
@@ -212,7 +212,7 @@ class _StatusPill extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.fromLTRB(10, 10, 22, 10),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: ZColors.surface,
           borderRadius: BorderRadius.circular(99),
           boxShadow: [
             BoxShadow(color: ZColors.primary.withValues(alpha: 0.12), blurRadius: 18, offset: const Offset(0, 6))

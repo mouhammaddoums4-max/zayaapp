@@ -415,7 +415,7 @@ class ChatBubble extends StatelessWidget {
               margin: const EdgeInsets.only(top: 2),
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.92),
+                color: ZColors.surface.withValues(alpha: 0.92),
                 borderRadius: BorderRadius.circular(9),
                 boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 2, offset: Offset(0, 1))],
               ),
@@ -526,7 +526,7 @@ class _ReactionPill extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(
-              color: mine ? const Color(0xFFF1F1F4) : Colors.white,
+              color: mine ? const ZColor(0xFFF1F1F4) : Colors.white,
               borderRadius: BorderRadius.circular(999),
               border: Border.all(color: Colors.white, width: 1.5),
               boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 3, offset: Offset(0, 1))],
@@ -699,7 +699,7 @@ class _SwipeToReplyState extends State<SwipeToReply> with SingleTickerProviderSt
                   child: Container(
                     width: 32,
                     height: 32,
-                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.9), shape: BoxShape.circle),
+                    decoration: BoxDecoration(color: ZColors.surface.withValues(alpha: 0.9), shape: BoxShape.circle),
                     child: icon,
                   ),
                 ),
@@ -724,7 +724,7 @@ class DateChip extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: ZColors.surface,
               borderRadius: BorderRadius.circular(10),
               boxShadow: const [BoxShadow(color: Color(0x12000000), blurRadius: 2, offset: Offset(0, 1))],
             ),
@@ -743,7 +743,7 @@ class UnreadMarker extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         margin: const EdgeInsets.symmetric(vertical: 10),
         padding: const EdgeInsets.symmetric(vertical: 6),
-        color: Colors.white.withValues(alpha: 0.7),
+        color: ZColors.surface.withValues(alpha: 0.7),
         alignment: Alignment.center,
         child: Text('Messages non lus',
             style: GoogleFonts.inter(fontSize: 12.5, fontWeight: FontWeight.w600, color: ZColors.ink2)),
@@ -763,7 +763,7 @@ class SystemNote extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(28, 6, 28, 6),
         child: Center(
           child: Material(
-            color: const Color(0xFFFFF8E6),
+            color: const ZColor(0xFFFFF8E6),
             borderRadius: BorderRadius.circular(10),
             child: InkWell(
               borderRadius: BorderRadius.circular(10),
@@ -782,7 +782,7 @@ class SystemNote extends StatelessWidget {
                     TextSpan(text: text),
                   ]),
                   textAlign: TextAlign.center,
-                  style: GoogleFonts.inter(fontSize: 12, height: 1.4, color: const Color(0xFF5E5237)),
+                  style: GoogleFonts.inter(fontSize: 12, height: 1.4, color: ZColors.warning),
                 ),
               ),
             ),

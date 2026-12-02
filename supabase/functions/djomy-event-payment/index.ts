@@ -1,64 +1,35 @@
+// Paiement des billets d'événement par Djomy (SANDBOX uniquement, voir ../_shared/djomy.ts).
+// POST { event_id, quantity, promo_code? }          → crée la commande serveur puis le paiement Djomy (portail).
+// POST { action: 'verify', reference }             → le serveur relit le statut chez Djomy et règle la commande.
+// Le téléphone ne fournit jamais ni montant, ni transaction, ni statut : tout est recalculé ou relu côté serveur.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
+import {
+  djomyAuthenticate,
+  djomyConfigured,
+  djomyCreateGatewayPayment,
+  DjomyError,
+  djomyPayerNumber,
+  djomyPaymentStatus,
+} from '../_shared/djomy.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
-const DJOMY_CLIENT_ID = Deno.env.get('DJOMY_CLIENT_ID') ?? '';
-const DJOMY_CLIENT_SECRET = Deno.env.get('DJOMY_CLIENT_SECRET') ?? '';
-const DJOMY_API = 'https://sandbox-api.djomy.africa';
+const MAX_BODY_BYTES = 4096;
 
-const cors = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
+const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
 
 function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...cors, 'Content-Type': 'application/json' },
-  });
+  return new Response(JSON.stringify(body), { status, headers });
 }
 
-async function apiKeyHeader(): Promise<string> {
-  const key = await crypto.subtle.importKey(
-    'raw',
-    new TextEncoder().encode(DJOMY_CLIENT_SECRET),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign'],
-  );
-  const digest = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(DJOMY_CLIENT_ID)));
-  return `${DJOMY_CLIENT_ID}:${Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
-}
-
-function findString(value: unknown, acceptedKeys: string[], depth = 0): string | null {
-  if (!value || typeof value !== 'object' || depth > 4) return null;
-  for (const [key, child] of Object.entries(value)) {
-    if (acceptedKeys.includes(key) && typeof child === 'string' && child.trim()) return child.trim();
-    const nested = findString(child, acceptedKeys, depth + 1);
-    if (nested) return nested;
-  }
-  return null;
-}
-
-function safeCheckoutUrl(value: string | null): string | null {
-  if (!value) return null;
-  try {
-    const url = new URL(value);
-    const allowedHost = url.hostname === 'djomy.africa' || url.hostname.endsWith('.djomy.africa');
-    return url.protocol === 'https:' && allowedHost && !url.username && !url.password ? url.toString() : null;
-  } catch {
-    return null;
-  }
+function sqlCode(message: string | undefined, fallback: string): string {
+  return message?.match(/[A-Z][A-Z0-9_]{3,}/)?.[0] ?? fallback;
 }
 
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
-  if (!SUPABASE_URL || !SERVICE_KEY || !ANON_KEY || !DJOMY_CLIENT_ID || DJOMY_CLIENT_SECRET.length < 16) {
-    return json({ error: 'payment_not_configured' }, 503);
-  }
+  if (!SUPABASE_URL || !SERVICE_KEY || !ANON_KEY) return json({ error: 'payment_not_configured' }, 503);
 
   const authorization = req.headers.get('authorization');
   if (!authorization?.startsWith('Bearer ')) return json({ error: 'authentication_required' }, 401);
@@ -67,27 +38,76 @@ Deno.serve(async (req) => {
     global: { headers: { Authorization: authorization } },
   });
   const { data: userResult, error: userError } = await userClient.auth.getUser();
-  const user = userResult.user;
+  const user = userResult?.user;
   if (userError || !user) return json({ error: 'authentication_required' }, 401);
 
-  let request: { event_id?: unknown; quantity?: unknown; promo_code?: unknown };
+  const raw = await req.text();
+  if (raw.length > MAX_BODY_BYTES) return json({ error: 'invalid_request' }, 413);
+  let request: Record<string, unknown>;
   try {
-    request = await req.json();
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error();
+    request = parsed;
   } catch {
     return json({ error: 'invalid_request' }, 400);
   }
-  const eventId = typeof request.event_id === 'string' ? request.event_id : '';
-  const quantity = Number(request.quantity);
-  const promoCode = typeof request.promo_code === 'string' ? request.promo_code.trim().slice(0, 32) : null;
-  if (!/^[0-9a-f-]{36}$/i.test(eventId) || !Number.isInteger(quantity) || quantity < 1 || quantity > 8) {
-    return json({ error: 'invalid_request' }, 400);
-  }
-  const payerNumber = user.phone ?? '';
-  if (!/^(?:\+|00)\d{8,15}$/.test(payerNumber)) return json({ error: 'verified_phone_required' }, 400);
 
   const admin = createClient(SUPABASE_URL, SERVICE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+
+  // ───────────── Vérification à la demande du membre (retour du portail Djomy, bouton « Vérifier »)
+  if (request.action === 'verify') {
+    const reference = typeof request.reference === 'string' ? request.reference : '';
+    if (!/^ZE-[0-9A-F]{16}$/.test(reference)) return json({ error: 'invalid_request' }, 400);
+    const { data: check, error: checkError } = await admin.rpc('djomy_begin_member_payment_check', {
+      p_user: user.id,
+      p_reference: reference,
+    });
+    if (checkError || !check) {
+      const code = sqlCode(checkError?.message, 'payment_check_failed');
+      return json({ error: code }, code === 'PAYMENT_CHECK_TOO_SOON' ? 429 : 409);
+    }
+    const state = check as { reference: string; quantity: number; status: string; checkable: boolean; transaction_id: string | null };
+    if (!state.checkable || !state.transaction_id || !djomyConfigured()) {
+      return json({ reference: state.reference, quantity: state.quantity, status: state.status });
+    }
+    try {
+      const session = await djomyAuthenticate();
+      const remote = await djomyPaymentStatus(session, state.transaction_id);
+      if (remote.merchantReference && remote.merchantReference !== state.reference) {
+        throw new DjomyError('djomy_reference_mismatch');
+      }
+      const { data: settled, error: settleError } = await admin.rpc('djomy_settle_event_payment', {
+        p_reference: state.reference,
+        p_transaction_id: state.transaction_id,
+        p_provider_status: remote.status,
+        p_paid_amount: remote.paidAmount,
+        p_currency: remote.currency,
+        p_source: 'member_check',
+      });
+      if (settleError || !settled) return json({ reference: state.reference, quantity: state.quantity, status: state.status });
+      const result = settled as { status: string };
+      return json({ reference: state.reference, quantity: state.quantity, status: result.status ?? state.status });
+    } catch {
+      // Djomy injoignable : le statut connu reste valable, le membre pourra réessayer.
+      return json({ reference: state.reference, quantity: state.quantity, status: state.status, provider_unavailable: true });
+    }
+  }
+
+  // ───────────── Démarrage d'un paiement
+  if (!djomyConfigured()) return json({ error: 'payment_not_configured' }, 503);
+  const eventId = typeof request.event_id === 'string' ? request.event_id : '';
+  const quantity = Number(request.quantity);
+  const promoCode = typeof request.promo_code === 'string' ? request.promo_code.trim().slice(0, 32) : null;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(eventId) ||
+      !Number.isInteger(quantity) || quantity < 1 || quantity > 8) {
+    return json({ error: 'invalid_request' }, 400);
+  }
+  if (!user.phone_confirmed_at) return json({ error: 'verified_phone_required' }, 400);
+  const payerNumber = djomyPayerNumber(user.phone);
+  if (!payerNumber) return json({ error: 'verified_phone_required' }, 400);
+
   const { data: orderData, error: orderError } = await admin.rpc('djomy_create_event_payment_order', {
     p_user: user.id,
     p_event: eventId,
@@ -95,96 +115,47 @@ Deno.serve(async (req) => {
     p_promo_code: promoCode,
   });
   if (orderError || !orderData) {
-    const reason = orderError?.message?.match(/[A-Z][A-Z0-9_]{3,}/)?.[0] ?? 'order_creation_failed';
-    return json({ error: reason }, 409);
+    const code = sqlCode(orderError?.message, 'order_creation_failed');
+    return json({ error: code }, code === 'EVENT_PAYMENT_RATE_LIMITED' || code === 'EVENT_PAYMENT_TOO_MANY_PENDING' ? 429 : 409);
   }
-  const order = orderData as {
-    order_id: string;
-    reference: string;
-    quantity: number;
-    total_gnf: number;
-    country_code: string;
-    currency: string;
-  };
+  const order = orderData as { reference: string; quantity: number; total_gnf: number; expires_at: string };
 
-  let providerResponse: Response;
-  let providerData: unknown;
+  const record = (status: 'ready' | 'failed' | 'unknown', extra: Record<string, unknown> = {}) =>
+    admin.rpc('djomy_record_event_payment_attempt', { p_reference: order.reference, p_status: status, ...extra });
+
   try {
-    const xApiKey = await apiKeyHeader();
-    const authResponse = await fetch(`${DJOMY_API}/v1/auth`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-API-KEY': xApiKey },
-      body: JSON.stringify({}),
+    const session = await djomyAuthenticate();
+    const gateway = await djomyCreateGatewayPayment(session, {
+      amount: order.total_gnf,
+      payerNumber,
+      description: 'Billet evenement ZAYA',
+      merchantPaymentReference: order.reference,
+      returnUrl: `${SUPABASE_URL}/functions/v1/djomy-return?reference=${encodeURIComponent(order.reference)}`,
+      metadata: { order_reference: order.reference, event_id: eventId },
     });
-    const authData = await authResponse.json().catch(() => ({}));
-    const token = findString(authData, ['accessToken', 'access_token', 'token']);
-    if (!authResponse.ok || !token) {
-      await admin.rpc('djomy_record_event_payment_attempt', {
-        p_reference: order.reference,
-        p_status: 'failed',
-        p_error_code: 'djomy_auth_failed',
+    if (!gateway.redirectUrl || !gateway.transactionId) {
+      await record('unknown', {
+        p_transaction_id: gateway.transactionId,
+        p_error_code: gateway.redirectUrl ? 'transaction_id_missing' : `checkout_url_rejected:${gateway.rawHost ?? 'none'}`,
       });
-      return json({ error: 'payment_provider_unavailable' }, 502);
+      return json({ error: 'payment_checkout_unavailable', reference: order.reference }, 502);
     }
-
-    const returnUrl = `${SUPABASE_URL}/functions/v1/djomy-return?reference=${encodeURIComponent(order.reference)}`;
-    providerResponse = await fetch(`${DJOMY_API}/v1/payments/gateway`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-API-KEY': xApiKey,
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        amount: order.total_gnf,
-        countryCode: 'GN',
-        payerNumber,
-        description: 'Billet événement ZAYA',
-        merchantPaymentReference: order.reference,
-        returnUrl,
-        cancelUrl: returnUrl,
-        metadata: { order_reference: order.reference, event_id: eventId },
-      }),
+    const { error: attemptError } = await record('ready', {
+      p_transaction_id: gateway.transactionId,
+      p_checkout_url: gateway.redirectUrl,
     });
-    providerData = await providerResponse.json().catch(() => ({}));
-  } catch {
-    // Une interruption réseau peut survenir après création chez Djomy : garder l'ordre en attente.
-    await admin.rpc('djomy_record_event_payment_attempt', {
-      p_reference: order.reference,
-      p_status: 'unknown',
-      p_error_code: 'provider_network_uncertain',
+    if (attemptError) return json({ error: 'payment_checkout_unavailable', reference: order.reference }, 502);
+    return json({
+      checkout_url: gateway.redirectUrl,
+      reference: order.reference,
+      quantity: order.quantity,
+      expires_at: order.expires_at,
     });
-    return json({ error: 'payment_status_unknown', reference: order.reference }, 502);
+  } catch (error) {
+    const code = error instanceof DjomyError ? error.code : 'provider_error';
+    const uncertain = error instanceof DjomyError && error.uncertain;
+    // Incertain : Djomy a peut-être créé le paiement ; la commande reste en attente puis expire.
+    await record(uncertain ? 'unknown' : 'failed', { p_error_code: code });
+    return json({ error: uncertain ? 'payment_status_unknown' : 'payment_provider_unavailable', reference: order.reference }, 502);
   }
-
-  if (!providerResponse.ok) {
-    await admin.rpc('djomy_record_event_payment_attempt', {
-      p_reference: order.reference,
-      p_status: 'failed',
-      p_error_code: `djomy_http_${providerResponse.status}`,
-    });
-    return json({ error: 'payment_provider_rejected' }, 502);
-  }
-
-  const checkoutUrl = safeCheckoutUrl(findString(providerData, ['paymentUrl', 'payment_url', 'redirectUrl', 'redirect_url', 'url']));
-  const transactionId = findString(providerData, ['transactionId', 'transaction_id', 'reference']);
-  if (!checkoutUrl) {
-    await admin.rpc('djomy_record_event_payment_attempt', {
-      p_reference: order.reference,
-      p_status: 'unknown',
-      p_transaction_id: transactionId,
-      p_error_code: 'checkout_url_missing',
-    });
-    return json({ error: 'payment_checkout_unavailable', reference: order.reference }, 502);
-  }
-
-  const { error: attemptError } = await admin.rpc('djomy_record_event_payment_attempt', {
-    p_reference: order.reference,
-    p_status: 'ready',
-    p_transaction_id: transactionId,
-    p_checkout_url: checkoutUrl,
-  });
-  if (attemptError) return json({ error: 'payment_checkout_unavailable', reference: order.reference }, 502);
-
-  return json({ checkout_url: checkoutUrl, reference: order.reference, quantity: order.quantity });
 });

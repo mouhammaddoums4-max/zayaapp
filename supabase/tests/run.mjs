@@ -29,6 +29,7 @@ import { fleurConversationsTests } from './fleur_conversations_tests.mjs';
 import { codeConnexionTests } from './code_connexion_tests.mjs';
 import { systemNotificationsTests } from './system_notifications_tests.mjs';
 import { adminConsoleTests } from './admin_console_tests.mjs';
+import { appelsNotificationsTests } from './appels_notifications_tests.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const db = new PGlite();
@@ -776,6 +777,7 @@ await test('valider les demandes d’essai : seulement les numéros listés, au 
     assert(sub.rows[0].s === '', 'l’identité du modérateur ne doit pas rester active après le script');
   });
 
+await appelsNotificationsTests({ db, test, assert, as, rpc, fails, seedMember });
 await assistanceTests({ db, test, assert, as, rpc, fails, U });
 await endedMatchesTests({ db, test, assert, as, rpc, fails });
 await adsTests({ db, test, assert, as, rpc, fails, U });

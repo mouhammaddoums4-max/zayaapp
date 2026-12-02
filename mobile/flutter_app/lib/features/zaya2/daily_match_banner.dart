@@ -48,7 +48,7 @@ class _DailyMatchBannerState extends State<DailyMatchBanner> {
                   child: Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: ZColors.surface,
                       borderRadius: BorderRadius.circular(18),
                       border: Border.all(color: ZColors.primary.withValues(alpha: 0.35)),
                     ),

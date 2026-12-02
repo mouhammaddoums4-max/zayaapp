@@ -230,7 +230,7 @@ class _GiftTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: Colors.white,
+        color: ZColors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
           side: BorderSide(color: item.rarity == 'common' ? ZColors.line : ZColors.premium),
@@ -303,7 +303,7 @@ class _HistoryList extends StatelessWidget {
             final e = rows[i];
             final message = e.item.message(lang);
             return ListTile(
-              tileColor: Colors.white,
+              tileColor: ZColors.surface,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16), side: const BorderSide(color: ZColors.line)),
               leading: _Visual(item: e.item, size: 34),

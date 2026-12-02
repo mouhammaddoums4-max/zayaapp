@@ -20,22 +20,41 @@ class ZayaFirebaseMessagingService : FlutterFirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val data = message.data
         val kind = data["kind"] ?: return
-        val manager = getSystemService(NotificationManager::class.java)
         ZayaNotificationChannels.createAll(this)
+
+        // Appel décroché, refusé, annulé ou terminé : la sonnerie s'arrête sur ce téléphone.
+        if (kind == "call_update") {
+            val callId = data["call_id"] ?: return
+            if (data["call_status"] != "ringing") ZayaCallNotifications.cancel(this, callId)
+            return
+        }
+
+        // Photo ronde de la personne quand le serveur l'a jointe (message, match, compliment, appel).
+        val photo = ZayaNotificationImages.downloadPhoto(data["source_photo_url"])
+        val roundPhoto = photo?.let(ZayaNotificationImages::circle)
+
+        if (kind == "call") {
+            ZayaCallNotifications.showIncoming(this, data, roundPhoto)
+            return
+        }
+
+        val manager = getSystemService(NotificationManager::class.java)
         val sourceName = data["source_name"]
         val title = when (kind) {
-            "call" -> sourceName?.let { "Appel de $it" } ?: "Appel ZAYA"
             "message" -> sourceName?.let { "Nouveau message de $it" } ?: "Nouveau message"
             "match" -> sourceName?.let { "Nouveau match avec $it" } ?: "Nouveau match"
             "like" -> "Nouvel intérêt"
+            "visit" -> "Visite de profil"
+            "premium" -> "Mise à jour du compte"
             "verification" -> "Profil vérifié"
             else -> "Notification ZAYA"
         }
         val body = when (kind) {
-            "call" -> "Touchez pour rejoindre l’appel."
             "message" -> "Touchez pour ouvrir la conversation et répondre."
             "match" -> "Une nouvelle rencontre vous attend."
             "like" -> "Quelqu’un s’intéresse à votre profil."
+            "visit" -> "Une personne a consulté votre profil."
+            "premium" -> "Les informations de votre compte ZAYA ont changé."
             "verification" -> "Votre profil a été vérifié et validé. Il peut maintenant apparaître aux membres compatibles."
             else -> "Vous avez une nouvelle notification."
         }
@@ -45,16 +64,19 @@ class ZayaFirebaseMessagingService : FlutterFirebaseMessagingService() {
         val notificationItemId = data["notification_id"]
         val notificationId = notificationItemId?.hashCode() ?: matchId?.hashCode() ?: kind.hashCode()
         val contentIntent = openIntent(kind, matchId, notificationItemId, false)
+        // Rond affiché dans l'alerte : la photo de la personne, sinon le pictogramme du type sur fond rose.
+        val avatar = roundPhoto ?: ZayaNotificationImages.typeBadge(this, kind)
         val builder = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, ZayaNotificationChannels.idForKind(kind))
         } else {
+            @Suppress("DEPRECATION")
             Notification.Builder(this)
         })
             .setSmallIcon(R.drawable.ic_stat_notification)
+            .setColor(0xFFF23B78.toInt())
             .setContentTitle(displayTitle)
             .setContentText(displayBody)
             .setCategory(when (kind) {
-                "call" -> Notification.CATEGORY_CALL
                 "message" -> Notification.CATEGORY_MESSAGE
                 else -> Notification.CATEGORY_SOCIAL
             })
@@ -64,20 +86,25 @@ class ZayaFirebaseMessagingService : FlutterFirebaseMessagingService() {
             .setNumber(data["unread_notification_count"]?.toIntOrNull() ?: data["unread_count"]?.toIntOrNull() ?: 1)
             .setContentIntent(contentIntent)
             .setDeleteIntent(dismissIntent(notificationId, "zaya-$kind-${matchId ?: ""}"))
+        avatar?.let { builder.setLargeIcon(Icon.createWithBitmap(it)) }
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            @Suppress("DEPRECATION")
             builder.setDefaults(Notification.DEFAULT_ALL)
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && kind == "message") {
-            val person = Person.Builder().setName(sourceName ?: "Nouveau message").build()
+        // android.app.Person n'existe qu'à partir d'Android 9.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && kind == "message") {
+            val person = Person.Builder().setName(sourceName ?: "Nouveau message")
+            avatar?.let { person.setIcon(Icon.createWithBitmap(it)) }
             builder.setStyle(Notification.MessagingStyle(Person.Builder().setName("Vous").build())
-                .addMessage("Nouveau message", System.currentTimeMillis(), person))
+                .addMessage("Nouveau message", System.currentTimeMillis(), person.build()))
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && kind == "message" && !matchId.isNullOrBlank()) {
             val shortcutId = "zaya-chat-$matchId"
-            val icon = Icon.createWithResource(this, R.mipmap.ic_launcher)
+            val icon = photo?.let { Icon.createWithAdaptiveBitmap(ZayaNotificationImages.square(it)) }
+                ?: Icon.createWithResource(this, R.mipmap.ic_launcher)
             val shortcutBuilder = ShortcutInfo.Builder(this, shortcutId)
                 .setShortLabel(data["source_name"] ?: "Conversation ZAYA")
                 .setLongLabel("Conversation avec ${data["source_name"] ?: "un match"}")

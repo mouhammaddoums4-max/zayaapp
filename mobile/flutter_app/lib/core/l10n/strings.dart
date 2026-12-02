@@ -205,6 +205,11 @@ abstract class ZStrings {
   String get premiumVisitsBody;
   String get premiumCompareTitle;
   String get premiumPaymentsPaused;
+  String get premiumPaymentSandbox;
+  String get premiumPaymentPending;
+  String get premiumPaymentFailed;
+  String get premiumPaymentConfirmedTitle;
+  String premiumPaymentConfirmedBody(int days);
   String get premiumOffersTitle;
   String get boostPaymentsPaused;
   String get likesLeftTitle;
@@ -469,6 +474,19 @@ abstract class ZStrings {
   String get callCamera;
   String get callEnd;
   String get callWaiting;
+  // ── Appels entrants et centre de notifications avec photo (0118)
+  String get callIncomingAudio;
+  String get callIncomingVideo;
+  String get callAccept;
+  String get callDecline;
+  String get callRinging;
+  String get callDeclined;
+  String get callNoAnswer;
+  String get callEndedByOther;
+  String get callUnavailable;
+  String get callRateLimited;
+  String notifCall(String? name, {required bool video, required bool missed});
+  String notifVisitFrom(String name);
   String get magicIdleTitle;
   String get magicPromptTitle;
   String get magicListeningTitle;
@@ -618,6 +636,8 @@ abstract class ZStrings {
   String get eventPaymentPending;
   String get eventPaymentFailed;
   String get eventPaymentVerify;
+  String get eventPaymentSandbox;
+  String eventPaymentError(String code);
   String get eventFree;
   String get eventTicketsTitle;
   String get eventAboutTitle;

@@ -1429,18 +1429,85 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
 
   @override
   Future<EventCheckout> startEventPayment(String eventId, int quantity, {String? promoCode}) async {
-    final response = await _db.functions.invoke(
-      'djomy-event-payment',
-      body: {'event_id': eventId, 'quantity': quantity, 'promo_code': promoCode},
-    );
+    final FunctionResponse response;
+    try {
+      response = await _db.functions.invoke(
+        'djomy-event-payment',
+        body: {'event_id': eventId, 'quantity': quantity, 'promo_code': promoCode},
+      );
+    } on FunctionsFetchException {
+      throw const EventPaymentException('network');
+    } on FunctionException catch (error) {
+      throw EventPaymentException(_paymentErrorCode(error.details));
+    }
     if (response.status < 200 || response.status >= 300 || response.data is! Map) {
-      throw Exception('EVENT_PAYMENT_START_FAILED');
+      throw const EventPaymentException('payment_provider_unavailable');
     }
     return EventCheckout.fromRow(Map<String, dynamic>.from(response.data as Map));
   }
 
   @override
+  Future<PremiumCheckout> startPremiumPayment(String planCode) async {
+    final FunctionResponse response;
+    try {
+      response = await _db.functions.invoke('djomy-premium-payment', body: {'plan_code': planCode});
+    } on FunctionsFetchException {
+      throw const EventPaymentException('network');
+    } on FunctionException catch (error) {
+      throw EventPaymentException(_paymentErrorCode(error.details));
+    }
+    if (response.status < 200 || response.status >= 300 || response.data is! Map) {
+      throw const EventPaymentException('payment_provider_unavailable');
+    }
+    return PremiumCheckout.fromRow(Map<String, dynamic>.from(response.data as Map));
+  }
+
+  /// Même principe que les billets : relecture serveur chez Djomy, sinon dernier statut connu en base.
+  @override
+  Future<String> premiumPaymentStatus(String reference) async {
+    try {
+      final response = await _db.functions.invoke(
+        'djomy-premium-payment',
+        body: {'action': 'verify', 'reference': reference},
+      );
+      final data = response.data;
+      if (data is Map && data['status'] is String) return data['status'] as String;
+    } catch (_) {
+      // Repli ci-dessous.
+    }
+    final result = Map<String, dynamic>.from(
+      await _db.rpc('my_premium_payment_status', params: {'p_reference': reference}) as Map,
+    );
+    return result['status'] as String? ?? 'pending_payment';
+  }
+
+  static String _paymentErrorCode(Object? details) {
+    var data = details;
+    if (data is String) {
+      try {
+        data = jsonDecode(data);
+      } catch (_) {
+        return 'payment_provider_unavailable';
+      }
+    }
+    if (data is Map && data['error'] is String) return data['error'] as String;
+    return 'payment_provider_unavailable';
+  }
+
+  /// Le serveur relit le statut chez Djomy (transaction liée à la commande) avant de répondre ;
+  /// à défaut (réseau, vérification trop rapprochée), on lit le dernier statut connu en base.
+  @override
   Future<String> eventPaymentStatus(String reference) async {
+    try {
+      final response = await _db.functions.invoke(
+        'djomy-event-payment',
+        body: {'action': 'verify', 'reference': reference},
+      );
+      final data = response.data;
+      if (data is Map && data['status'] is String) return data['status'] as String;
+    } catch (_) {
+      // Repli ci-dessous.
+    }
     final result = Map<String, dynamic>.from(
       await _db.rpc('my_event_payment_status', params: {'p_reference': reference}) as Map,
     );

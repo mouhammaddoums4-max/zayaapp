@@ -10985,8 +10985,1057 @@ with plan_updates as (
 select (select count(*) from plan_updates) as premium_plans_updated,
        (select count(*) from config_updates) as public_prices_updated;
 
--- ════════════════════════ 0119_correctifs_presence_langues.sql
--- 0119 : deux correctifs trouvés en réparant les tests SQL (01/12/2026).
+-- ════════════════════════ 0117_djomy_paiement_securise.sql
+-- Billets payants Djomy (sandbox uniquement) : confirmation renforcée.
+-- 1. Un billet n'est marqué payé que si la transaction Djomy est celle créée par le serveur ZAYA pour cette commande
+--    (liaison commande ↔ transactionId enregistrée de serveur à serveur), et si Djomy confirme SUCCESS.
+-- 2. Le webhook signé et la vérification à la demande du membre passent par la même fonction de règlement.
+-- 3. Les commandes en attente expirent (places libérées) ; un paiement confirmé après expiration est repris s'il reste
+--    des places, sinon signalé pour remboursement.
+-- 4. Limites anti-abus : commandes en attente par membre, commandes par heure, fréquence des vérifications.
+-- 5. Toutes les décisions sont journalisées (append-only) ; les anomalies sont consultables par la finance.
+-- Aucun secret marchand n'est stocké en base, dans Git ou dans l'application.
+
+insert into public.app_config (key, value, description, is_public) values
+  ('event_payment_pending_minutes', '30'::jsonb,
+   'Minutes pendant lesquelles une commande de billet en attente de paiement garde ses places (5 à 240).', false),
+  ('event_payment_max_pending_per_user', '3'::jsonb,
+   'Nombre maximal de commandes de billets en attente de paiement par membre (1 à 10).', false),
+  ('event_payment_max_orders_per_hour', '10'::jsonb,
+   'Nombre maximal de commandes de billets payants créées par un membre sur une heure glissante (1 à 50).', false)
+on conflict (key) do nothing;
+
+-- L'identifiant d'événement Djomy n'est pas garanti au format UUID : il est conservé tel quel (ou une empreinte du
+-- corps signé à défaut). La table est vide tant que 0117 n'est pas en ligne.
+alter table public.event_payment_webhook_events alter column event_id type text using event_id::text;
+alter table public.event_payment_webhook_events
+  add constraint event_payment_webhook_events_event_id_len check (char_length(event_id) between 1 and 128);
+alter table public.event_payment_webhook_events add column api_status text;
+
+-- Une seule transaction Djomy « prête » par commande : la liaison commande ↔ transaction est univoque.
+create unique index event_payment_attempts_one_ready_idx on public.event_payment_attempts(order_id)
+  where status = 'ready';
+
+create table public.event_payment_verifications (
+  id bigint generated always as identity primary key,
+  order_id uuid references public.event_orders(id),
+  merchant_reference text,
+  source text not null check (source in ('webhook', 'member_check', 'expiry')),
+  provider_transaction_id text,
+  provider_status text,
+  paid_amount_gnf bigint,
+  currency text,
+  outcome text not null,
+  reason text,
+  created_at timestamptz not null default now()
+);
+create index event_payment_verifications_order_idx on public.event_payment_verifications(order_id, id desc);
+create index event_payment_verifications_reason_idx on public.event_payment_verifications(created_at desc)
+  where reason is not null;
+alter table public.event_payment_verifications enable row level security;
+revoke all on public.event_payment_verifications from public, anon, authenticated;
+create trigger event_payment_verifications_append_only before update or delete on public.event_payment_verifications
+  for each row execute function public.forbid_change();
+
+create function public.djomy_config_int(p_key text, p_default int, p_min int, p_max int) returns int
+language sql stable security definer set search_path = public as $$
+  select greatest(p_min, least(p_max, coalesce(
+    (select case when jsonb_typeof(value) = 'number' then (value #>> '{}')::numeric::int end
+       from public.app_config where key = p_key),
+    p_default)));
+$$;
+
+-- Dernier statut d'une commande (les statuts sont des événements append-only).
+create function public.djomy_event_order_latest(p_order uuid, out status text, out source text, out created_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select e.status, e.source, e.created_at from public.event_order_events e
+   where e.order_id = p_order order by e.id desc limit 1;
+$$;
+
+-- Expire les commandes en attente trop anciennes d'un événement (appelée sous le verrou de l'événement).
+-- skip locked : une commande en cours de règlement n'est jamais expirée en même temps.
+create function public.djomy_expire_stale_event_orders(p_event uuid) returns int
+language plpgsql security definer set search_path = public as $$
+declare
+  v_minutes int := public.djomy_config_int('event_payment_pending_minutes', 30, 5, 240);
+  v_order public.event_orders;
+  v_count int := 0;
+begin
+  for v_order in
+    select o.* from public.event_orders o
+     where o.event_id = p_event
+       and o.created_at < now() - make_interval(mins => v_minutes)
+       and (public.djomy_event_order_latest(o.id)).status = 'pending_payment'
+     for update of o skip locked
+  loop
+    insert into public.event_order_events(order_id, status, source, actor)
+      values (v_order.id, 'failed', 'payment_expired', null);
+    update public.zaya_events set reserved_count = greatest(0, reserved_count - v_order.quantity)
+     where id = v_order.event_id;
+    insert into public.event_payment_verifications(order_id, merchant_reference, source, outcome, reason)
+      values (v_order.id, v_order.reference, 'expiry', 'failed', 'pending_expired');
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+
+create or replace function public.djomy_create_event_payment_order(
+  p_user uuid, p_event uuid, p_quantity int, p_promo_code text default null
+) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_event public.zaya_events;
+  v_subtotal bigint;
+  v_discount bigint := 0;
+  v_promo_valid boolean := false;
+  v_code text := nullif(upper(btrim(p_promo_code)), '');
+  v_reference text;
+  v_order uuid;
+  v_pending_promos int := 0;
+  v_minutes int := public.djomy_config_int('event_payment_pending_minutes', 30, 5, 240);
+  v_max_pending int := public.djomy_config_int('event_payment_max_pending_per_user', 3, 1, 10);
+  v_max_hour int := public.djomy_config_int('event_payment_max_orders_per_hour', 10, 1, 50);
+begin
+  if coalesce((select (value #>> '{}')::boolean from public.app_config where key = 'event_ticket_payments_enabled'), false) is not true then
+    raise exception 'EVENT_PAYMENT_NOT_CONFIGURED';
+  end if;
+  if p_user is null or not public.is_discoverable(p_user) then raise exception 'PROFILE_NOT_READY'; end if;
+  if p_quantity is null or p_quantity not between 1 and 8 then raise exception 'INVALID_EVENT_QUANTITY'; end if;
+
+  -- Sérialise les créations d'un même membre : les limites ci-dessous ne peuvent pas être contournées en parallèle.
+  perform pg_advisory_xact_lock(hashtextextended('djomy_order:' || p_user::text, 0));
+  if (select count(*) from public.event_orders o
+       where o.user_id = p_user and o.created_at > now() - interval '1 hour'
+         and exists (select 1 from public.event_order_events e where e.order_id = o.id and e.status = 'pending_payment')
+     ) >= v_max_hour then
+    raise exception 'EVENT_PAYMENT_RATE_LIMITED';
+  end if;
+  if (select count(*) from public.event_orders o
+       where o.user_id = p_user and o.created_at > now() - make_interval(mins => v_minutes)
+         and (public.djomy_event_order_latest(o.id)).status = 'pending_payment'
+     ) >= v_max_pending then
+    raise exception 'EVENT_PAYMENT_TOO_MANY_PENDING';
+  end if;
+
+  select * into v_event from public.zaya_events e
+   where e.id = p_event and e.status = 'published' and e.starts_at > now() for update;
+  if not found then raise exception 'EVENT_NOT_FOUND'; end if;
+  if v_event.country_code <> 'GN' then raise exception 'DJOMY_COUNTRY_UNAVAILABLE'; end if;
+  perform public.djomy_expire_stale_event_orders(p_event);
+  select * into v_event from public.zaya_events where id = p_event;
+  if v_event.reserved_count + p_quantity > v_event.capacity then raise exception 'EVENT_SOLD_OUT'; end if;
+  v_subtotal := v_event.ticket_price_gnf * p_quantity;
+  if v_subtotal <= 0 then raise exception 'EVENT_PAYMENT_NOT_REQUIRED'; end if;
+
+  if v_code is not null and v_event.promo_code = v_code and v_event.promo_percent is not null
+     and not exists (
+       select 1 from public.event_promo_redemptions r where r.event_id = p_event and r.user_id = p_user
+     )
+     -- Un seul code promo en attente par membre et par événement (sinon deux commandes réduites seraient payées).
+     and not exists (
+       select 1 from public.event_orders o
+        where o.event_id = p_event and o.user_id = p_user and o.promo_code is not null
+          and o.created_at > now() - make_interval(mins => v_minutes)
+          and (public.djomy_event_order_latest(o.id)).status = 'pending_payment'
+     ) then
+    select count(*) into v_pending_promos
+      from public.event_orders o
+     where o.event_id = p_event and o.promo_code = v_code
+       and o.created_at > now() - make_interval(mins => v_minutes)
+       and (public.djomy_event_order_latest(o.id)).status = 'pending_payment';
+    if v_event.promo_limit is null or
+       (select count(*) from public.event_promo_redemptions r where r.event_id = p_event) + v_pending_promos < v_event.promo_limit then
+      v_promo_valid := true;
+      v_discount := floor(v_subtotal * v_event.promo_percent / 100.0)::bigint;
+    end if;
+  end if;
+  if v_subtotal - v_discount <= 0 then raise exception 'EVENT_PAYMENT_NOT_REQUIRED'; end if;
+
+  v_reference := 'ZE-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 16));
+  insert into public.event_orders(reference, idempotency_key, user_id, event_id, quantity, unit_price_gnf,
+                                  subtotal_gnf, discount_gnf, total_gnf, promo_code)
+  values (v_reference, gen_random_uuid(), p_user, p_event, p_quantity, v_event.ticket_price_gnf,
+          v_subtotal, v_discount, v_subtotal - v_discount, case when v_promo_valid then v_code end)
+  returning id into v_order;
+  update public.zaya_events set reserved_count = reserved_count + p_quantity where id = p_event;
+  insert into public.event_order_events(order_id, status, source, actor)
+    values (v_order, 'pending_payment', 'djomy_sandbox', p_user);
+
+  return jsonb_build_object(
+    'order_id', v_order,
+    'reference', v_reference,
+    'quantity', p_quantity,
+    'total_gnf', v_subtotal - v_discount,
+    'country_code', v_event.country_code,
+    'currency', 'GNF',
+    'expires_at', now() + make_interval(mins => v_minutes)
+  );
+end;
+$$;
+
+-- Le membre demande une vérification de son paiement : contrôle de propriété et de fréquence, puis le serveur
+-- interroge Djomy avec la transaction liée à la commande (jamais une transaction fournie par le téléphone).
+create function public.djomy_begin_member_payment_check(p_user uuid, p_reference text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_order public.event_orders;
+  v_latest record;
+  v_transaction text;
+  v_checkable boolean;
+begin
+  if p_user is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  select * into v_order from public.event_orders where reference = p_reference and user_id = p_user;
+  if not found then raise exception 'EVENT_ORDER_NOT_FOUND'; end if;
+  select * into v_latest from public.djomy_event_order_latest(v_order.id);
+  select provider_transaction_id into v_transaction from public.event_payment_attempts
+   where order_id = v_order.id and status = 'ready';
+  v_checkable := v_transaction is not null and (
+    v_latest.status = 'pending_payment'
+    or (v_latest.status = 'failed' and v_latest.source = 'payment_expired' and v_latest.created_at > now() - interval '7 days')
+  );
+  if v_checkable then
+    if exists (select 1 from public.event_payment_verifications
+                where order_id = v_order.id and source = 'member_check' and created_at > now() - interval '5 seconds') then
+      raise exception 'PAYMENT_CHECK_TOO_SOON';
+    end if;
+    if (select count(*) from public.event_payment_verifications
+         where order_id = v_order.id and source = 'member_check') >= 60 then
+      raise exception 'PAYMENT_CHECK_LIMIT';
+    end if;
+    insert into public.event_payment_verifications(order_id, merchant_reference, source, provider_transaction_id, outcome)
+      values (v_order.id, v_order.reference, 'member_check', v_transaction, 'requested');
+  end if;
+  return jsonb_build_object('reference', v_order.reference, 'quantity', v_order.quantity,
+    'status', v_latest.status, 'checkable', v_checkable, 'transaction_id', case when v_checkable then v_transaction end);
+end;
+$$;
+
+-- Règlement unique : webhook signé ou vérification à la demande, toujours avec le statut lu chez Djomy.
+create function public.djomy_settle_event_payment(
+  p_reference text, p_transaction_id text, p_provider_status text, p_paid_amount bigint, p_currency text,
+  p_source text, p_event_id text default null, p_event_type text default null
+) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_order public.event_orders;
+  v_order_id uuid;
+  v_latest record;
+  v_bound text;
+  v_status text := upper(coalesce(p_provider_status, ''));
+  v_currency text := upper(nullif(btrim(p_currency), ''));
+  v_type text := coalesce(p_event_type, '');
+  v_next text;
+  v_accepted boolean := false;
+  v_reason text;
+  v_event public.zaya_events;
+begin
+  if p_source not in ('webhook', 'member_check') then raise exception 'INVALID_PAYMENT_SOURCE'; end if;
+  if p_source = 'webhook' and (p_event_id is null or v_type not like 'payment.%') then
+    raise exception 'INVALID_DJOMY_WEBHOOK';
+  end if;
+
+  if p_reference is not null and p_reference ~ '^ZE-[0-9A-F]{16}$' then
+    select id into v_order_id from public.event_orders where reference = p_reference;
+  end if;
+  if v_order_id is null and p_transaction_id is not null then
+    select order_id into v_order_id from public.event_payment_attempts
+     where provider_transaction_id = p_transaction_id and status = 'ready';
+  end if;
+  if v_order_id is not null then
+    select * into v_order from public.event_orders where id = v_order_id for update;
+  end if;
+
+  if v_order_id is null then
+    if p_event_id is not null then
+      insert into public.event_payment_webhook_events(event_id, event_type, merchant_reference,
+        provider_transaction_id, provider_status, paid_amount_gnf, currency, accepted, reason, api_status)
+      values (p_event_id, v_type, left(p_reference, 80), left(p_transaction_id, 80), left(v_status, 40),
+        p_paid_amount, left(v_currency, 16), false, 'unknown_order', left(v_status, 40))
+      on conflict (event_id) do nothing;
+    end if;
+    insert into public.event_payment_verifications(merchant_reference, source, provider_transaction_id,
+      provider_status, paid_amount_gnf, currency, outcome, reason)
+    values (left(p_reference, 80), p_source, left(p_transaction_id, 80), left(v_status, 40), p_paid_amount,
+      left(v_currency, 16), 'unchanged', 'unknown_order');
+    return jsonb_build_object('accepted', false, 'reason', 'unknown_order');
+  end if;
+
+  if p_event_id is not null and exists (select 1 from public.event_payment_webhook_events where event_id = p_event_id) then
+    return jsonb_build_object('accepted', true, 'duplicate', true);
+  end if;
+
+  select * into v_latest from public.djomy_event_order_latest(v_order.id);
+  select provider_transaction_id into v_bound from public.event_payment_attempts
+   where order_id = v_order.id and status = 'ready';
+
+  if v_bound is null then
+    v_reason := 'transaction_not_bound';
+  elsif p_transaction_id is distinct from v_bound then
+    v_reason := 'transaction_mismatch';
+  elsif p_source = 'webhook' and v_type = 'payment.refunded' then
+    if v_latest.status = 'paid' then v_next := 'refunded'; v_accepted := true;
+    else v_reason := 'order_not_paid'; end if;
+  elsif v_status = 'SUCCESS' then
+    if p_paid_amount is not null and p_paid_amount < v_order.total_gnf then
+      v_reason := 'amount_mismatch';
+    elsif v_currency is not null and v_currency <> 'GNF' then
+      v_reason := 'currency_mismatch';
+    elsif v_latest.status = 'paid' then
+      v_accepted := true; v_reason := 'already_paid';
+    elsif v_latest.status = 'pending_payment' then
+      v_next := 'paid'; v_accepted := true;
+    elsif v_latest.status = 'failed' and v_latest.source = 'payment_expired' then
+      -- Payé après expiration : reprise si l'événement a encore la place, sinon remboursement à traiter.
+      select * into v_event from public.zaya_events where id = v_order.event_id for update;
+      if v_event.status = 'published' and v_event.reserved_count + v_order.quantity <= v_event.capacity then
+        update public.zaya_events set reserved_count = reserved_count + v_order.quantity where id = v_order.event_id;
+        v_next := 'paid'; v_accepted := true; v_reason := 'paid_after_expiry';
+      else
+        v_reason := 'paid_after_expiry_needs_refund';
+      end if;
+    else
+      v_reason := 'paid_but_order_' || v_latest.status || '_needs_refund';
+    end if;
+  elsif v_status in ('FAILED', 'CANCELLED')
+        or (p_source = 'webhook' and v_type in ('payment.failed', 'payment.cancelled', 'payment.timeout')) then
+    if v_latest.status = 'pending_payment' then
+      v_next := case when v_status = 'CANCELLED' or v_type = 'payment.cancelled' then 'cancelled' else 'failed' end;
+      v_accepted := true;
+    else
+      v_accepted := true; v_reason := 'order_not_pending';
+    end if;
+  else
+    v_accepted := true; -- CREATED, PENDING, REDIRECTED… : aucun changement.
+  end if;
+
+  if p_event_id is not null then
+    insert into public.event_payment_webhook_events(event_id, event_type, order_id, merchant_reference,
+      provider_transaction_id, provider_status, paid_amount_gnf, currency, accepted, reason, api_status)
+    values (p_event_id, v_type, v_order.id, v_order.reference, left(p_transaction_id, 80), left(v_status, 40),
+      p_paid_amount, left(v_currency, 16), v_accepted, v_reason, left(v_status, 40));
+  end if;
+  insert into public.event_payment_verifications(order_id, merchant_reference, source, provider_transaction_id,
+    provider_status, paid_amount_gnf, currency, outcome, reason)
+  values (v_order.id, v_order.reference, p_source, left(p_transaction_id, 80), left(v_status, 40), p_paid_amount,
+    left(v_currency, 16), coalesce(v_next, 'unchanged'), v_reason);
+
+  if v_next is not null then
+    insert into public.event_order_events(order_id, status, source, actor)
+      values (v_order.id, v_next, case when p_source = 'webhook' then 'djomy_webhook' else 'djomy_api_check' end, null);
+    if v_next in ('failed', 'cancelled', 'refunded') then
+      update public.zaya_events set reserved_count = greatest(0, reserved_count - v_order.quantity)
+       where id = v_order.event_id;
+    elsif v_next = 'paid' and v_order.promo_code is not null and v_order.discount_gnf > 0 then
+      insert into public.event_promo_redemptions(event_id, order_id, user_id, code, discount_gnf)
+      values (v_order.event_id, v_order.id, v_order.user_id, v_order.promo_code, v_order.discount_gnf)
+      on conflict do nothing;
+    end if;
+  end if;
+  return jsonb_build_object('accepted', v_accepted, 'reason', v_reason,
+    'status', coalesce(v_next, v_latest.status), 'reference', v_order.reference, 'quantity', v_order.quantity);
+end;
+$$;
+
+-- L'ancienne fonction faisait confiance au seul contenu du webhook : retirée.
+drop function public.djomy_apply_event_payment_webhook(uuid, text, text, text, text, bigint, text);
+
+-- Statut lu par le membre : une commande en attente expirée apparaît comme échouée.
+create or replace function public.my_event_payment_status(p_reference text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_order public.event_orders;
+  v_status text;
+begin
+  if auth.uid() is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  select * into v_order from public.event_orders where reference = p_reference and user_id = auth.uid();
+  if not found then raise exception 'EVENT_ORDER_NOT_FOUND'; end if;
+  v_status := (public.djomy_event_order_latest(v_order.id)).status;
+  if v_status = 'pending_payment'
+     and v_order.created_at < now() - make_interval(mins => public.djomy_config_int('event_payment_pending_minutes', 30, 5, 240)) then
+    v_status := 'expired';
+  end if;
+  return jsonb_build_object('reference', v_order.reference, 'quantity', v_order.quantity, 'status', v_status);
+end;
+$$;
+
+-- Anomalies de paiement (montant, transaction, paiement après annulation…) pour la finance.
+create function public.admin_event_payment_anomalies(p_limit int default 100) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null or not public.auth_is_staff(array['super_admin', 'admin', 'finance']::public.staff_role[]) then
+    raise exception 'FORBIDDEN';
+  end if;
+  return coalesce((
+    select jsonb_agg(to_jsonb(x) order by x.created_at desc) from (
+      select v.id, v.merchant_reference, v.source, v.provider_transaction_id, v.provider_status,
+             v.paid_amount_gnf, v.currency, v.outcome, v.reason, v.created_at, o.total_gnf, o.user_id
+        from public.event_payment_verifications v
+        left join public.event_orders o on o.id = v.order_id
+       where v.reason is not null and v.reason not in ('already_paid', 'pending_expired', 'order_not_pending')
+       order by v.created_at desc
+       limit greatest(1, least(coalesce(p_limit, 100), 200))
+    ) x
+  ), '[]'::jsonb);
+end;
+$$;
+
+revoke execute on function public.djomy_config_int(text, int, int, int),
+  public.djomy_event_order_latest(uuid),
+  public.djomy_expire_stale_event_orders(uuid),
+  public.djomy_create_event_payment_order(uuid, uuid, int, text),
+  public.djomy_begin_member_payment_check(uuid, text),
+  public.djomy_settle_event_payment(text, text, text, bigint, text, text, text, text)
+  from public, anon, authenticated;
+grant execute on function public.djomy_expire_stale_event_orders(uuid),
+  public.djomy_create_event_payment_order(uuid, uuid, int, text),
+  public.djomy_begin_member_payment_check(uuid, text),
+  public.djomy_settle_event_payment(text, text, text, bigint, text, text, text, text)
+  to service_role;
+revoke execute on function public.my_event_payment_status(text) from public, anon;
+grant execute on function public.my_event_payment_status(text) to authenticated;
+revoke execute on function public.admin_event_payment_anomalies(int) from public, anon;
+grant execute on function public.admin_event_payment_anomalies(int) to authenticated;
+
+-- ════════════════════════ 0118_notifications_photos_appels.sql
+-- 0118 — Notifications plus lisibles et appels entrants.
+-- 1. Le centre de notifications renvoie la photo principale de la personne seulement quand son nom est déjà
+--    visible : match, message, compliment, appel ; visite seulement pour un membre Premium, avec les mêmes règles
+--    que la liste des visiteurs (0115). Les likes restent anonymes.
+-- 2. Les annonces de l'équipe ZAYA (system_notifications, 0083) reviennent dans my_notifications : la version 0105
+--    les avait retirées par erreur, ce qui vidait le fil officiel ZAYA.
+-- 3. Appels audio et vidéo : une invitation fait sonner le téléphone de l'autre membre (signal « call » envoyé en
+--    push), puis réponse, refus, annulation ou fin. Toutes les règles (match actif, profils vérifiés, blocage,
+--    appels activés, fréquence) sont vérifiées ici, côté serveur.
+
+-- ───────────────────────────── Réglages (modifiables sans nouvelle version de l'application)
+insert into public.app_config (key, value, description, is_public) values
+  ('call_ring_seconds', '45'::jsonb, 'Durée de sonnerie d''un appel entrant avant « appel manqué » (secondes)', true),
+  ('calls_per_10_minutes', '8'::jsonb, 'Nombre maximal d''appels lancés par un membre en 10 minutes', false),
+  ('calls_keep_days', '90'::jsonb, 'Durée de conservation de l''historique des appels (jours)', false)
+on conflict (key) do nothing;
+
+-- ───────────────────────────── Signaux et historique : appels
+alter table public.member_signals drop constraint if exists member_signals_kind_check;
+alter table public.member_signals add constraint member_signals_kind_check
+  check (kind in ('like', 'match', 'message', 'photo', 'premium', 'profile', 'visit', 'wallet', 'verification',
+                  'flower', 'call', 'call_update'));
+
+alter table public.member_notifications drop constraint if exists member_notifications_kind_check;
+alter table public.member_notifications add constraint member_notifications_kind_check
+  check (kind in ('like', 'match', 'message', 'visit', 'premium', 'verification', 'flower', 'call'));
+
+-- ───────────────────────────── Invitations d'appel
+create table public.call_invites (
+  id uuid primary key default gen_random_uuid(),
+  match_id uuid not null references public.matches (id) on delete cascade,
+  caller_id uuid not null references public.profiles (id) on delete cascade,
+  callee_id uuid not null references public.profiles (id) on delete cascade,
+  call_type text not null check (call_type in ('audio', 'video')),
+  status text not null default 'ringing'
+    check (status in ('ringing', 'accepted', 'declined', 'cancelled', 'missed', 'ended')),
+  created_at timestamptz not null default now(),
+  answered_at timestamptz,
+  ended_at timestamptz,
+  check (caller_id <> callee_id)
+);
+create index call_invites_callee_idx on public.call_invites (callee_id, created_at desc);
+create index call_invites_caller_idx on public.call_invites (caller_id, created_at desc);
+create index call_invites_match_idx on public.call_invites (match_id, created_at desc);
+alter table public.call_invites enable row level security;
+create policy call_invites_participants on public.call_invites for select to authenticated
+  using (auth.uid() in (caller_id, callee_id));
+revoke all on public.call_invites from anon;
+revoke insert, update, delete on public.call_invites from authenticated;
+grant select on public.call_invites to authenticated;
+
+-- Un appel qui sonne depuis plus longtemps que la durée réglée est un appel manqué, même si personne ne l'a clos.
+create function public.call_effective_status(p_call public.call_invites) returns text
+language sql stable security definer set search_path = public as $$
+  select case
+    when p_call.status = 'ringing'
+         and p_call.created_at < now() - make_interval(secs => greatest(15, least(cfg_int('call_ring_seconds', 45), 120)))
+      then 'missed'
+    else p_call.status
+  end;
+$$;
+revoke execute on function public.call_effective_status(public.call_invites) from public, anon, authenticated;
+
+-- Photo principale publique et approuvée d'un membre (la même que dans la liste des conversations).
+create function public.member_main_photo_path(p_user uuid) returns text
+language sql stable security definer set search_path = public as $$
+  select ph.storage_path from profile_photos ph
+  where ph.user_id = p_user and ph.moderation = 'approved' and ph.visibility = 'public'
+  order by ph.position limit 1;
+$$;
+revoke execute on function public.member_main_photo_path(uuid) from public, anon, authenticated;
+
+create function public.start_call(p_match uuid, p_video boolean default false) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_me uuid := auth.uid();
+  v_match matches%rowtype;
+  v_callee uuid;
+  v_call uuid;
+  v_previous call_invites%rowtype;
+  v_ring int := greatest(15, least(cfg_int('call_ring_seconds', 45), 120));
+begin
+  if v_me is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  if not cfg_bool('calls_enabled', false) then raise exception 'CALLS_DISABLED'; end if;
+  select * into v_match from matches where id = p_match and ended_at is null;
+  if not found or v_me not in (v_match.user_a, v_match.user_b) then raise exception 'ACTIVE_MATCH_REQUIRED'; end if;
+  v_callee := case when v_match.user_a = v_me then v_match.user_b else v_match.user_a end;
+  if blocked_between(v_me, v_callee) then raise exception 'ACTIVE_MATCH_REQUIRED'; end if;
+  if (select count(*) from profiles
+      where id in (v_me, v_callee) and status = 'active' and verification_status = 'approved') <> 2 then
+    raise exception 'VERIFIED_MATCH_REQUIRED';
+  end if;
+  if (select count(*) from call_invites where caller_id = v_me and created_at > now() - interval '10 minutes')
+     >= greatest(1, cfg_int('calls_per_10_minutes', 8)) then
+    raise exception 'CALL_RATE_LIMITED';
+  end if;
+
+  delete from call_invites where created_at < now() - make_interval(days => greatest(1, cfg_int('calls_keep_days', 90)));
+
+  -- Un seul appel qui sonne à la fois dans une conversation : le précédent est clos et son alerte retirée.
+  for v_previous in
+    select * from call_invites where match_id = p_match and status = 'ringing' for update
+  loop
+    update call_invites
+      set status = case when call_effective_status(v_previous) = 'missed' then 'missed' else 'cancelled' end,
+          ended_at = now()
+      where id = v_previous.id;
+    perform signal_member_event(v_previous.callee_id, 'call_update', v_previous.caller_id, v_previous.id);
+  end loop;
+
+  insert into call_invites (match_id, caller_id, callee_id, call_type)
+    values (p_match, v_me, v_callee, case when p_video then 'video' else 'audio' end)
+    returning id into v_call;
+  perform signal_member_event(v_callee, 'call', v_me, v_call);
+  return jsonb_build_object('call_id', v_call, 'ring_seconds', v_ring,
+                            'call_type', case when p_video then 'video' else 'audio' end);
+end;
+$$;
+revoke execute on function public.start_call(uuid, boolean) from public, anon;
+grant execute on function public.start_call(uuid, boolean) to authenticated;
+
+-- Détail d'un appel pour l'un de ses deux participants ; sans identifiant : le dernier appel qui me sonne.
+create function public.call_details(p_call uuid default null) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'call_id', c.id, 'match_id', c.match_id, 'call_type', c.call_type,
+    'status', call_effective_status(c), 'incoming', c.callee_id = auth.uid(),
+    'other_id', other.id, 'other_name', other.display_name,
+    'other_photo_path', member_main_photo_path(other.id),
+    'created_at', c.created_at,
+    'ring_seconds', greatest(15, least(cfg_int('call_ring_seconds', 45), 120)))
+  from call_invites c
+  join matches m on m.id = c.match_id and m.ended_at is null
+  join profiles other on other.id = case when c.caller_id = auth.uid() then c.callee_id else c.caller_id end
+                      and other.status = 'active'
+  where auth.uid() in (c.caller_id, c.callee_id)
+    and not blocked_between(c.caller_id, c.callee_id)
+    and (case when p_call is null
+              then c.callee_id = auth.uid() and call_effective_status(c) = 'ringing'
+              else c.id = p_call end)
+  order by c.created_at desc
+  limit 1;
+$$;
+revoke execute on function public.call_details(uuid) from public, anon;
+grant execute on function public.call_details(uuid) to authenticated;
+
+create function public.answer_call(p_call uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_call call_invites%rowtype;
+begin
+  if auth.uid() is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  select * into v_call from call_invites where id = p_call for update;
+  if not found or v_call.callee_id <> auth.uid() then raise exception 'CALL_NOT_FOUND'; end if;
+  if call_effective_status(v_call) <> 'ringing'
+     or blocked_between(v_call.caller_id, v_call.callee_id)
+     or not exists (select 1 from matches m where m.id = v_call.match_id and m.ended_at is null) then
+    raise exception 'CALL_NOT_AVAILABLE';
+  end if;
+  update call_invites set status = 'accepted', answered_at = now() where id = p_call;
+  update member_notifications set read_at = coalesce(read_at, now())
+    where user_id = auth.uid() and kind = 'call' and entity_id = p_call;
+  perform signal_member_event(v_call.caller_id, 'call_update', auth.uid(), p_call);
+  return call_details(p_call);
+end;
+$$;
+revoke execute on function public.answer_call(uuid) from public, anon;
+grant execute on function public.answer_call(uuid) to authenticated;
+
+-- Raccrocher : annule (appelant), refuse (appelé) ou termine un appel en cours. Renvoie l'état final.
+create function public.end_call(p_call uuid) returns text
+language plpgsql security definer set search_path = public as $$
+declare
+  v_call call_invites%rowtype;
+  v_status text;
+  v_next text;
+  v_other uuid;
+begin
+  if auth.uid() is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  select * into v_call from call_invites where id = p_call for update;
+  if not found or auth.uid() not in (v_call.caller_id, v_call.callee_id) then raise exception 'CALL_NOT_FOUND'; end if;
+  v_status := call_effective_status(v_call);
+  v_next := case
+    when v_status = 'ringing' and auth.uid() = v_call.caller_id then 'cancelled'
+    when v_status = 'ringing' then 'declined'
+    when v_status = 'accepted' then 'ended'
+  end;
+  if v_next is null then
+    if v_status = 'missed' and v_call.status = 'ringing' then
+      update call_invites set status = 'missed', ended_at = now() where id = p_call;
+    end if;
+    return v_status;
+  end if;
+  update call_invites set status = v_next, ended_at = now() where id = p_call;
+  if v_next = 'declined' then
+    update member_notifications set read_at = coalesce(read_at, now())
+      where user_id = auth.uid() and kind = 'call' and entity_id = p_call;
+  end if;
+  v_other := case when auth.uid() = v_call.caller_id then v_call.callee_id else v_call.caller_id end;
+  perform signal_member_event(v_other, 'call_update', auth.uid(), p_call);
+  return v_next;
+end;
+$$;
+revoke execute on function public.end_call(uuid) from public, anon;
+grant execute on function public.end_call(uuid) to authenticated;
+
+-- ───────────────────────────── Historique : l'appel entrant devient une ligne (appel manqué ou reçu)
+create or replace function public.notification_from_signal() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.kind not in ('like', 'match', 'message', 'visit', 'premium', 'verification', 'flower', 'call')
+     or not exists (select 1 from public.profiles where id = new.user_id) then
+    return null;
+  end if;
+  update public.member_notifications set count = count + 1, updated_at = now()
+  where id = (
+    select n.id from public.member_notifications n
+    where n.user_id = new.user_id and n.kind = new.kind and n.read_at is null
+      and n.actor_id is not distinct from new.actor_id
+      and n.entity_id is not distinct from new.entity_id
+      and n.updated_at > now() - make_interval(hours => public.cfg_int('notifications_group_hours', 12))
+    order by n.updated_at desc limit 1
+  );
+  if not found then
+    insert into public.member_notifications (user_id, kind, actor_id, entity_id)
+      values (new.user_id, new.kind, new.actor_id, new.entity_id);
+  end if;
+  delete from public.member_notifications
+  where user_id = new.user_id
+    and updated_at < now() - make_interval(days => public.cfg_int('notifications_keep_days', 60));
+  return null;
+end;
+$$;
+revoke execute on function public.notification_from_signal() from public, anon, authenticated;
+
+-- ───────────────────────────── Centre de notifications : nom et photo visibles selon les mêmes règles qu'ailleurs
+create or replace function public.my_notifications(p_limit int default 50) returns jsonb
+language sql stable security definer set search_path = public as $$
+  with mine as (
+    select n.*,
+      case
+        when n.actor_id is null then false
+        when n.kind in ('message', 'match') then exists (
+          select 1 from matches m
+          where m.id = n.entity_id and m.ended_at is null
+            and auth.uid() in (m.user_a, m.user_b) and n.actor_id in (m.user_a, m.user_b)
+            and not blocked_between(m.user_a, m.user_b))
+        when n.kind = 'flower' then exists (
+          select 1 from interests i
+          where i.id = n.entity_id and i.to_user = auth.uid() and i.from_user = n.actor_id
+            and i.is_flower and not blocked_between(i.from_user, i.to_user))
+        when n.kind = 'call' then exists (
+          select 1 from call_invites c
+          join matches m on m.id = c.match_id and m.ended_at is null
+          where c.id = n.entity_id and c.callee_id = auth.uid() and c.caller_id = n.actor_id
+            and not blocked_between(c.caller_id, c.callee_id))
+        when n.kind = 'visit' then is_premium(auth.uid()) and exists (
+          select 1 from profile_views v
+          join profiles visitor on visitor.id = v.viewer
+          where v.viewed = auth.uid() and v.viewer = n.actor_id
+            and not v.discreet and not visitor.discreet_browsing
+            and v.viewed_at >= now() - interval '30 days'
+            and is_discoverable(v.viewer)
+            and not blocked_between(v.viewer, auth.uid()))
+        else false
+      end as source_visible
+    from member_notifications n
+    where n.user_id = auth.uid()
+    order by n.updated_at desc
+    limit greatest(1, least(coalesce(p_limit, 50), 200))
+  ),
+  rows as (
+    select m.updated_at as sort_at,
+      jsonb_build_object(
+        'id', m.id, 'kind', m.kind, 'count', m.count, 'at', m.updated_at, 'read', m.read_at is not null,
+        'entity_id', m.entity_id, 'system', false,
+        'source_name', case when m.source_visible then p.display_name end,
+        'source_photo_path', case when m.source_visible and p.id is not null then member_main_photo_path(p.id) end,
+        'call_type', c.call_type,
+        'call_status', case when c.id is not null then call_effective_status(c) end) as item
+    from mine m
+    left join profiles p on p.id = m.actor_id and p.status = 'active'
+    left join call_invites c on m.kind = 'call' and c.id = m.entity_id and c.callee_id = auth.uid()
+    union all
+    select s.starts_at as sort_at,
+      jsonb_build_object('id', s.id, 'kind', s.kind, 'count', 1, 'at', s.starts_at,
+        'read', r.notification_id is not null, 'system', true, 'title', s.title, 'body', s.body,
+        'target_url', s.target_url, 'source_name', null, 'source_photo_path', null, 'entity_id', null) as item
+    from system_notifications s
+    left join system_notification_reads r on r.notification_id = s.id and r.user_id = auth.uid()
+    where s.status = 'published' and s.starts_at <= now() and (s.ends_at is null or s.ends_at > now())
+  )
+  select coalesce(jsonb_agg(item order by sort_at desc), '[]'::jsonb)
+  from (select item, sort_at from rows order by sort_at desc
+        limit greatest(1, least(coalesce(p_limit, 50), 200))) recent;
+$$;
+revoke execute on function public.my_notifications(int) from public, anon;
+grant execute on function public.my_notifications(int) to authenticated;
+
+-- ════════════════════════ 0119_djomy_premium_sandbox.sql
+-- Achat Premium par Djomy (SANDBOX uniquement), demandé par le propriétaire le 01/12/2026.
+-- Même circuit que les billets (0117) : commande calculée par le serveur depuis premium_plans, transaction Djomy liée
+-- de serveur à serveur, Premium accordé seulement si Djomy confirme SUCCESS pour CETTE transaction avec le bon montant
+-- et la devise GNF. Le socle financier existant est réutilisé : transactions + transaction_events (historique
+-- append-only), premium_grants (source 'purchase', transaction obligatoire) + premium_events (append-only).
+-- Le Boost reste fermé : aucun effet de visibilité n'existe encore et sa durée n'est pas décidée (C27).
+
+insert into public.app_config (key, value, description, is_public) values
+  ('premium_payments_enabled', 'true'::jsonb,
+   'Active l’achat Premium par Djomy SANDBOX (paiement d’essai, aucun débit réel).', true)
+on conflict (key) do nothing;
+
+alter table public.event_payment_verifications
+  add column payment_transaction_id uuid references public.transactions(id);
+create index event_payment_verifications_tx_idx on public.event_payment_verifications(payment_transaction_id, id desc)
+  where payment_transaction_id is not null;
+
+-- Une transaction Djomy ne paie qu'une commande, et une commande n'accorde Premium qu'une fois.
+create unique index transactions_provider_ref_idx on public.transactions(provider, provider_ref)
+  where provider_ref is not null;
+create unique index premium_grants_purchase_tx_idx on public.premium_grants(transaction_id)
+  where transaction_id is not null;
+
+-- Statut présenté à l'application (mêmes mots que pour les billets).
+create function public.djomy_premium_client_status(p_tx public.transactions) returns text
+language sql stable security definer set search_path = public as $$
+  select case
+    when p_tx.status = 'confirmed' then 'paid'
+    when p_tx.status in ('pending', 'processing')
+         and p_tx.created_at < now() - make_interval(mins => public.djomy_config_int('event_payment_pending_minutes', 30, 5, 240))
+      then 'expired'
+    when p_tx.status in ('pending', 'processing') then 'pending_payment'
+    when p_tx.status = 'failed' and p_tx.failure_reason = 'payment_expired' then 'expired'
+    else p_tx.status::text
+  end;
+$$;
+
+-- Passe en échec les commandes Premium en attente trop anciennes d'un membre (aucune place à libérer ici).
+create function public.djomy_expire_stale_premium_orders(p_user uuid) returns int
+language plpgsql security definer set search_path = public as $$
+declare
+  v_tx public.transactions;
+  v_count int := 0;
+begin
+  for v_tx in
+    select t.* from public.transactions t
+     where t.user_id = p_user and t.service = 'premium' and t.provider = 'djomy_sandbox' and t.status = 'pending'
+       and t.created_at < now() - make_interval(mins => public.djomy_config_int('event_payment_pending_minutes', 30, 5, 240))
+     for update of t skip locked
+  loop
+    update public.transactions set status = 'failed', failure_reason = 'payment_expired' where id = v_tx.id;
+    insert into public.transaction_events(transaction_id, old_status, new_status, source, actor)
+      values (v_tx.id, 'pending', 'failed', 'payment_expired', null);
+    insert into public.event_payment_verifications(payment_transaction_id, merchant_reference, source, outcome, reason)
+      values (v_tx.id, v_tx.reference, 'expiry', 'failed', 'pending_expired');
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+
+create function public.djomy_create_premium_order(p_user uuid, p_plan text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_plan public.premium_plans;
+  v_reference text;
+  v_tx uuid;
+  v_minutes int := public.djomy_config_int('event_payment_pending_minutes', 30, 5, 240);
+  v_max_pending int := public.djomy_config_int('event_payment_max_pending_per_user', 3, 1, 10);
+  v_max_hour int := public.djomy_config_int('event_payment_max_orders_per_hour', 10, 1, 50);
+begin
+  if coalesce((select (value #>> '{}')::boolean from public.app_config where key = 'premium_payments_enabled'), false) is not true then
+    raise exception 'PREMIUM_PAYMENT_NOT_CONFIGURED';
+  end if;
+  if p_user is null or not exists (select 1 from public.profiles where id = p_user and status = 'active') then
+    raise exception 'PROFILE_NOT_READY';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('djomy_premium:' || p_user::text, 0));
+  perform public.djomy_expire_stale_premium_orders(p_user);
+  if (select count(*) from public.transactions
+       where user_id = p_user and service = 'premium' and provider = 'djomy_sandbox'
+         and created_at > now() - interval '1 hour') >= v_max_hour then
+    raise exception 'EVENT_PAYMENT_RATE_LIMITED';
+  end if;
+  if (select count(*) from public.transactions
+       where user_id = p_user and service = 'premium' and provider = 'djomy_sandbox' and status = 'pending') >= v_max_pending then
+    raise exception 'EVENT_PAYMENT_TOO_MANY_PENDING';
+  end if;
+
+  select * into v_plan from public.premium_plans
+   where code = p_plan and active and price_gnf is not null and price_gnf > 0;
+  if not found then raise exception 'PREMIUM_PLAN_NOT_FOUND'; end if;
+
+  v_reference := 'ZP-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 16));
+  insert into public.transactions(reference, user_id, service, order_ref, amount, currency, method, provider, status,
+                                  idempotency_key)
+  values (v_reference, p_user, 'premium', v_plan.code, v_plan.price_gnf, 'GNF', 'djomy_gateway', 'djomy_sandbox', 'pending',
+          gen_random_uuid()::text)
+  returning id into v_tx;
+  insert into public.transaction_events(transaction_id, old_status, new_status, source, actor)
+    values (v_tx, null, 'pending', 'djomy_sandbox', p_user);
+
+  return jsonb_build_object(
+    'reference', v_reference,
+    'plan_code', v_plan.code,
+    'duration_days', v_plan.duration_days,
+    'total_gnf', v_plan.price_gnf::bigint,
+    'currency', 'GNF',
+    'expires_at', now() + make_interval(mins => v_minutes)
+  );
+end;
+$$;
+
+-- Lie la transaction Djomy à la commande (une seule fois) ou enregistre l'échec de création chez Djomy.
+create function public.djomy_record_premium_attempt(
+  p_reference text, p_status text, p_transaction_id text default null, p_error_code text default null
+) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  v_tx public.transactions;
+begin
+  if p_status not in ('ready', 'failed', 'unknown') then raise exception 'INVALID_PAYMENT_ATTEMPT_STATUS'; end if;
+  select * into v_tx from public.transactions
+   where reference = p_reference and service = 'premium' and provider = 'djomy_sandbox' for update;
+  if not found then raise exception 'PREMIUM_ORDER_NOT_FOUND'; end if;
+  if p_status = 'ready' then
+    if p_transaction_id is null or p_transaction_id !~ '^[A-Za-z0-9-]{8,80}$' then raise exception 'INVALID_TRANSACTION_ID'; end if;
+    if v_tx.provider_ref is not null then raise exception 'TRANSACTION_ALREADY_BOUND'; end if;
+    update public.transactions set provider_ref = p_transaction_id where id = v_tx.id;
+  elsif p_status = 'failed' and v_tx.status = 'pending' then
+    update public.transactions set status = 'failed', failure_reason = left(coalesce(p_error_code, 'provider_error'), 80)
+     where id = v_tx.id;
+    insert into public.transaction_events(transaction_id, old_status, new_status, source, actor)
+      values (v_tx.id, 'pending', 'failed', 'djomy_gateway', null);
+  elsif p_status = 'unknown' then
+    update public.transactions set failure_reason = left(coalesce(p_error_code, 'provider_uncertain'), 80) where id = v_tx.id;
+  end if;
+end;
+$$;
+
+create function public.djomy_begin_premium_check(p_user uuid, p_reference text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_tx public.transactions;
+  v_checkable boolean;
+begin
+  if p_user is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  select * into v_tx from public.transactions
+   where reference = p_reference and user_id = p_user and service = 'premium' and provider = 'djomy_sandbox';
+  if not found then raise exception 'PREMIUM_ORDER_NOT_FOUND'; end if;
+  v_checkable := v_tx.provider_ref is not null and (
+    v_tx.status = 'pending'
+    or (v_tx.status = 'failed' and v_tx.failure_reason = 'payment_expired' and v_tx.created_at > now() - interval '7 days')
+  );
+  if v_checkable then
+    if exists (select 1 from public.event_payment_verifications
+                where payment_transaction_id = v_tx.id and source = 'member_check' and created_at > now() - interval '5 seconds') then
+      raise exception 'PAYMENT_CHECK_TOO_SOON';
+    end if;
+    if (select count(*) from public.event_payment_verifications
+         where payment_transaction_id = v_tx.id and source = 'member_check') >= 60 then
+      raise exception 'PAYMENT_CHECK_LIMIT';
+    end if;
+    insert into public.event_payment_verifications(payment_transaction_id, merchant_reference, source,
+      provider_transaction_id, outcome)
+    values (v_tx.id, v_tx.reference, 'member_check', v_tx.provider_ref, 'requested');
+  end if;
+  return jsonb_build_object('reference', v_tx.reference, 'plan_code', v_tx.order_ref,
+    'status', public.djomy_premium_client_status(v_tx), 'checkable', v_checkable,
+    'transaction_id', case when v_checkable then v_tx.provider_ref end);
+end;
+$$;
+
+create function public.djomy_settle_premium_payment(
+  p_reference text, p_transaction_id text, p_provider_status text, p_paid_amount bigint, p_currency text,
+  p_source text, p_event_id text default null, p_event_type text default null
+) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_tx public.transactions;
+  v_tx_id uuid;
+  v_plan public.premium_plans;
+  v_status text := upper(coalesce(p_provider_status, ''));
+  v_currency text := upper(nullif(btrim(p_currency), ''));
+  v_type text := coalesce(p_event_type, '');
+  v_next public.transaction_status;
+  v_accepted boolean := false;
+  v_reason text;
+  v_start timestamptz;
+  v_end timestamptz;
+  v_grant uuid;
+begin
+  if p_source not in ('webhook', 'member_check') then raise exception 'INVALID_PAYMENT_SOURCE'; end if;
+  if p_source = 'webhook' and (p_event_id is null or v_type not like 'payment.%') then raise exception 'INVALID_DJOMY_WEBHOOK'; end if;
+
+  if p_reference is not null and p_reference ~ '^ZP-[0-9A-F]{16}$' then
+    select id into v_tx_id from public.transactions where reference = p_reference and service = 'premium';
+  end if;
+  if v_tx_id is null and p_transaction_id is not null then
+    select id into v_tx_id from public.transactions
+     where provider = 'djomy_sandbox' and provider_ref = p_transaction_id and service = 'premium';
+  end if;
+  if v_tx_id is not null then
+    select * into v_tx from public.transactions where id = v_tx_id for update;
+  end if;
+
+  if v_tx_id is null then
+    if p_event_id is not null then
+      insert into public.event_payment_webhook_events(event_id, event_type, merchant_reference, provider_transaction_id,
+        provider_status, paid_amount_gnf, currency, accepted, reason, api_status)
+      values (p_event_id, v_type, left(p_reference, 80), left(p_transaction_id, 80), left(v_status, 40), p_paid_amount,
+        left(v_currency, 16), false, 'unknown_order', left(v_status, 40))
+      on conflict (event_id) do nothing;
+    end if;
+    insert into public.event_payment_verifications(merchant_reference, source, provider_transaction_id, provider_status,
+      paid_amount_gnf, currency, outcome, reason)
+    values (left(p_reference, 80), p_source, left(p_transaction_id, 80), left(v_status, 40), p_paid_amount,
+      left(v_currency, 16), 'unchanged', 'unknown_order');
+    return jsonb_build_object('accepted', false, 'reason', 'unknown_order');
+  end if;
+
+  if p_event_id is not null and exists (select 1 from public.event_payment_webhook_events where event_id = p_event_id) then
+    return jsonb_build_object('accepted', true, 'duplicate', true);
+  end if;
+
+  if v_tx.provider_ref is null then
+    v_reason := 'transaction_not_bound';
+  elsif p_transaction_id is distinct from v_tx.provider_ref then
+    v_reason := 'transaction_mismatch';
+  elsif p_source = 'webhook' and v_type = 'payment.refunded' then
+    if v_tx.status = 'confirmed' then v_next := 'refunded'; v_accepted := true;
+    else v_reason := 'order_not_paid'; end if;
+  elsif v_status = 'SUCCESS' then
+    if p_paid_amount is not null and p_paid_amount < v_tx.amount then
+      v_reason := 'amount_mismatch';
+    elsif v_currency is not null and v_currency <> 'GNF' then
+      v_reason := 'currency_mismatch';
+    elsif v_tx.status = 'confirmed' then
+      v_accepted := true; v_reason := 'already_paid';
+    elsif v_tx.status = 'pending' then
+      v_next := 'confirmed'; v_accepted := true;
+    elsif v_tx.status = 'failed' and v_tx.failure_reason = 'payment_expired' then
+      v_next := 'confirmed'; v_accepted := true; v_reason := 'paid_after_expiry';
+    else
+      v_reason := 'paid_but_order_' || v_tx.status::text || '_needs_refund';
+    end if;
+  elsif v_status in ('FAILED', 'CANCELLED')
+        or (p_source = 'webhook' and v_type in ('payment.failed', 'payment.cancelled', 'payment.timeout')) then
+    if v_tx.status = 'pending' then
+      v_next := case when v_status = 'CANCELLED' or v_type = 'payment.cancelled' then 'cancelled' else 'failed' end;
+      v_accepted := true;
+    else
+      v_accepted := true; v_reason := 'order_not_pending';
+    end if;
+  else
+    v_accepted := true;
+  end if;
+
+  if p_event_id is not null then
+    insert into public.event_payment_webhook_events(event_id, event_type, merchant_reference, provider_transaction_id,
+      provider_status, paid_amount_gnf, currency, accepted, reason, api_status)
+    values (p_event_id, v_type, v_tx.reference, left(p_transaction_id, 80), left(v_status, 40), p_paid_amount,
+      left(v_currency, 16), v_accepted, v_reason, left(v_status, 40));
+  end if;
+  insert into public.event_payment_verifications(payment_transaction_id, merchant_reference, source,
+    provider_transaction_id, provider_status, paid_amount_gnf, currency, outcome, reason)
+  values (v_tx.id, v_tx.reference, p_source, left(p_transaction_id, 80), left(v_status, 40), p_paid_amount,
+    left(v_currency, 16), coalesce(v_next::text, 'unchanged'), v_reason);
+
+  if v_next is not null then
+    update public.transactions
+       set status = v_next,
+           confirmed_at = case when v_next = 'confirmed' then now() else confirmed_at end,
+           failure_reason = case when v_next in ('failed', 'cancelled') then left(coalesce(nullif(v_status, ''), v_type), 80) else failure_reason end
+     where id = v_tx.id;
+    insert into public.transaction_events(transaction_id, old_status, new_status, source, actor)
+      values (v_tx.id, v_tx.status, v_next, case when p_source = 'webhook' then 'djomy_webhook' else 'djomy_api_check' end, null);
+
+    if v_next = 'confirmed' then
+      select * into v_plan from public.premium_plans where code = v_tx.order_ref;
+      -- Un Premium encore actif est prolongé : la nouvelle période commence à sa fin.
+      v_start := greatest(now(), coalesce((select max(g.ends_at) from public.premium_grants g
+                                            where g.user_id = v_tx.user_id and g.status = 'active' and g.ends_at > now()), now()));
+      v_end := v_start + make_interval(days => v_plan.duration_days);
+      insert into public.premium_grants(user_id, source, status, starts_at, ends_at, transaction_id, reason, origin)
+      values (v_tx.user_id, 'purchase', 'active', v_start, v_end, v_tx.id, 'Achat Djomy sandbox ' || v_tx.reference, 'djomy_sandbox')
+      returning id into v_grant;
+      insert into public.premium_events(grant_id, user_id, action, actor, new_starts_at, new_ends_at, new_status,
+        reason, origin, transaction_id)
+      values (v_grant, v_tx.user_id, 'granted', null, v_start, v_end, 'active', 'Achat Djomy sandbox', 'djomy_sandbox', v_tx.id);
+    elsif v_next = 'refunded' then
+      for v_grant in select id from public.premium_grants where transaction_id = v_tx.id and status = 'active' loop
+        update public.premium_grants set status = 'revoked', revoked_at = now() where id = v_grant;
+        insert into public.premium_events(grant_id, user_id, action, actor, old_status, new_status, reason, origin,
+          transaction_id)
+        values (v_grant, v_tx.user_id, 'revoked', null, 'active', 'revoked', 'Remboursement Djomy', 'djomy_sandbox', v_tx.id);
+      end loop;
+    end if;
+  end if;
+
+  return jsonb_build_object('accepted', v_accepted, 'reason', v_reason, 'reference', v_tx.reference,
+    'status', case when v_next is not null then
+                case v_next when 'confirmed' then 'paid' else v_next::text end
+              else public.djomy_premium_client_status(v_tx) end);
+end;
+$$;
+
+create function public.my_premium_payment_status(p_reference text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_tx public.transactions;
+begin
+  if auth.uid() is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  select * into v_tx from public.transactions
+   where reference = p_reference and user_id = auth.uid() and service = 'premium';
+  if not found then raise exception 'PREMIUM_ORDER_NOT_FOUND'; end if;
+  return jsonb_build_object('reference', v_tx.reference, 'plan_code', v_tx.order_ref,
+    'status', public.djomy_premium_client_status(v_tx));
+end;
+$$;
+
+revoke execute on function public.djomy_premium_client_status(public.transactions),
+  public.djomy_expire_stale_premium_orders(uuid),
+  public.djomy_create_premium_order(uuid, text),
+  public.djomy_record_premium_attempt(text, text, text, text),
+  public.djomy_begin_premium_check(uuid, text),
+  public.djomy_settle_premium_payment(text, text, text, bigint, text, text, text, text)
+  from public, anon, authenticated;
+grant execute on function public.djomy_create_premium_order(uuid, text),
+  public.djomy_record_premium_attempt(text, text, text, text),
+  public.djomy_begin_premium_check(uuid, text),
+  public.djomy_settle_premium_payment(text, text, text, bigint, text, text, text, text)
+  to service_role;
+revoke execute on function public.my_premium_payment_status(text) from public, anon;
+grant execute on function public.my_premium_payment_status(text) to authenticated;
+
+-- ════════════════════════ 0120_correctifs_presence_langues.sql
+-- 0120 : deux correctifs trouvés en réparant les tests SQL (01/12/2026).
 --
 -- 1. presence_checked_at (ajoutée en 0099) n'était pas une colonne protégée : un membre pouvait la remplir
 --    lui-même par une simple mise à jour de son profil, sans contrôle caméra, sans consentement biométrique et sans

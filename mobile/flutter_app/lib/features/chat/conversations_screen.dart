@@ -528,7 +528,7 @@ class _SearchField extends StatelessWidget {
                 },
               ),
         filled: true,
-        fillColor: Colors.white,
+        fillColor: ZColors.surface,
         contentPadding: const EdgeInsets.symmetric(vertical: 14),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(99), borderSide: BorderSide.none),
         enabledBorder: OutlineInputBorder(
@@ -655,7 +655,7 @@ class _ReceivedFlowerTile extends StatelessWidget {
                     right: 8,
                     child: CircleAvatar(
                       radius: 15,
-                      backgroundColor: Colors.white,
+                      backgroundColor: ZColors.surface,
                       child: Icon(Icons.local_florist_rounded, size: 19, color: ZColors.premium),
                     ),
                   ),
@@ -750,7 +750,7 @@ class _NewMatchTile extends StatelessWidget {
                         right: 6,
                         bottom: 6,
                         child: DecoratedBox(
-                          decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                          decoration: BoxDecoration(color: ZColors.surface, shape: BoxShape.circle),
                           child: Padding(padding: EdgeInsets.all(1.5), child: VerifiedBadge(size: 18)),
                         ),
                       ),
@@ -815,7 +815,7 @@ class _ReceivedLikeTile extends StatelessWidget {
                       child: Container(
                         width: 25,
                         height: 25,
-                        decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                        decoration: const BoxDecoration(color: ZColors.surface, shape: BoxShape.circle),
                         child: const Icon(Icons.favorite_rounded, size: 15, color: ZColors.brand),
                       ),
                     ),
@@ -914,11 +914,11 @@ class _LikesTileState extends State<_LikesTile> with SingleTickerProviderStateMi
                     gradient: SweepGradient(
                       transform: GradientRotation(Curves.easeInOutCubic.transform(_turn.value) * 2 * math.pi),
                       colors: const [
-                        Color(0xFFE9C46A),
+                        ZColor(0xFFE9C46A),
                         ZColors.premium,
-                        Color(0xFFFFE7A8),
+                        ZColor(0xFFFFE7A8),
                         ZColors.premium,
-                        Color(0xFFE9C46A),
+                        ZColor(0xFFE9C46A),
                       ],
                     ),
                     boxShadow: const [BoxShadow(color: Color(0x33C8962E), blurRadius: 14, offset: Offset(0, 5))],
@@ -947,7 +947,7 @@ class _LikesTileState extends State<_LikesTile> with SingleTickerProviderStateMi
                         child: Container(
                           width: 46,
                           height: 46,
-                          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                          decoration: const BoxDecoration(color: ZColors.surface, shape: BoxShape.circle),
                           child: Center(
                             child: Text(
                               count > 99 ? '99+' : '$count',
@@ -1007,7 +1007,7 @@ class _EmptyTile extends StatelessWidget {
         Container(
           width: _tileWidth,
           height: _tileHeight,
-          decoration: BoxDecoration(color: const Color(0xFFF3EAEF), borderRadius: BorderRadius.circular(18)),
+          decoration: BoxDecoration(color: const ZColor(0xFFF3EAEF), borderRadius: BorderRadius.circular(18)),
           child: Icon(Icons.favorite_border_rounded, size: 26, color: ZColors.primary.withValues(alpha: 0.18)),
         ),
         const SizedBox(height: 8),
@@ -1028,7 +1028,7 @@ class _RematchCard extends StatelessWidget {
     margin: const EdgeInsets.only(bottom: 10),
     padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: ZColors.surface,
       borderRadius: BorderRadius.circular(20),
       border: Border.all(color: ZColors.line),
     ),
@@ -1059,8 +1059,8 @@ class _RematchCard extends StatelessWidget {
         ),
         const SizedBox(width: 4),
         IconButton(
-          style: IconButton.styleFrom(backgroundColor: ZColors.primary),
-          icon: const Icon(Icons.favorite_rounded, color: Colors.white),
+          style: IconButton.styleFrom(backgroundColor: ZColors.inverse),
+          icon: const Icon(Icons.favorite_rounded, color: ZColors.onInverse),
           tooltip: 'Accepter',
           onPressed: onAccept,
         ),
@@ -1082,7 +1082,7 @@ class _ConversationsSheet extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(top: 10),
       // Fond blanc uni, sans panneau arrondi ni ombre : la liste se fond dans la page.
-      decoration: const BoxDecoration(color: Colors.white),
+      decoration: const BoxDecoration(color: ZColors.surface),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1182,7 +1182,7 @@ class _ZayaNewsConversationTileState extends State<_ZayaNewsConversationTile> {
                         width: 22,
                         height: 22,
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: ZColors.surface,
                           shape: BoxShape.circle,
                           border: Border.all(color: Colors.white, width: 2),
                         ),
@@ -1296,7 +1296,7 @@ class _ConversationTile extends StatelessWidget {
                         ),
                         child: Container(
                           padding: const EdgeInsets.all(2),
-                          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                          decoration: const BoxDecoration(color: ZColors.surface, shape: BoxShape.circle),
                           child: RemoteAvatar(name: match.displayName, photoPath: match.photoPath, size: 59),
                         ),
                       ),
@@ -1308,14 +1308,14 @@ class _ConversationTile extends StatelessWidget {
                             constraints: const BoxConstraints(minWidth: 22),
                             padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                             decoration: BoxDecoration(
-                              color: ZColors.primary,
+                              color: ZColors.inverse,
                               borderRadius: BorderRadius.circular(99),
-                              border: Border.all(color: Colors.white, width: 2),
+                              border: Border.all(color: ZColors.surface, width: 2),
                             ),
                             child: Text(
                               match.unread > 9 ? '9+' : '${match.unread}',
                               textAlign: TextAlign.center,
-                              style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
+                              style: const TextStyle(color: ZColors.onInverse, fontSize: 11.5, fontWeight: FontWeight.w700),
                             ),
                           ),
                         ),
@@ -1327,7 +1327,7 @@ class _ConversationTile extends StatelessWidget {
                           right: -2,
                           bottom: -2,
                           child: DecoratedBox(
-                            decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                            decoration: BoxDecoration(color: ZColors.surface, shape: BoxShape.circle),
                             child: Icon(Icons.check_circle_rounded, color: ZColors.primary, size: 26),
                           ),
                         ),

@@ -135,8 +135,8 @@ class GradientButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null && !busy;
-    final color = dark ? ZColors.ink : ZColors.brand;
-    final foreground = enabled || busy ? Colors.white : ZColors.subtle;
+    final color = dark ? ZColors.inverse : ZColors.brand;
+    final foreground = enabled || busy ? (dark ? ZColors.onInverse : Colors.white) : ZColors.subtle;
     return Material(
       color: Colors.transparent,
       child: AnimatedContainer(
@@ -249,7 +249,7 @@ class ChoiceTile extends StatelessWidget {
                     child: Icon(
                       selected ? Icons.check_circle_rounded : Icons.circle_outlined,
                       key: ValueKey<bool>(selected),
-                      color: selected ? ZColors.ink : const Color(0xFFCFCFD6),
+                      color: selected ? ZColors.ink : const ZColor(0xFFCFCFD6),
                     ),
                   ),
                 ],
@@ -481,7 +481,7 @@ class InfoBanner extends StatelessWidget {
     final (background, foreground) = switch (tone) {
       BannerTone.warning => (ZColors.warningSoft, ZColors.warning),
       BannerTone.danger => (ZColors.dangerSoft, ZColors.danger),
-      _ => (const Color(0xFFE8F6EF), ZColors.success),
+      _ => (const ZColor(0xFFE8F6EF), ZColors.success),
     };
     return Container(
       width: double.infinity,
@@ -530,13 +530,42 @@ class EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 76,
-              height: 76,
-              decoration: const BoxDecoration(color: ZColors.fill, shape: BoxShape.circle),
-              child: Icon(icon, size: 34, color: ZColors.ink2),
+            // Illustration plate : bulle sable, icône sur pastille rose poudré, deux touches décoratives.
+            SizedBox(
+              width: 132,
+              height: 116,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Container(
+                    width: 112,
+                    height: 112,
+                    decoration: const BoxDecoration(color: ZColors.sand, shape: BoxShape.circle),
+                  ),
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(color: ZColors.blushSoft, borderRadius: BorderRadius.circular(22)),
+                    child: Icon(icon, size: 30, color: ZColors.ink),
+                  ),
+                  Positioned(
+                    top: 10,
+                    right: 14,
+                    child: Icon(Icons.favorite_rounded, size: 18, color: ZColors.brand.withValues(alpha: 0.85)),
+                  ),
+                  Positioned(
+                    bottom: 14,
+                    left: 16,
+                    child: Container(
+                      width: 10,
+                      height: 10,
+                      decoration: const BoxDecoration(color: ZColors.mint, shape: BoxShape.circle),
+                    ),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
             Text(title, style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
             if (message.isNotEmpty) ...[
               const SizedBox(height: 8),
@@ -672,4 +701,281 @@ String friendlyError(Object error) {
   }
   if (raw.startsWith('Exception: ')) return raw.substring('Exception: '.length);
   return 'Une erreur est survenue. Vérifiez votre connexion et réessayez.';
+}
+
+// ── Composants plats de la refonte du 01/12/2026 ──────────────────────────────────────────────────────────────
+// Panneaux sable qui regroupent des cartes blanches, aplats colorés en guise d'illustration, pilules d'action.
+// Sans ombre ni bordure : la hiérarchie vient des aplats et des espacements.
+
+/// Panneau sable qui regroupe une section (titre facultatif, puis les cartes de la section).
+class ZPanel extends StatelessWidget {
+  const ZPanel({
+    super.key,
+    this.title,
+    this.subtitle,
+    this.trailing,
+    required this.child,
+    this.padding = const EdgeInsets.all(12),
+    this.color = ZColors.sand,
+  });
+  final String? title;
+  final String? subtitle;
+  final Widget? trailing;
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: padding,
+    decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(26)),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (title != null)
+          Padding(
+            padding: EdgeInsets.fromLTRB(6, 4, 4, subtitle == null ? 12 : 3),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title!,
+                    style: GoogleFonts.sora(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                      color: ZColors.ink,
+                      height: 1.25,
+                    ),
+                  ),
+                ),
+                if (trailing != null) trailing!,
+              ],
+            ),
+          ),
+        if (subtitle != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 0, 6, 12),
+            child: Text(subtitle!, style: GoogleFonts.inter(fontSize: 13, color: ZColors.muted, height: 1.4)),
+          ),
+        child,
+      ],
+    ),
+  );
+}
+
+/// Petite pilule d'action colorée (« Booster », « Passer à Premium »…).
+class ZPill extends StatelessWidget {
+  const ZPill({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.color = ZColors.brand,
+    this.foreground = Colors.white,
+    this.icon,
+    this.expand = false,
+  });
+  final String label;
+  final VoidCallback? onTap;
+  final Color color;
+  final Color foreground;
+  final IconData? icon;
+  final bool expand;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: PressScale(
+      onTap: onTap,
+      pressedScale: 0.95,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 40),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(99)),
+        child: Row(
+          mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (icon != null) ...[Icon(icon, size: 17, color: foreground), const SizedBox(width: 6)],
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                style: GoogleFonts.inter(fontSize: 13.5, fontWeight: FontWeight.w700, color: foreground, height: 1.2),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Petite illustration plate : l'icône dans une bulle claire, avec deux touches décoratives (cœur, point).
+class ZFlatIllustration extends StatelessWidget {
+  const ZFlatIllustration({super.key, required this.icon, this.size = 58, this.iconColor = ZColors.ink});
+  final IconData icon;
+  final double size;
+  final Color iconColor;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: size + 18,
+    height: size + 18,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.62), shape: BoxShape.circle),
+          child: Icon(icon, size: size * 0.5, color: iconColor),
+        ),
+        Positioned(
+          top: 2,
+          right: 4,
+          child: Icon(Icons.favorite_rounded, size: size * 0.24, color: ZColors.brand.withValues(alpha: 0.85)),
+        ),
+        Positioned(
+          bottom: 6,
+          left: 4,
+          child: Container(
+            width: size * 0.12,
+            height: size * 0.12,
+            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.9), shape: BoxShape.circle),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Carte blanche avec, à gauche, un aplat coloré portant une illustration plate.
+class ZIllustratedCard extends StatelessWidget {
+  const ZIllustratedCard({
+    super.key,
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.body,
+    this.onTap,
+    this.action,
+    this.badge,
+    this.height = 118,
+    this.width,
+  });
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String body;
+  final VoidCallback? onTap;
+  final Widget? action;
+  final Widget? badge;
+  final double height;
+  final double? width;
+
+  @override
+  Widget build(BuildContext context) => PressScale(
+    onTap: onTap,
+    pressedScale: 0.98,
+    // Hauteur minimale [height], mais la carte grandit avec son texte (grandes polices, traduction plus longue).
+    child: Container(
+      width: width,
+      constraints: BoxConstraints(minHeight: height),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(color: ZColors.surface, borderRadius: BorderRadius.circular(20)),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              width: 96,
+              constraints: BoxConstraints(minHeight: height),
+              color: color,
+              alignment: Alignment.center,
+              child: ZFlatIllustration(icon: icon, size: 52),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.inter(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: ZColors.ink,
+                              height: 1.2,
+                            ),
+                          ),
+                        ),
+                        if (badge != null) ...[const SizedBox(width: 6), badge!],
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      body,
+                      maxLines: action == null ? 3 : 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.inter(fontSize: 12.8, color: ZColors.muted, height: 1.35),
+                    ),
+                    if (action != null) ...[const SizedBox(height: 8), action!],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Carte chiffrée (likes restants, fleurs, boost…) : grand chiffre, libellé, explication et action.
+class ZStatCard extends StatelessWidget {
+  const ZStatCard({
+    super.key,
+    required this.value,
+    required this.label,
+    required this.body,
+    this.action,
+    this.valueColor = ZColors.ink,
+  });
+  final String value;
+  final String label;
+  final String body;
+  final Widget? action;
+  final Color valueColor;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+    decoration: BoxDecoration(color: ZColors.surface, borderRadius: BorderRadius.circular(22)),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          value,
+          style: GoogleFonts.sora(fontSize: 28, fontWeight: FontWeight.w700, color: valueColor, height: 1.1),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          label,
+          style: GoogleFonts.inter(fontSize: 14.5, fontWeight: FontWeight.w700, color: ZColors.ink),
+        ),
+        const SizedBox(height: 2),
+        Text(body, style: GoogleFonts.inter(fontSize: 12.5, color: ZColors.muted, height: 1.35)),
+        if (action != null) ...[const SizedBox(height: 12), action!],
+      ],
+    ),
+  );
 }

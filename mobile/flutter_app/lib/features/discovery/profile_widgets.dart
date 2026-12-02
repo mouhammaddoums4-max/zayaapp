@@ -379,7 +379,7 @@ class ProfileTile extends StatelessWidget {
                 right: 10,
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(999)),
+                  decoration: BoxDecoration(color: ZColors.surface, borderRadius: BorderRadius.circular(999)),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     const Icon(Icons.auto_awesome_rounded, size: 12, color: ZColors.brand),
                     const SizedBox(width: 4),

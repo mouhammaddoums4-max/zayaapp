@@ -1,4 +1,4 @@
--- ZAYA — MISE À JOUR : migration 0119 (contrôle de présence protégé, langues sans doublon).
+-- ZAYA — MISE À JOUR : migration 0120 (contrôle de présence protégé, langues sans doublon).
 -- FICHIER GÉNÉRÉ par supabase/deploy/build_mise_a_jour.mjs : ne pas le modifier à la main.
 --
 -- Utilisation : Supabase > SQL Editor > New query, coller TOUT le contenu, puis « Run ».
@@ -12,14 +12,14 @@ begin
   if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = 'presence_checked_at') then raise exception 'La migration 0099 (contrôle de présence) doit d''abord être appliquée.'; end if;
 end $zaya$;
 
--- ═════════════════════════════ 0119_correctifs_presence_langues.sql
+-- ═════════════════════════════ 0120_correctifs_presence_langues.sql
 do $zaya$
 begin
   if position('new.presence_checked_at := old.presence_checked_at' in pg_get_functiondef('public.profiles_guard()'::regprocedure)) > 0 and not exists (select 1 from public.app_config c cross join lateral jsonb_array_elements_text(c.value) as e(item) where c.key = 'active_languages' and jsonb_typeof(c.value) = 'array' group by e.item having count(*) > 1) then
-    raise notice '0119_correctifs_presence_langues : déjà présente, ignorée';
+    raise notice '0120_correctifs_presence_langues : déjà présente, ignorée';
   else
-    execute $m0119$
--- 0119 : deux correctifs trouvés en réparant les tests SQL (01/12/2026).
+    execute $m0120$
+-- 0120 : deux correctifs trouvés en réparant les tests SQL (01/12/2026).
 --
 -- 1. presence_checked_at (ajoutée en 0099) n'était pas une colonne protégée : un membre pouvait la remplir
 --    lui-même par une simple mise à jour de son profil, sans contrôle caméra, sans consentement biométrique et sans
@@ -81,8 +81,8 @@ update public.app_config config
      ) langs
    )
  where config.key = 'active_languages';
-$m0119$;
-    raise notice '0119_correctifs_presence_langues : appliquée';
+$m0120$;
+    raise notice '0120_correctifs_presence_langues : appliquée';
   end if;
 end $zaya$;
 

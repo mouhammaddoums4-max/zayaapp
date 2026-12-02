@@ -203,7 +203,7 @@ class _TicketCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: ZColors.surface,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: ZColors.line),
       ),

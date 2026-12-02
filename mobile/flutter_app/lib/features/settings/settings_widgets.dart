@@ -3,22 +3,19 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme.dart';
 
-/// Groupe de lignes de réglages sur fond blanc, séparées par un trait.
+/// Groupe de lignes de réglages sur un aplat sable, sans bordure (refonte plate du 01/12/2026).
 class SettingsGroup extends StatelessWidget {
   const SettingsGroup({super.key, required this.children});
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) => Material(
-        color: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: ZColors.line),
-        ),
+        color: ZColors.sand,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         clipBehavior: Clip.antiAlias,
         child: Column(children: [
           for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) const Divider(indent: 60),
+            if (i > 0) const Divider(indent: 66, color: ZColors.sandDeep),
             children[i],
           ],
         ]),
@@ -48,7 +45,12 @@ class SettingsTile extends StatelessWidget {
   Widget build(BuildContext context) => ListTile(
         enabled: enabled,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        leading: Icon(icon, color: enabled ? ZColors.primaryDark : ZColors.muted),
+        leading: Container(
+          width: 36,
+          height: 36,
+          decoration: const BoxDecoration(color: ZColors.surface, shape: BoxShape.circle),
+          child: Icon(icon, size: 19, color: enabled ? ZColors.ink : ZColors.muted),
+        ),
         title: Text(title,
             style: GoogleFonts.inter(
                 fontSize: 15, fontWeight: FontWeight.w600, color: enabled ? ZColors.ink : ZColors.muted)),

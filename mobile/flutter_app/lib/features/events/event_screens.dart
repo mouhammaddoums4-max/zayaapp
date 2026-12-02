@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -14,6 +16,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/models.dart';
 import '../ads/feed_ads.dart';
+import '../zaya2/zaya2_api.dart' show tr;
 
 class EventsTab extends StatefulWidget {
   const EventsTab({super.key});
@@ -361,16 +364,12 @@ class _EventDetailScreenState extends State<EventDetailScreen> with WidgetsBindi
           _pendingPaymentReference = null;
           _pendingPaymentQuantity = 0;
         });
-        await showDialog<void>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            icon: const Icon(Icons.confirmation_number_rounded, color: ZColors.primary),
-            title: Text(dialogContext.s.eventReservationConfirmed),
-            content: Text(context.s.eventReservationReference(reference, quantity)),
-            actions: [FilledButton(onPressed: () => Navigator.pop(dialogContext), child: Text(dialogContext.s.close))],
+        await Navigator.of(context).push(
+          zRoute<void>(
+            _TicketConfirmedScreen(event: widget.event, reference: reference, quantity: quantity, paid: true),
           ),
         );
-      } else if (status == 'failed' || status == 'cancelled' || status == 'refunded') {
+      } else if (status == 'failed' || status == 'cancelled' || status == 'refunded' || status == 'expired') {
         setState(() {
           _pendingPaymentReference = null;
           _pendingPaymentQuantity = 0;
@@ -413,6 +412,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> with WidgetsBindi
           return;
         }
         final checkout = await repo.startEventPayment(widget.event.id, _quantity, promoCode: promoCode);
+        if (!mounted) return;
         final checkoutUri = Uri.tryParse(checkout.checkoutUrl);
         if (checkoutUri == null || checkoutUri.scheme != 'https') {
           showZayaSnack(context, paymentUnavailableMessage, error: true);
@@ -433,15 +433,18 @@ class _EventDetailScreenState extends State<EventDetailScreen> with WidgetsBindi
       }
       final reservation = await repo.reserveFreeEvent(widget.event.id, _quantity, promoCode: promoCode);
       if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          icon: const Icon(Icons.confirmation_number_outlined, color: ZColors.primary),
-          title: Text(dialogContext.s.eventReservationConfirmed),
-          content: Text(context.s.eventReservationReference(reservation.reference, reservation.quantity)),
-          actions: [FilledButton(onPressed: () => Navigator.pop(dialogContext), child: Text(context.s.close))],
+      await Navigator.of(context).push(
+        zRoute<void>(
+          _TicketConfirmedScreen(
+            event: widget.event,
+            reference: reservation.reference,
+            quantity: reservation.quantity,
+            paid: false,
+          ),
         ),
       );
+    } on EventPaymentException catch (error) {
+      if (mounted) showZayaSnack(context, context.s.eventPaymentError(error.code), error: true);
     } catch (error) {
       if (mounted) showZayaSnack(context, friendlyError(error), error: true);
     } finally {
@@ -449,6 +452,8 @@ class _EventDetailScreenState extends State<EventDetailScreen> with WidgetsBindi
     }
   }
 
+  /// Fiche d'achat (refonte du 01/12/2026) : affiche, informations en panneaux, compteur de billets, code promo et
+  /// récapitulatif ; le bouton d'achat est fixé en bas, au-dessus de la barre du téléphone, avec le total.
   @override
   Widget build(BuildContext context) {
     final event = widget.event;
@@ -457,120 +462,260 @@ class _EventDetailScreenState extends State<EventDetailScreen> with WidgetsBindi
     final paymentsEnabled = Session.read(context).publicConfigCache['event_ticket_payments_enabled'] == true;
     final canContinue = isFree || (paymentsEnabled && !Session.read(context).repo.isDemo);
     final flag = countryFlag(event.countryCode);
+    final subtotal = quote?.subtotalGnf ?? event.ticketPriceGnf * _quantity;
+    final total = quote?.totalGnf ?? subtotal;
+    final maxQuantity = event.remainingSeats > 0 && event.remainingSeats < 8 ? event.remainingSeats : 8;
+    final textTheme = Theme.of(context).textTheme;
     return Scaffold(
+      bottomNavigationBar: _BuyBar(
+        totalLabel: isFree ? tr(context, 'Gratuit', 'Free') : '${_formatGnf(total)} GNF',
+        label: isFree ? tr(context, 'Réserver', 'Reserve') : tr(context, 'Payer', 'Pay'),
+        busy: _reserving,
+        onTap: _reserving || !canContinue ? null : _reserve,
+      ),
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
-            expandedHeight: 300,
+            expandedHeight: 320,
             pinned: true,
+            stretch: true,
             flexibleSpace: FlexibleSpaceBar(
-              background: event.posterUrl == null
-                  ? const DecoratedBox(
+              background: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (event.posterUrl == null)
+                    const DecoratedBox(
                       decoration: BoxDecoration(gradient: ZColors.brandGradient),
                       child: Center(child: Icon(Icons.event_available_rounded, color: Colors.white, size: 64)),
                     )
-                  : ZayaNetworkImage(
+                  else
+                    ZayaNetworkImage(
                       url: event.posterUrl!,
                       cacheKey: 'event-poster:${event.id}:${event.posterUrl}',
                       fit: BoxFit.cover,
                       errorBuilder: (_, __, ___) => const ColoredBox(color: ZColors.primarySoft),
                     ),
+                  // Voile en haut : la flèche de retour reste lisible sur toutes les affiches.
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0x66000000), Color(0x00000000)],
+                        stops: [0, 0.35],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
             sliver: SliverList.list(
               children: [
-                Text(event.title, style: Theme.of(context).textTheme.headlineMedium),
-                const SizedBox(height: 14),
-                _DetailLine(
-                  icon: Icons.calendar_month_outlined,
-                  text: '${formatDate(event.startsAt.toLocal())} · ${formatTime(event.startsAt.toLocal())}',
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(event.title, style: textTheme.headlineMedium),
                 ),
-                _DetailLine(icon: Icons.place_outlined, text: '${event.city}, ${event.countryName} $flag'),
-                _DetailLine(icon: Icons.people_alt_outlined, text: context.s.eventSeatsAvailable(event.remainingSeats)),
-                const SizedBox(height: 18),
-                Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(color: ZColors.primarySoft, borderRadius: BorderRadius.circular(20)),
+                const SizedBox(height: 14),
+                ZPanel(
+                  padding: const EdgeInsets.all(10),
+                  child: Container(
+                    decoration: BoxDecoration(color: ZColors.surface, borderRadius: BorderRadius.circular(20)),
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Column(
+                      children: [
+                        _InfoRow(
+                          icon: Icons.calendar_month_rounded,
+                          tint: ZColors.sky,
+                          title: formatDate(event.startsAt.toLocal()),
+                          subtitle: formatTime(event.startsAt.toLocal()),
+                        ),
+                        const Divider(height: 1, indent: 64),
+                        _InfoRow(
+                          icon: Icons.place_rounded,
+                          tint: ZColors.blush,
+                          title: '${event.city} $flag',
+                          subtitle: event.countryName,
+                        ),
+                        const Divider(height: 1, indent: 64),
+                        _InfoRow(
+                          icon: Icons.people_alt_rounded,
+                          tint: ZColors.mint,
+                          title: context.s.eventSeatsAvailable(event.remainingSeats),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ZPanel(
+                  title: context.s.eventAboutTitle,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
+                    child: Text(event.description, style: textTheme.bodyLarge),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ZPanel(
+                  title: context.s.eventTicketsTitle,
+                  padding: const EdgeInsets.all(10),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(context.s.eventAboutTitle, style: Theme.of(context).textTheme.titleMedium),
-                      const SizedBox(height: 8),
-                      Text(event.description, style: Theme.of(context).textTheme.bodyLarge),
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+                        decoration: BoxDecoration(color: ZColors.surface, borderRadius: BorderRadius.circular(20)),
+                        child: Column(
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    tr(context, 'Prix du billet', 'Ticket price'),
+                                    style: textTheme.bodyLarge,
+                                  ),
+                                ),
+                                Text(
+                                  event.ticketPriceGnf == 0
+                                      ? tr(context, 'Gratuit', 'Free')
+                                      : context.s.eventPriceGnf(_formatGnf(event.ticketPriceGnf)),
+                                  style: textTheme.titleMedium,
+                                ),
+                                const SizedBox(width: 6),
+                              ],
+                            ),
+                            const Divider(height: 22),
+                            Row(
+                              children: [
+                                Expanded(child: Text(context.s.eventQuantity, style: textTheme.bodyLarge)),
+                                _QuantityStepper(
+                                  value: _quantity,
+                                  max: maxQuantity,
+                                  onChanged: (value) => setState(() {
+                                    _quantity = value;
+                                    _quote = null;
+                                  }),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _promo,
+                              textCapitalization: TextCapitalization.characters,
+                              decoration: InputDecoration(
+                                labelText: context.s.eventPromoCodeField,
+                                prefixIcon: const Icon(Icons.local_offer_outlined),
+                                filled: true,
+                                fillColor: ZColors.surface,
+                              ),
+                              onChanged: (_) => setState(() => _quote = null),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          // Le thème donne aux boutons toute la largeur : dans une ligne, il faut une largeur minimale finie.
+                          OutlinedButton(
+                            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 52)),
+                            onPressed: _quoting ? null : _applyPromo,
+                            child: Text(context.s.eventApplyPromo),
+                          ),
+                        ],
+                      ),
+                      if (quote != null) ...[
+                        const SizedBox(height: 8),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: Row(
+                            children: [
+                              Icon(
+                                quote.promoValid ? Icons.check_circle_rounded : Icons.error_outline_rounded,
+                                size: 18,
+                                color: quote.promoValid ? ZColors.success : ZColors.danger,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  quote.promoValid ? context.s.eventPromoApplied : context.s.eventPromoInvalid,
+                                  style: textTheme.bodyMedium?.copyWith(
+                                    color: quote.promoValid ? ZColors.success : ZColors.danger,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                        decoration: BoxDecoration(color: ZColors.surface, borderRadius: BorderRadius.circular(20)),
+                        child: Column(
+                          children: [
+                            _SummaryLine(
+                              label: tr(context, 'Billets × $_quantity', 'Tickets × $_quantity'),
+                              value: '${_formatGnf(subtotal)} GNF',
+                            ),
+                            if ((quote?.discountGnf ?? 0) > 0)
+                              _SummaryLine(
+                                label: tr(context, 'Réduction', 'Discount'),
+                                value: '− ${_formatGnf(quote!.discountGnf)} GNF',
+                                color: ZColors.success,
+                              ),
+                            const Divider(height: 20),
+                            _SummaryLine(
+                              label: tr(context, 'Total', 'Total'),
+                              value: isFree ? tr(context, 'Gratuit', 'Free') : '${_formatGnf(total)} GNF',
+                              strong: true,
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 18),
-                Text(context.s.eventTicketsTitle, style: Theme.of(context).textTheme.titleLarge),
-                const SizedBox(height: 8),
-                Text(
-                  context.s.eventPriceGnf(_formatGnf(event.ticketPriceGnf)),
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(color: ZColors.primaryDark),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<int>(
-                  initialValue: _quantity,
-                  decoration: InputDecoration(labelText: context.s.eventQuantity),
-                  items: [
-                    for (var count = 1; count <= 8; count++) DropdownMenuItem(value: count, child: Text('$count')),
-                  ],
-                  onChanged: (value) => setState(() {
-                    _quantity = value ?? 1;
-                    _quote = null;
-                  }),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _promo,
-                        textCapitalization: TextCapitalization.characters,
-                        decoration: InputDecoration(labelText: context.s.eventPromoCodeField),
-                        onChanged: (_) => setState(() => _quote = null),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    OutlinedButton(onPressed: _quoting ? null : _applyPromo, child: Text(context.s.eventApplyPromo)),
-                  ],
-                ),
-                if (quote != null) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    quote.promoValid ? context.s.eventPromoApplied : context.s.eventPromoInvalid,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyMedium?.copyWith(color: quote.promoValid ? ZColors.success : ZColors.danger),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    context.s.eventTotalGnf(_formatGnf(quote.totalGnf)),
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ],
                 const SizedBox(height: 12),
-                if (!canContinue)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(context.s.eventPaymentUnavailable, style: Theme.of(context).textTheme.bodySmall),
-                  ),
+                if (!canContinue) InfoBanner(icon: Icons.lock_clock_outlined, text: context.s.eventPaymentUnavailable),
+                if (canContinue && !isFree)
+                  InfoBanner(icon: Icons.science_outlined, text: context.s.eventPaymentSandbox),
                 if (_pendingPaymentReference != null) ...[
-                  const SizedBox(height: 6),
-                  OutlinedButton.icon(
-                    onPressed: _checkingPayment ? null : _checkPaymentStatus,
-                    icon: const Icon(Icons.refresh_rounded),
-                    label: Text(context.s.eventPaymentVerify),
+                  const SizedBox(height: 10),
+                  ZPanel(
+                    color: ZColors.warningSoft,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(6, 0, 6, 10),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(Icons.hourglass_top_rounded, size: 20, color: ZColors.warning),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  context.s.eventPaymentPending,
+                                  style: textTheme.bodyMedium?.copyWith(color: ZColors.warning),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: _checkingPayment ? null : _checkPaymentStatus,
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: Text(context.s.eventPaymentVerify),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
-                FilledButton.icon(
-                  onPressed: _reserving || !canContinue ? null : _reserve,
-                  icon: _reserving
-                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.confirmation_number_outlined),
-                  label: Text(isFree ? context.s.eventReserveButton : context.s.eventBuyButton),
-                ),
               ],
             ),
           ),
@@ -578,24 +723,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> with WidgetsBindi
       ),
     );
   }
-}
-
-class _DetailLine extends StatelessWidget {
-  const _DetailLine({required this.icon, required this.text});
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: Row(
-      children: [
-        Icon(icon, color: ZColors.primary),
-        const SizedBox(width: 10),
-        Expanded(child: Text(text, style: Theme.of(context).textTheme.bodyLarge)),
-      ],
-    ),
-  );
 }
 
 class EventEditorScreen extends StatefulWidget {
@@ -866,4 +993,380 @@ String _formatGnf(int amount) {
     result.write(value[index]);
   }
   return result.toString();
+}
+
+// ── Fiche d'achat et billet confirmé (refonte du 01/12/2026) ────────────────────────────────────────────────
+
+/// Barre d'achat fixée en bas de la fiche : total à gauche, bouton à droite. Elle reste au-dessus de la barre de
+/// navigation du téléphone (marge sûre), le bouton n'est donc jamais caché.
+class _BuyBar extends StatelessWidget {
+  const _BuyBar({required this.totalLabel, required this.label, required this.busy, required this.onTap});
+  final String totalLabel;
+  final String label;
+  final bool busy;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: ZColors.surface,
+    child: SafeArea(
+      top: false,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(20, 12, 16, 12),
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: ZColors.line)),
+        ),
+        child: Row(
+          children: [
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(tr(context, 'Total', 'Total'), style: GoogleFonts.inter(fontSize: 12.5, color: ZColors.muted)),
+                Text(
+                  totalLabel,
+                  style: GoogleFonts.sora(fontSize: 18, fontWeight: FontWeight.w700, color: ZColors.ink),
+                ),
+              ],
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: onTap,
+                icon: busy
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      )
+                    : const Icon(Icons.confirmation_number_rounded),
+                label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({required this.icon, required this.tint, required this.title, this.subtitle});
+  final IconData icon;
+  final Color tint;
+  final String title;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+    child: Row(
+      children: [
+        Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(12)),
+          child: Icon(icon, size: 20, color: ZColors.ink),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w600, color: ZColors.ink),
+              ),
+              if (subtitle != null) Text(subtitle!, style: GoogleFonts.inter(fontSize: 13, color: ZColors.muted)),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Compteur − n + : remplace la liste déroulante, plus rapide au pouce.
+class _QuantityStepper extends StatelessWidget {
+  const _QuantityStepper({required this.value, required this.max, required this.onChanged});
+  final int value;
+  final int max;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(color: ZColors.sand, borderRadius: BorderRadius.circular(99)),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: tr(context, 'Un billet de moins', 'One ticket less'),
+          onPressed: value > 1 ? () => onChanged(value - 1) : null,
+          icon: const Icon(Icons.remove_rounded),
+        ),
+        SizedBox(
+          width: 28,
+          child: Text(
+            '$value',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.sora(fontSize: 17, fontWeight: FontWeight.w700, color: ZColors.ink),
+          ),
+        ),
+        IconButton(
+          tooltip: tr(context, 'Un billet de plus', 'One more ticket'),
+          onPressed: value < max ? () => onChanged(value + 1) : null,
+          icon: const Icon(Icons.add_rounded),
+        ),
+      ],
+    ),
+  );
+}
+
+class _SummaryLine extends StatelessWidget {
+  const _SummaryLine({required this.label, required this.value, this.strong = false, this.color});
+  final String label;
+  final String value;
+  final bool strong;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: GoogleFonts.inter(
+              fontSize: strong ? 16 : 14.5,
+              fontWeight: strong ? FontWeight.w700 : FontWeight.w500,
+              color: color ?? (strong ? ZColors.ink : ZColors.muted),
+            ),
+          ),
+        ),
+        Text(
+          value,
+          style: strong
+              ? GoogleFonts.sora(fontSize: 18, fontWeight: FontWeight.w700, color: ZColors.ink)
+              : GoogleFonts.inter(fontSize: 14.5, fontWeight: FontWeight.w600, color: color ?? ZColors.ink),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Billet confirmé (payé ou réservé gratuitement) : coche qui éclot, étincelles, billet détachable avec la
+/// référence à copier. Remplace l'ancienne petite fenêtre de confirmation.
+class _TicketConfirmedScreen extends StatelessWidget {
+  const _TicketConfirmedScreen({
+    required this.event,
+    required this.reference,
+    required this.quantity,
+    required this.paid,
+  });
+  final ZayaEvent event;
+  final String reference;
+  final int quantity;
+  final bool paid;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduced = ZMotion.reduced(context);
+    final when = event.startsAt.toLocal();
+    return Scaffold(
+      appBar: AppBar(automaticallyImplyLeading: false),
+      body: Stack(
+        children: [
+          const Positioned(left: 0, right: 0, top: 0, height: 260, child: ZSparkles(color: ZColors.brand)),
+          ListView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+            children: [
+              Center(
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(begin: reduced ? 1 : 0, end: 1),
+                  duration: const Duration(milliseconds: 900),
+                  curve: Curves.elasticOut,
+                  builder: (context, t, child) => Transform.scale(scale: 0.3 + 0.7 * t, child: child),
+                  child: Container(
+                    width: 92,
+                    height: 92,
+                    decoration: BoxDecoration(
+                      color: ZColors.teal,
+                      shape: BoxShape.circle,
+                      boxShadow: [BoxShadow(color: ZColors.teal.withValues(alpha: 0.35), blurRadius: 28)],
+                    ),
+                    child: const Icon(Icons.check_rounded, color: Colors.white, size: 52),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                paid ? tr(context, 'Paiement confirmé !', 'Payment confirmed!') : context.s.eventReservationConfirmed,
+                textAlign: TextAlign.center,
+                style: GoogleFonts.sora(fontSize: 26, fontWeight: FontWeight.w700, color: ZColors.ink),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                context.s.eventReservationReference(reference, quantity),
+                textAlign: TextAlign.center,
+                style: GoogleFonts.inter(fontSize: 14, color: ZColors.muted, height: 1.4),
+              ),
+              const SizedBox(height: 22),
+              _TicketCard(event: event, when: when, reference: reference, quantity: quantity, paid: paid),
+            ],
+          ),
+        ],
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+          child: FilledButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(tr(context, 'Terminé', 'Done')),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TicketCard extends StatelessWidget {
+  const _TicketCard({
+    required this.event,
+    required this.when,
+    required this.reference,
+    required this.quantity,
+    required this.paid,
+  });
+  final ZayaEvent event;
+  final DateTime when;
+  final String reference;
+  final int quantity;
+  final bool paid;
+
+  @override
+  Widget build(BuildContext context) => ZShine(
+    radius: 24,
+    passes: 2,
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+            decoration: const BoxDecoration(gradient: ZColors.brandGradient),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.confirmation_number_rounded, color: Colors.white, size: 20),
+                    const SizedBox(width: 6),
+                    Text(
+                      tr(context, 'BILLET ZAYA', 'ZAYA TICKET'),
+                      style: GoogleFonts.inter(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.2,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  event.title,
+                  style: GoogleFonts.sora(fontSize: 20, fontWeight: FontWeight.w700, color: Colors.white),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '${formatDate(when)} · ${formatTime(when)}\n${event.city}, ${event.countryName}',
+                  style: GoogleFonts.inter(fontSize: 14, color: Colors.white.withValues(alpha: 0.92), height: 1.4),
+                ),
+              ],
+            ),
+          ),
+          // Ligne de découpe du billet : deux encoches et des pointillés.
+          SizedBox(
+            height: 22,
+            child: Stack(
+              children: [
+                const Positioned.fill(child: ColoredBox(color: ZColors.sand)),
+                Positioned.fill(child: CustomPaint(painter: _PerforationPainter())),
+              ],
+            ),
+          ),
+          Container(
+            color: ZColors.sand,
+            padding: const EdgeInsets.fromLTRB(20, 4, 12, 18),
+            child: Column(
+              children: [
+                _SummaryLine(label: tr(context, 'Billets', 'Tickets'), value: '$quantity'),
+                _SummaryLine(
+                  label: tr(context, 'Statut', 'Status'),
+                  value: paid ? tr(context, 'Payé', 'Paid') : tr(context, 'Réservé', 'Reserved'),
+                  color: ZColors.success,
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            tr(context, 'Référence', 'Reference'),
+                            style: GoogleFonts.inter(fontSize: 13, color: ZColors.muted),
+                          ),
+                          SelectableText(
+                            reference,
+                            style: GoogleFonts.sora(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                              color: ZColors.ink,
+                              letterSpacing: 0.6,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: tr(context, 'Copier la référence', 'Copy the reference'),
+                      icon: const Icon(Icons.copy_rounded),
+                      onPressed: () async {
+                        await Clipboard.setData(ClipboardData(text: reference));
+                        if (context.mounted)
+                          showZayaSnack(context, tr(context, 'Référence copiée', 'Reference copied'));
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _PerforationPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final notch = Paint()..color = ZColors.bg;
+    canvas.drawCircle(Offset(0, size.height / 2), 11, notch);
+    canvas.drawCircle(Offset(size.width, size.height / 2), 11, notch);
+    final dash = Paint()
+      ..color = ZColors.sandDeep
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+    for (var x = 20.0; x < size.width - 20; x += 12) {
+      canvas.drawLine(Offset(x, size.height / 2), Offset(x + 6, size.height / 2), dash);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PerforationPainter old) => false;
 }

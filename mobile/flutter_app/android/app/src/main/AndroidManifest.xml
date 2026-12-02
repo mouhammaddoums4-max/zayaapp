@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
+    <!-- Appels audio et vidéo entre matchs : l'appel entrant s'affiche en plein écran et sonne comme un appel. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
@@ -40,6 +42,9 @@
             tools:node="remove"/>
         <receiver
             android:name=".BubbleDismissReceiver"
+            android:exported="false"/>
+        <receiver
+            android:name=".CallActionReceiver"
             android:exported="false"/>
         <activity
             android:name=".MainActivity"

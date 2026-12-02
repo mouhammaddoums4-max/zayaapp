@@ -439,6 +439,18 @@ class ZStringsFr extends ZStrings {
   String get premiumPaymentsPaused =>
       'Les tarifs sont affichés. Les achats Premium ne sont pas encore ouverts : le paiement dédié doit être configuré.';
   @override
+  String get premiumPaymentSandbox => 'Mode essai Djomy (sandbox) : aucun montant réel n’est débité.';
+  @override
+  String get premiumPaymentPending =>
+      'Paiement en cours. Premium s’active dès que Djomy confirme le paiement, à ton retour dans ZAYA.';
+  @override
+  String get premiumPaymentFailed => 'Le paiement n’a pas été confirmé. Premium n’a pas été activé ; tu peux réessayer.';
+  @override
+  String get premiumPaymentConfirmedTitle => 'Bienvenue dans Premium';
+  @override
+  String premiumPaymentConfirmedBody(int days) =>
+      'Paiement confirmé par Djomy : tes avantages Premium sont actifs pour $days jours, sans renouvellement automatique.';
+  @override
   String get premiumOffersTitle => 'Formules Premium et tarifs';
   @override
   String get boostPaymentsPaused =>
@@ -1064,6 +1076,35 @@ class ZStringsFr extends ZStrings {
   @override
   String get callWaiting => 'En attente de l’autre personne';
   @override
+  String get callIncomingAudio => 'Appel audio entrant';
+  @override
+  String get callIncomingVideo => 'Appel vidéo entrant';
+  @override
+  String get callAccept => 'Répondre';
+  @override
+  String get callDecline => 'Refuser';
+  @override
+  String get callRinging => 'Ça sonne…';
+  @override
+  String get callDeclined => 'Appel refusé';
+  @override
+  String get callNoAnswer => 'Pas de réponse';
+  @override
+  String get callEndedByOther => 'Appel terminé';
+  @override
+  String get callUnavailable => 'Cet appel n’est plus disponible.';
+  @override
+  String get callRateLimited => 'Trop d’appels en peu de temps. Réessayez dans quelques minutes.';
+  @override
+  String notifCall(String? name, {required bool video, required bool missed}) {
+    if (missed) return name == null ? 'Appel manqué' : 'Appel manqué de $name';
+    final type = video ? 'Appel vidéo' : 'Appel audio';
+    return name == null ? type : '$type de $name';
+  }
+
+  @override
+  String notifVisitFrom(String name) => '$name a visité votre profil.';
+  @override
   String get magicIdleTitle => 'Touche la boule pour parler à Magic';
   @override
   String get magicPromptTitle => 'Magic te répond';
@@ -1374,6 +1415,23 @@ class ZStringsFr extends ZStrings {
   String get eventPaymentFailed => 'Le paiement n’a pas été confirmé. Tu peux réessayer.';
   @override
   String get eventPaymentVerify => 'Vérifier le paiement';
+  @override
+  String get eventPaymentSandbox => 'Mode essai Djomy (sandbox) : aucun montant réel n’est débité.';
+  @override
+  String eventPaymentError(String code) => switch (code) {
+    'payment_not_configured' || 'EVENT_PAYMENT_NOT_CONFIGURED' || 'PREMIUM_PAYMENT_NOT_CONFIGURED' =>
+      'Le paiement n’est pas encore activé. Réessaie plus tard.',
+    'verified_phone_required' => 'Un numéro de téléphone vérifié est nécessaire pour payer.',
+    'PROFILE_NOT_READY' => 'Ton profil doit être complet et validé avant de payer.',
+    'PREMIUM_PLAN_NOT_FOUND' => 'Cette formule n’est plus disponible.',
+    'EVENT_PAYMENT_TOO_MANY_PENDING' => 'Tu as déjà des paiements en attente. Termine-les ou attends qu’ils expirent.',
+    'EVENT_PAYMENT_RATE_LIMITED' => 'Trop de tentatives de paiement. Réessaie dans une heure.',
+    'EVENT_SOLD_OUT' => 'Il ne reste plus assez de places pour cet événement.',
+    'EVENT_NOT_FOUND' => 'Cet événement n’est plus disponible.',
+    'DJOMY_COUNTRY_UNAVAILABLE' => 'Le paiement Djomy n’est disponible que pour les événements en Guinée.',
+    'network' => 'Connexion impossible. Vérifie ta connexion et réessaie.',
+    _ => 'Le service de paiement ne répond pas. Réessaie dans quelques minutes.',
+  };
   @override
   String get eventFree => 'Gratuit';
   @override

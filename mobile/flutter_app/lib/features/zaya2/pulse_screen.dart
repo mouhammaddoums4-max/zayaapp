@@ -88,7 +88,7 @@ class _PulseScreenState extends State<PulseScreen> {
                 FadeSlideIn(
                   // Surface Material (et non une décoration) : l'effet d'appui de l'interrupteur reste visible.
                   child: Material(
-                    color: Colors.white,
+                    color: ZColors.surface,
                     clipBehavior: Clip.antiAlias,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
@@ -109,7 +109,7 @@ class _PulseScreenState extends State<PulseScreen> {
                       value: f.optedIn,
                       onChanged: _saving ? null : _toggle,
                       activeTrackColor: ZColors.primary,
-                      inactiveTrackColor: const Color(0xFFD8D4D8),
+                      inactiveTrackColor: const ZColor(0xFFD8D4D8),
                       trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
                       title: Text(tr(context, 'Apparaître dans Pulse', 'Appear in Pulse'),
                           style: Theme.of(context).textTheme.titleSmall),
@@ -183,7 +183,7 @@ class _PulseScreenState extends State<PulseScreen> {
                         margin: const EdgeInsets.only(bottom: 10),
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: ZColors.surface,
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(color: ZColors.line),
                         ),

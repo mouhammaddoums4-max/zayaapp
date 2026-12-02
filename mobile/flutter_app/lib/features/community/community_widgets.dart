@@ -120,8 +120,8 @@ class PostKindChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (background, foreground) = switch (kind) {
-      'advice' => (const Color(0xFFFFF4D6), const Color(0xFF5C4100)),
-      'experience' => (const Color(0xFFE3F5EE), ZColors.success),
+      'advice' => (const ZColor(0xFFFFF4D6), ZColors.warning),
+      'experience' => (const ZColor(0xFFE3F5EE), ZColors.success),
       _ => (ZColors.primarySoft, ZColors.primaryDark),
     };
     return Container(
@@ -243,7 +243,7 @@ class PostTile extends StatelessWidget {
     final meta = '${post.communityName} · ${formatRelative(post.createdAt)}${post.edited ? ' · modifié' : ''}';
     final commentLabel = post.commentCount == 0 ? 'Commenter' : '${post.commentCount}';
     return Material(
-      color: Colors.white,
+      color: ZColors.surface,
       shape:
           RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: const BorderSide(color: ZColors.line)),
       clipBehavior: Clip.antiAlias,
@@ -445,7 +445,7 @@ class PostSkeleton extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: ZColors.surface,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: ZColors.line),
         ),

@@ -464,7 +464,7 @@ class _MagicOrb extends StatelessWidget {
                   gradient: const RadialGradient(
                     center: Alignment(-0.35, -0.42),
                     radius: 0.9,
-                    colors: [Color(0xFFFFF3FA), Color(0xFFFF8DB6), Color(0xFFFD2B7B), Color(0xFF8B164F)],
+                    colors: [ZColor(0xFFFFF3FA), Color(0xFFFF8DB6), Color(0xFFFD2B7B), Color(0xFF8B164F)],
                     stops: [0, 0.2, 0.58, 1],
                   ),
                   boxShadow: [

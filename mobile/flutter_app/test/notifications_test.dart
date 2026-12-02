@@ -71,7 +71,8 @@ void main() {
     expect(system.title, 'Offre de bienvenue');
   });
 
-  testWidgets('historique : notifications lues, non lues et annonces système sont distinguées', (tester) async {
+  testWidgets('historique : lues et non lues distinguées ; les annonces ZAYA restent dans leur propre fil',
+      (tester) async {
     final now = DateTime.now();
     final service = _FakeNotifications([
       NotificationItem(id: '3', kind: 'message', count: 3, at: now.subtract(const Duration(minutes: 2))),
@@ -89,14 +90,78 @@ void main() {
     ]);
     await tester.pumpWidget(MaterialApp(home: NotificationsScreen(service: service)));
     await tester.pumpAndSettle();
-    expect(find.text('3 nouveaux messages'), findsOneWidget);
-    expect(find.text('Quelqu’un s’intéresse à votre profil'), findsOneWidget);
-    expect(find.text('2 visites de votre profil'), findsOneWidget);
+    expect(find.text('3 nouveaux messages.'), findsOneWidget);
+    expect(find.text('Quelqu’un a aimé votre profil.'), findsOneWidget);
+    expect(find.text('2 nouvelles visites.'), findsOneWidget);
     expect(service.marked, 0, reason: 'les statuts restent visibles jusqu’à une action de lecture');
-    expect(find.text('Non lue'), findsNWidgets(3));
+    expect(find.text('Non lue'), findsNWidgets(2));
     expect(find.text('Lue'), findsOneWidget);
-    expect(find.text('Promotion ZAYA'), findsOneWidget);
-    expect(find.text('Offre de bienvenue.'), findsOneWidget);
+    // Depuis le fil officiel ZAYA (zaya_news_screen), les annonces de l'équipe n'apparaissent plus ici.
+    expect(find.text('Promotion ZAYA'), findsNothing);
+  });
+
+  test('lecture de la photo et de l’état d’appel (0118)', () {
+    final call = NotificationItem.fromJson({
+      'id': 12,
+      'kind': 'call',
+      'count': 1,
+      'at': '2026-12-01T08:00:00Z',
+      'read': false,
+      'source_name': 'Awa',
+      'source_photo_path': 'u1/p0.jpg',
+      'call_type': 'video',
+      'call_status': 'missed',
+    });
+    expect(call.sourcePhotoPath, 'u1/p0.jpg');
+    expect(call.callType, 'video');
+    expect(call.callStatus, 'missed');
+  });
+
+  testWidgets('photo ronde de la personne avec badge du type ; pictogramme seul quand la personne est anonyme',
+      (tester) async {
+    final now = DateTime.now();
+    final service = _FakeNotifications([
+      NotificationItem(
+        id: '5',
+        kind: 'match',
+        count: 1,
+        at: now.subtract(const Duration(minutes: 1)),
+        sourceName: 'Awa',
+        sourcePhotoPath: 'awa/p0.jpg',
+      ),
+      NotificationItem(
+        id: '4',
+        kind: 'call',
+        count: 1,
+        at: now.subtract(const Duration(minutes: 3)),
+        sourceName: 'Bakary',
+        sourcePhotoPath: 'bakary/p0.jpg',
+        callType: 'video',
+        callStatus: 'missed',
+      ),
+      NotificationItem(id: '3', kind: 'like', count: 1, at: now.subtract(const Duration(hours: 1))),
+    ]);
+    final photos = <String>[];
+    await tester.pumpWidget(MaterialApp(
+      home: NotificationsScreen(
+        service: service,
+        photoBuilder: (item, size) {
+          photos.add(item.sourcePhotoPath!);
+          return SizedBox(key: ValueKey('photo-${item.id}'), width: size, height: size);
+        },
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Nouveau match avec Awa.'), findsOneWidget);
+    expect(find.text('Appel manqué de Bakary'), findsOneWidget);
+    expect(photos, containsAll(<String>['awa/p0.jpg', 'bakary/p0.jpg']));
+    expect(find.byKey(const ValueKey('photo-5')), findsOneWidget);
+    // Badge du type posé sur la photo, et pictogramme seul pour le like anonyme.
+    final avatars = find.byType(NotificationAvatar);
+    expect(find.descendant(of: avatars.at(0), matching: find.byIcon(Icons.diversity_1_rounded)), findsOneWidget);
+    expect(find.descendant(of: avatars.at(1), matching: find.byIcon(Icons.videocam_rounded)), findsOneWidget);
+    expect(find.descendant(of: avatars.at(2), matching: find.byIcon(Icons.favorite_rounded)), findsOneWidget);
+    expect(find.byKey(const ValueKey('photo-3')), findsNothing);
   });
 
   testWidgets('aucune notification : message clair, jamais de fausse notification', (tester) async {

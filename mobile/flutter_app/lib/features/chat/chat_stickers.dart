@@ -271,7 +271,7 @@ class _StickerCaption extends StatelessWidget {
         constraints: BoxConstraints(maxWidth: size * 1.05),
         padding: EdgeInsets.symmetric(horizontal: size * 0.07, vertical: size * 0.025),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: ZColors.surface,
           borderRadius: BorderRadius.circular(size * 0.09),
           border: Border.all(color: ZColors.ink, width: math.max(1.2, size * 0.018)),
           boxShadow: const [BoxShadow(color: Color(0x26000000), blurRadius: 6, offset: Offset(0, 2))],
