@@ -91,7 +91,7 @@ Deno.serve(async (req) => {
   const payment = envelope.payment && typeof envelope.payment === 'object'
     ? envelope.payment as Record<string, unknown>
     : envelope;
-  const reference = str(payment, 'merchantPaymentReference', 'merchantReference');
+  let reference = str(payment, 'merchantPaymentReference', 'merchantReference');
   const transactionId = str(payment, 'transactionId');
   if (!transactionId || !/^[A-Za-z0-9-]{8,80}$/.test(transactionId)) return json({ error: 'missing_transaction' }, 400);
   let providerStatus = (str(payment, 'status') ?? '').toUpperCase();
@@ -109,6 +109,7 @@ Deno.serve(async (req) => {
         // L'API ne confirme pas encore : ne rien enregistrer, pour que le renvoi de Djomy soit traité plus tard.
         return json({ error: 'payment_not_final_yet' }, 503);
       }
+      reference = reference ?? remote.merchantReference;
       providerStatus = remote.status;
       paidAmount = remote.paidAmount ?? paidAmount;
       currency = remote.currency ?? currency;
@@ -125,7 +126,9 @@ Deno.serve(async (req) => {
   const admin = createClient(SUPABASE_URL, SERVICE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const { data, error } = await admin.rpc('djomy_settle_event_payment', {
+  // Billets : références ZE-… ; Premium : ZP-… (chaque fonction ne règle que ses propres commandes).
+  const settleFunction = reference?.startsWith('ZP-') ? 'djomy_settle_premium_payment' : 'djomy_settle_event_payment';
+  const { data, error } = await admin.rpc(settleFunction, {
     p_reference: reference,
     p_transaction_id: transactionId,
     p_provider_status: providerStatus,

@@ -344,5 +344,99 @@ await test('les anomalies sont visibles par l’administration, pas par les memb
   }
 });
 
+console.log('\nAchat Premium (0119)');
+const premiumOrder = (user, plan) => svc('djomy_create_premium_order', [user, plan]);
+const bindPremium = (reference, tx) =>
+  service(`select public.djomy_record_premium_attempt($1, 'ready', $2, null)`, [reference, tx]);
+const settlePremium = (reference, tx, status, amount, currency, source = 'webhook', eventId = null, eventType = null) =>
+  svc('djomy_settle_premium_payment', [reference, tx, status, amount, currency, source,
+    source === 'webhook' ? (eventId ?? `evt-p-${Math.random().toString(16).slice(2)}`) : null,
+    source === 'webhook' ? (eventType ?? 'payment.success') : null]);
+const premiumNow = async (user) => (await db.query(`select is_premium($1) as p`, [user])).rows[0].p;
+const grants = async (user) => (await db.query(
+  `select status, starts_at, ends_at, transaction_id from premium_grants where user_id = $1 order by starts_at`, [user])).rows;
+const P = { fatou: U.fatou };
+let P1;
+await test('un membre ne peut ni créer, ni lier, ni régler un achat Premium lui-même', async () => {
+  await fails(member(U.fatou, `select djomy_create_premium_order($1, 'month')`, [U.fatou]), /permission denied/);
+  await fails(member(U.fatou, `select djomy_record_premium_attempt('ZP-0000000000000000', 'ready', 'tx-x-000001', null)`), /permission denied/);
+  await fails(member(U.fatou, `select djomy_settle_premium_payment('ZP-0000000000000000', 'tx', 'SUCCESS', 1, 'GNF', 'member_check')`), /permission denied/);
+  await fails(member(U.fatou, `insert into transactions (reference, user_id, service, amount, method, provider, idempotency_key)
+                               values ('X', $1, 'premium', 1, 'm', 'p', 'k')`, [U.fatou]), /permission denied|row-level/);
+});
+await test('le prix et la durée viennent de premium_plans, pas du téléphone', async () => {
+  P1 = await premiumOrder(P.fatou, 'month');
+  assert(P1.total_gnf === 25000 && P1.duration_days === 30 && /^ZP-[0-9A-F]{16}$/.test(P1.reference), JSON.stringify(P1));
+  const t = await db.query(`select status, amount::int as amount, service, order_ref from transactions where reference = $1`, [P1.reference]);
+  assert(t.rows[0].status === 'pending' && t.rows[0].amount === 25000 && t.rows[0].service === 'premium');
+  await fails(premiumOrder(P.fatou, 'gratuit'), /PREMIUM_PLAN_NOT_FOUND/);
+});
+await test('Premium non accordé sans transaction liée, avec une autre transaction ou un montant insuffisant', async () => {
+  assert((await settlePremium(P1.reference, 'tx-p1-000000001', 'SUCCESS', 25000, 'GNF')).reason === 'transaction_not_bound');
+  await bindPremium(P1.reference, 'tx-p1-000000001');
+  await fails(bindPremium(P1.reference, 'tx-p1-000000002'), /TRANSACTION_ALREADY_BOUND/);
+  assert((await settlePremium(P1.reference, 'tx-autre-p-00001', 'SUCCESS', 25000, 'GNF')).reason === 'transaction_mismatch');
+  assert((await settlePremium(P1.reference, 'tx-p1-000000001', 'SUCCESS', 6250, 'GNF')).reason === 'amount_mismatch');
+  assert((await settlePremium(P1.reference, 'tx-p1-000000001', 'SUCCESS', 25000, 'XOF')).reason === 'currency_mismatch');
+  assert((await premiumNow(P.fatou)) === false, 'toujours pas Premium');
+});
+await test('paiement confirmé : Premium accordé 30 jours, une seule fois', async () => {
+  const r = await settlePremium(P1.reference, 'tx-p1-000000001', 'SUCCESS', 25000, 'GNF', 'webhook', 'evt-prem-1');
+  assert(r.status === 'paid' && r.accepted === true, JSON.stringify(r));
+  assert((await premiumNow(P.fatou)) === true);
+  assert((await settlePremium(P1.reference, 'tx-p1-000000001', 'SUCCESS', 25000, 'GNF', 'webhook', 'evt-prem-1')).duplicate === true);
+  assert((await settlePremium(P1.reference, 'tx-p1-000000001', 'SUCCESS', 25000, 'GNF', 'member_check')).reason === 'already_paid');
+  const g = await grants(P.fatou);
+  assert(g.length === 1, `une seule attribution (${g.length})`);
+  const days = (new Date(g[0].ends_at) - new Date(g[0].starts_at)) / 86400000;
+  assert(Math.round(days) === 30, `durée ${days}`);
+  const tx = await db.query(`select status from transactions where reference = $1`, [P1.reference]);
+  assert(tx.rows[0].status === 'confirmed');
+  const ev = await db.query(`select count(*)::int as n from premium_events e join transactions t on t.id = e.transaction_id
+                             where t.reference = $1 and e.action = 'granted'`, [P1.reference]);
+  assert(ev.rows[0].n === 1, 'historique Premium');
+});
+await test('un second achat prolonge Premium à partir de la fin du premier', async () => {
+  const p2 = await premiumOrder(P.fatou, 'week');
+  await bindPremium(p2.reference, 'tx-p2-000000001');
+  assert((await settlePremium(p2.reference, 'tx-p2-000000001', 'SUCCESS', 6250, 'GNF', 'member_check')).status === 'paid');
+  const g = await grants(P.fatou);
+  assert(g.length === 2 && new Date(g[1].starts_at).getTime() === new Date(g[0].ends_at).getTime(), JSON.stringify(g));
+});
+await test('remboursement signé : la période achetée est révoquée', async () => {
+  const r = await settlePremium(P1.reference, 'tx-p1-000000001', 'SUCCESS', 25000, 'GNF', 'webhook', 'evt-prem-refund', 'payment.refunded');
+  assert(r.status === 'refunded', JSON.stringify(r));
+  const g = await grants(P.fatou);
+  assert(g.find((row) => row.status === 'revoked'), 'attribution révoquée');
+});
+await test('échec, expiration et paiement tardif', async () => {
+  const f = await premiumOrder(U.moussa, 'week');
+  await bindPremium(f.reference, 'tx-pf-000000001');
+  assert((await settlePremium(f.reference, 'tx-pf-000000001', 'FAILED', null, null, 'webhook', 'evt-pf', 'payment.failed')).status === 'failed');
+  const e = await premiumOrder(U.moussa, 'week');
+  await bindPremium(e.reference, 'tx-pe-000000001');
+  await db.query(`update transactions set created_at = now() - interval '2 hours' where reference = $1`, [e.reference]);
+  const vu = await member(U.moussa, `select my_premium_payment_status($1) as r`, [e.reference]);
+  assert(vu.rows[0].r.status === 'expired', JSON.stringify(vu.rows[0].r));
+  await premiumOrder(U.moussa, 'week'); // déclenche l'expiration
+  const st = await db.query(`select status, failure_reason from transactions where reference = $1`, [e.reference]);
+  assert(st.rows[0].status === 'failed' && st.rows[0].failure_reason === 'payment_expired', JSON.stringify(st.rows[0]));
+  const late = await settlePremium(e.reference, 'tx-pe-000000001', 'SUCCESS', 6250, 'GNF', 'member_check');
+  assert(late.status === 'paid' && late.reason === 'paid_after_expiry', JSON.stringify(late));
+  assert((await premiumNow(U.moussa)) === true);
+});
+await test('vérification : propriétaire seul, fréquence limitée ; interrupteur général', async () => {
+  const o = await premiumOrder(U.aicha, 'week');
+  await bindPremium(o.reference, 'tx-pc-000000001');
+  await fails(svc('djomy_begin_premium_check', [U.moussa, o.reference]), /PREMIUM_ORDER_NOT_FOUND/);
+  const c = await svc('djomy_begin_premium_check', [U.aicha, o.reference]);
+  assert(c.checkable === true && c.transaction_id === 'tx-pc-000000001' && c.status === 'pending_payment', JSON.stringify(c));
+  await fails(svc('djomy_begin_premium_check', [U.aicha, o.reference]), /PAYMENT_CHECK_TOO_SOON/);
+  await fails(member(U.moussa, `select my_premium_payment_status($1)`, [o.reference]), /PREMIUM_ORDER_NOT_FOUND/);
+  await setConfig('premium_payments_enabled', false);
+  await fails(premiumOrder(U.aicha, 'week'), /PREMIUM_PAYMENT_NOT_CONFIGURED/);
+  await setConfig('premium_payments_enabled', true);
+});
+
 console.log(`\n${passed} réussis, ${failed} échoués`);
 process.exit(failed ? 1 : 0);

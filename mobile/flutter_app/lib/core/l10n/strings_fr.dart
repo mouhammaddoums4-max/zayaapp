@@ -439,6 +439,18 @@ class ZStringsFr extends ZStrings {
   String get premiumPaymentsPaused =>
       'Les tarifs sont affichés. Les achats Premium ne sont pas encore ouverts : le paiement dédié doit être configuré.';
   @override
+  String get premiumPaymentSandbox => 'Mode essai Djomy (sandbox) : aucun montant réel n’est débité.';
+  @override
+  String get premiumPaymentPending =>
+      'Paiement en cours. Premium s’active dès que Djomy confirme le paiement, à ton retour dans ZAYA.';
+  @override
+  String get premiumPaymentFailed => 'Le paiement n’a pas été confirmé. Premium n’a pas été activé ; tu peux réessayer.';
+  @override
+  String get premiumPaymentConfirmedTitle => 'Bienvenue dans Premium';
+  @override
+  String premiumPaymentConfirmedBody(int days) =>
+      'Paiement confirmé par Djomy : tes avantages Premium sont actifs pour $days jours, sans renouvellement automatique.';
+  @override
   String get premiumOffersTitle => 'Formules Premium et tarifs';
   @override
   String get boostPaymentsPaused =>
@@ -1407,9 +1419,11 @@ class ZStringsFr extends ZStrings {
   String get eventPaymentSandbox => 'Mode essai Djomy (sandbox) : aucun montant réel n’est débité.';
   @override
   String eventPaymentError(String code) => switch (code) {
-    'payment_not_configured' || 'EVENT_PAYMENT_NOT_CONFIGURED' => 'Le paiement n’est pas encore activé. Réessaie plus tard.',
-    'verified_phone_required' => 'Un numéro de téléphone vérifié est nécessaire pour payer un billet.',
-    'PROFILE_NOT_READY' => 'Ton profil doit être complet et validé avant d’acheter un billet.',
+    'payment_not_configured' || 'EVENT_PAYMENT_NOT_CONFIGURED' || 'PREMIUM_PAYMENT_NOT_CONFIGURED' =>
+      'Le paiement n’est pas encore activé. Réessaie plus tard.',
+    'verified_phone_required' => 'Un numéro de téléphone vérifié est nécessaire pour payer.',
+    'PROFILE_NOT_READY' => 'Ton profil doit être complet et validé avant de payer.',
+    'PREMIUM_PLAN_NOT_FOUND' => 'Cette formule n’est plus disponible.',
     'EVENT_PAYMENT_TOO_MANY_PENDING' => 'Tu as déjà des paiements en attente. Termine-les ou attends qu’ils expirent.',
     'EVENT_PAYMENT_RATE_LIMITED' => 'Trop de tentatives de paiement. Réessaie dans une heure.',
     'EVENT_SOLD_OUT' => 'Il ne reste plus assez de places pour cet événement.',

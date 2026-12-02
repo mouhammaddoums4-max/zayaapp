@@ -274,6 +274,16 @@ Mise en ligne :
 | Clés sandbox | Secrets `DJOMY_CLIENT_ID` / `DJOMY_CLIENT_SECRET` posés sur Supabase le 01/12/2026 (fournis par le propriétaire, jamais dans Git ni dans l'APK). Appel direct à la sandbox : authentification 200 (jeton valable 1 h), paiement portail créé (numéro payeur `00224…` accepté, `redirectUrl` sur `sandbox.djomy.africa`), statut lu (`status`, `paidAmount`, `currency` = GNF, `merchantPaymentReference`). Chaîne complète via la fonction en ligne avec 224620000001 : commande créée, transaction liée, statut relu chez Djomy (CREATED). | Vérifié. |
 | Reste à faire | Paiement sandbox mené jusqu'au bout (compte 620000002, commande ZE-9C8A89B20D7A422F) ; déclarer le webhook `…/functions/v1/djomy-webhook` dans l'espace Djomy ; régénérer le secret Djomy avant toute production (il a transité par la conversation). Premium/Boost restent fermés. | En cours. |
 
+### Achat Premium par Djomy sandbox — 02/12/2026
+
+Demande du propriétaire (« active les boutons payer », confirmé par « ok » pour Premium). Le Boost reste fermé : aucun effet de visibilité n’existe encore côté serveur et sa durée n’est pas décidée (C27).
+
+| Bloc | Changement / critère d’acceptation | État |
+|---|---|---|
+| Serveur (0119) | Commande calculée depuis `premium_plans` (prix et durée), transaction Djomy liée une seule fois (`transactions.provider_ref`), Premium accordé seulement si Djomy confirme SUCCESS pour cette transaction, montant ≥ prix, devise GNF. Socle existant réutilisé : `transactions` + `transaction_events`, `premium_grants` (source purchase) + `premium_events`. Un Premium actif est prolongé à partir de sa fin ; remboursement signé = période révoquée ; expiration 30 min ; mêmes limites anti-abus. Interrupteur `premium_payments_enabled`. | Vérifié (tests `npm run test:djomy`, 32/32). Appliqué sur `wocgmmwwopzrgleeevof`. |
+| Fonctions | `djomy-premium-payment` (achat + vérification, JWT exigé) ; le webhook oriente les références `ZP-` vers Premium et `ZE-` vers les billets ; page de retour commune. | Déployées. Appel réel avec 224620000002 : formule inconnue refusée (409), paiement Djomy créé (portail sandbox), statut relu (en attente). |
+| Application | Bouton « Continuer » de l’écran Premium : lance le paiement Djomy, vérifie au retour (bouton « Vérifier le paiement »), recharge le profil et affiche la confirmation. Mention « mode essai ». En démo ou interrupteur coupé : explication inchangée. | `flutter analyze` sans erreur. Parcours réel sur téléphone **non vérifié**. |
+
 ### Sonneries ZAYA ? 30/11/2026
 
 | Bloc | Changement | V?rification / reste |

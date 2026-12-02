@@ -432,6 +432,18 @@ class ZStringsEn extends ZStrings {
   String get premiumPaymentsPaused =>
       'Prices are shown. Premium purchases are not open yet; dedicated payment processing still needs to be configured.';
   @override
+  String get premiumPaymentSandbox => 'Djomy test mode (sandbox): no real money is charged.';
+  @override
+  String get premiumPaymentPending =>
+      'Payment in progress. Premium turns on as soon as Djomy confirms the payment, when you return to ZAYA.';
+  @override
+  String get premiumPaymentFailed => 'The payment was not confirmed. Premium was not activated; you can try again.';
+  @override
+  String get premiumPaymentConfirmedTitle => 'Welcome to Premium';
+  @override
+  String premiumPaymentConfirmedBody(int days) =>
+      'Payment confirmed by Djomy: your Premium benefits are active for $days days, with no automatic renewal.';
+  @override
   String get premiumOffersTitle => 'Premium plans and prices';
   @override
   String get boostPaymentsPaused =>
@@ -1391,9 +1403,11 @@ class ZStringsEn extends ZStrings {
   String get eventPaymentSandbox => 'Djomy test mode (sandbox): no real money is charged.';
   @override
   String eventPaymentError(String code) => switch (code) {
-    'payment_not_configured' || 'EVENT_PAYMENT_NOT_CONFIGURED' => 'Payments are not active yet. Please try again later.',
-    'verified_phone_required' => 'A verified phone number is required to pay for a ticket.',
-    'PROFILE_NOT_READY' => 'Your profile must be complete and approved before buying a ticket.',
+    'payment_not_configured' || 'EVENT_PAYMENT_NOT_CONFIGURED' || 'PREMIUM_PAYMENT_NOT_CONFIGURED' =>
+      'Payments are not active yet. Please try again later.',
+    'verified_phone_required' => 'A verified phone number is required to pay.',
+    'PROFILE_NOT_READY' => 'Your profile must be complete and approved before paying.',
+    'PREMIUM_PLAN_NOT_FOUND' => 'This plan is no longer available.',
     'EVENT_PAYMENT_TOO_MANY_PENDING' => 'You already have pending payments. Finish them or wait for them to expire.',
     'EVENT_PAYMENT_RATE_LIMITED' => 'Too many payment attempts. Please try again in an hour.',
     'EVENT_SOLD_OUT' => 'There are not enough seats left for this event.',

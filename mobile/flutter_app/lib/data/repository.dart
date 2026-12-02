@@ -299,6 +299,10 @@ abstract class ZayaRepository {
   Future<EventCheckout> startEventPayment(String eventId, int quantity, {String? promoCode});
   Future<String> eventPaymentStatus(String reference);
 
+  /// Achat Premium (Djomy sandbox) : le serveur calcule prix et durée depuis la formule choisie.
+  Future<PremiumCheckout> startPremiumPayment(String planCode);
+  Future<String> premiumPaymentStatus(String reference);
+
   /// Le contenu signalé disparaît aussitôt pour la personne qui signale.
   Future<void> reportPost(String postId, {required String reason, String? details});
   Future<void> reportComment(String commentId, {required String reason, String? details});

@@ -540,7 +540,21 @@ class EventCheckout {
   );
 }
 
-/// Refus du paiement d'un billet, avec le code renvoyé par le serveur (traduit à l'écran).
+class PremiumCheckout {
+  const PremiumCheckout({required this.reference, required this.checkoutUrl, required this.durationDays});
+
+  final String reference;
+  final String checkoutUrl;
+  final int durationDays;
+
+  factory PremiumCheckout.fromRow(Map<String, dynamic> row) => PremiumCheckout(
+    reference: row['reference'] as String,
+    checkoutUrl: row['checkout_url'] as String,
+    durationDays: (row['duration_days'] as num).toInt(),
+  );
+}
+
+/// Refus d'un paiement (billet ou Premium), avec le code renvoyé par le serveur (traduit à l'écran).
 class EventPaymentException implements Exception {
   const EventPaymentException(this.code);
   final String code;

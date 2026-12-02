@@ -13,10 +13,10 @@ Deno.serve((req) => {
   if (req.method !== 'GET') return new Response('Method not allowed', { status: 405 });
   const url = new URL(req.url);
   const rawReference = url.searchParams.get('reference') ?? '';
-  const reference = /^ZE-[0-9A-F]{16}$/.test(rawReference) ? rawReference : 'indisponible';
+  const reference = /^Z[EP]-[0-9A-F]{16}$/.test(rawReference) ? rawReference : 'indisponible';
   const status = (url.searchParams.get('status') ?? '').toUpperCase();
   const state = status === 'SUCCESS'
-    ? 'Djomy a terminé son étape de paiement. ZAYA vérifie maintenant la confirmation sécurisée avant de valider le billet.'
+    ? 'Djomy a terminé son étape de paiement. ZAYA vérifie maintenant la confirmation sécurisée avant de valider votre achat.'
     : 'Le paiement n’est pas encore confirmé.';
   const body = [
     'ZAYA — Retour de paiement',
@@ -27,7 +27,7 @@ Deno.serve((req) => {
     `Référence : ${reference}`,
     '',
     'Fermez cette page et revenez dans l’application ZAYA :',
-    'le billet s’affiche dès que Djomy l’a confirmé (bouton « Vérifier le paiement »).',
+    'votre achat est validé dès que Djomy l’a confirmé (bouton « Vérifier le paiement »).',
     '',
   ].join('\n');
   return new Response(body, { headers });

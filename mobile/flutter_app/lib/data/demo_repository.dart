@@ -1667,6 +1667,13 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   Future<String> eventPaymentStatus(String reference) async => throw Exception('EVENT_ORDER_NOT_FOUND');
 
   @override
+  Future<PremiumCheckout> startPremiumPayment(String planCode) async =>
+      throw const EventPaymentException('payment_not_configured');
+
+  @override
+  Future<String> premiumPaymentStatus(String reference) async => throw Exception('PREMIUM_ORDER_NOT_FOUND');
+
+  @override
   Future<void> reportPost(String postId, {required String reason, String? details}) async =>
       _community.reportPost(postId);
 

@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../app.dart';
 import '../../core/l10n/l10n.dart';
@@ -34,7 +37,7 @@ class PremiumScreen extends StatefulWidget {
   State<PremiumScreen> createState() => _PremiumScreenState();
 }
 
-class _PremiumScreenState extends State<PremiumScreen> {
+class _PremiumScreenState extends State<PremiumScreen> with WidgetsBindingObserver {
   static const _rows = <(String, bool, bool)>[
     ('Créer et gérer son profil', true, true),
     ('Découvrir tous les profils, Gratuit et Premium', true, true),
@@ -81,20 +84,96 @@ class _PremiumScreenState extends State<PremiumScreen> {
   final PageController _perkPager = PageController();
   int _perk = 0;
   int? _selected;
+  // Achat Djomy en cours : référence serveur, vérifiée au retour du portail de paiement.
+  bool _paying = false;
+  bool _checking = false;
+  String? _pendingReference;
+  int _pendingDays = 0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // Bande sous les boutons du téléphone : de la couleur de l'écran (voir zNavBand).
     WidgetsBinding.instance.addPostFrameCallback((_) => zNavBand.value = _Gold.plumBottom);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     zNavBand.value = null;
     _perkPager.dispose();
     super.dispose();
   }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _pendingReference != null) unawaited(_checkPayment());
+  }
+
+  bool _paymentsOpen(Session session) =>
+      session.publicConfigCache['premium_payments_enabled'] == true && !session.repo.isDemo;
+
+  /// Le statut est relu par le serveur chez Djomy ; Premium n'est jamais activé par le téléphone.
+  Future<void> _checkPayment() async {
+    final reference = _pendingReference;
+    if (reference == null || _checking) return;
+    final session = Session.read(context);
+    setState(() => _checking = true);
+    try {
+      final status = await session.repo.premiumPaymentStatus(reference);
+      if (!mounted) return;
+      if (status == 'paid') {
+        final days = _pendingDays;
+        setState(() => _pendingReference = null);
+        await session.refresh();
+        if (!mounted) return;
+        await _showConfirmed(days);
+      } else if (const {'failed', 'cancelled', 'refunded', 'expired'}.contains(status)) {
+        setState(() => _pendingReference = null);
+        showZayaSnack(context, context.s.premiumPaymentFailed, error: true);
+      }
+    } catch (_) {
+      // Statut vérifiable au prochain retour dans l'application ou avec le bouton.
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  Future<void> _showConfirmed(int days) => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheet) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Center(child: _CrownBadge(size: 72)),
+            const SizedBox(height: 14),
+            Text(
+              sheet.s.premiumPaymentConfirmedTitle,
+              textAlign: TextAlign.center,
+              style: GoogleFonts.sora(fontSize: 21, fontWeight: FontWeight.w700, color: ZColors.ink),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              sheet.s.premiumPaymentConfirmedBody(days),
+              textAlign: TextAlign.center,
+              style: GoogleFonts.inter(fontSize: 14.5, color: ZColors.muted, height: 1.45),
+            ),
+            const SizedBox(height: 20),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: ZColors.inverse, foregroundColor: ZColors.onInverse),
+              onPressed: () => Navigator.of(sheet).pop(),
+              child: Text(sheet.s.close),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 
   List<Map<String, Object?>> _plans(Map<String, Object?> config) {
     if (config['premium_offers_enabled'] != true) return const <Map<String, Object?>>[];
@@ -117,8 +196,38 @@ class _PremiumScreenState extends State<PremiumScreen> {
     return best;
   }
 
-  Future<void> _continue() async {
+  Future<void> _continue(Map<String, Object?>? chosen) async {
     HapticFeedback.mediumImpact();
+    final session = Session.read(context);
+    final planCode = chosen?['code'];
+    if (_paymentsOpen(session) && planCode is String) {
+      if (_paying) return;
+      setState(() => _paying = true);
+      try {
+        final checkout = await session.repo.startPremiumPayment(planCode);
+        if (!mounted) return;
+        final uri = Uri.tryParse(checkout.checkoutUrl);
+        if (uri == null || uri.scheme != 'https') throw const EventPaymentException('payment_checkout_unavailable');
+        setState(() {
+          _pendingReference = checkout.reference;
+          _pendingDays = checkout.durationDays;
+        });
+        final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+        if (!mounted) return;
+        showZayaSnack(
+          context,
+          opened ? context.s.premiumPaymentPending : context.s.eventPaymentError('payment_checkout_unavailable'),
+          error: !opened,
+        );
+      } on EventPaymentException catch (error) {
+        if (mounted) showZayaSnack(context, context.s.eventPaymentError(error.code), error: true);
+      } catch (_) {
+        if (mounted) showZayaSnack(context, context.s.eventPaymentError('payment_provider_unavailable'), error: true);
+      } finally {
+        if (mounted) setState(() => _paying = false);
+      }
+      return;
+    }
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -316,6 +425,33 @@ class _PremiumScreenState extends State<PremiumScreen> {
                           ),
                         ),
                       ),
+                    if (chosen != null && !premium && _paymentsOpen(session))
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(28, 10, 28, 0),
+                        child: Text(
+                          context.s.premiumPaymentSandbox,
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.inter(fontSize: 12.5, color: _Gold.light, height: 1.4),
+                        ),
+                      ),
+                    if (_pendingReference != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Center(
+                          child: TextButton.icon(
+                            style: TextButton.styleFrom(foregroundColor: Colors.white, minimumSize: const Size(0, 44)),
+                            onPressed: _checking ? null : _checkPayment,
+                            icon: _checking
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                  )
+                                : const Icon(Icons.refresh_rounded),
+                            label: Text(context.s.eventPaymentVerify),
+                          ),
+                        ),
+                      ),
                   ] else
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 28),
@@ -354,7 +490,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
                     label: premium ? context.s.planMySubscription : 'Continuer',
                     onTap: premium
                         ? () => Navigator.of(context).push(zRoute<void>(const SubscriptionsScreen()))
-                        : _continue,
+                        : (_paying ? () {} : () => _continue(chosen)),
                   ),
                 ),
             ],

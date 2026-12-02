@@ -89,6 +89,7 @@ const marqueurs = {
   '0115_fix_profile_visitors_verification_status': "position('verification_status = ''approved''' in pg_get_functiondef('public.my_profile_visitors(integer)'::regprocedure)) > 0",
   '0116_tarifs_boost_premium': "(select count(*) from public.premium_plans where (code = 'week' and price_gnf = 6250) or (code = 'month' and price_gnf = 25000) or (code = 'quarter' and price_gnf = 75000)) = 3 and exists (select 1 from public.app_config where key = 'boost_offer_price_gnf' and value = '5000'::jsonb) and exists (select 1 from public.app_config where key = 'boost_offer_enabled' and value = 'true'::jsonb) and exists (select 1 from public.app_config where key = 'premium_offers_enabled' and value = 'true'::jsonb)",
   '0117_djomy_paiement_securise': "to_regclass('public.event_payment_verifications') is not null and to_regprocedure('public.djomy_settle_event_payment(text,text,text,bigint,text,text,text,text)') is not null",
+  '0119_djomy_premium_sandbox': "to_regprocedure('public.djomy_settle_premium_payment(text,text,text,bigint,text,text,text,text)') is not null",
 };
 
 const lots = [
@@ -446,6 +447,16 @@ const lots = [
         "Les evenements admin 0082 et la regle de profil valide 0099 doivent d'abord etre appliques."],
     ],
     migrations: ['0112_djomy_sandbox_event_tickets', '0117_djomy_paiement_securise'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0119_0119.sql',
+    titre: 'migration 0119 (achat Premium par Djomy sandbox, Premium accorde apres confirmation Djomy)',
+    prealable: [
+      ["to_regprocedure('public.djomy_settle_event_payment(text,text,text,bigint,text,text,text,text)') is null",
+        "La mise a jour 0112-0117 (paiement Djomy des billets) doit d'abord etre appliquee."],
+    ],
+    migrations: ['0119_djomy_premium_sandbox'],
     apres: [],
   },
 ];
