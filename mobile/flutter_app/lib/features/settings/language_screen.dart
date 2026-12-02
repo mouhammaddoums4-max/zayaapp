@@ -70,7 +70,9 @@ class _LanguageScreenState extends State<LanguageScreen> {
               if (context.mounted) showZayaSnack(context, LanguageController.stringsFor(controller.language).languageChanged);
             },
           ),
-          for (final l in AppLanguage.values)
+          // Seuls le français et l'anglais sont proposés (décision du propriétaire du 01/12/2026) : les langues
+          // nationales préparées dans AppLanguage restent masquées tant qu'elles ne sont pas traduites et relues.
+          for (final l in AppLanguage.values.where((l) => l.isTranslated))
             _LanguageTile(
               language: l,
               localName: s.languageName(l),

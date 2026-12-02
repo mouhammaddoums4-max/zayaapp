@@ -8,7 +8,7 @@ import 'package:zaya/data/models.dart';
 import 'package:zaya/features/discovery/profile_detail_screen.dart';
 import 'package:zaya/features/home/home_shell.dart';
 
-/// Fiche profil : « Offrir un cadeau » sur la fiche d'un autre membre, jamais sur la sienne (boutique, 0035).
+/// Fiche profil : plus aucun bouton « Offrir un cadeau » depuis la suppression de la Boutique (décision C21, 0076).
 void main() {
   // Vraies polices embarquées (comme sur un téléphone), sans accès réseau.
   setUpAll(() async {
@@ -49,9 +49,9 @@ void main() {
     await tester.pumpAndSettle(const Duration(milliseconds: 40), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 20));
   }
 
-  testWidgets('le bouton cadeau apparaît sur la fiche d’un autre membre', (tester) async {
+  testWidgets('Boutique retirée : aucun bouton cadeau sur la fiche d’un autre membre', (tester) async {
     await ouvrirFiche(tester, 'm1');
-    expect(find.byTooltip('Offrir un cadeau'), findsOneWidget);
+    expect(find.byTooltip('Offrir un cadeau'), findsNothing);
   });
 
   testWidgets('pas de cadeau à soi-même', (tester) async {

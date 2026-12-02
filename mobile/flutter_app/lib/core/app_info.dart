@@ -1,6 +1,8 @@
-/// Version technique, identique à `version:` de pubspec.yaml (vérifié par test/app_info_test.dart).
-const String appVersion = '0.1.26';
-const int appBuildNumber = 30;
+/// Version technique, identique à `version:` de pubspec.yaml (vérifié par test/l10n_settings_test.dart).
+/// À changer EN MÊME TEMPS que pubspec.yaml : evaluateUpdate() compare cette valeur à `min_app_version`, et un
+/// écart ferait croire à un téléphone à jour qu'il doit obligatoirement se mettre à jour.
+const String appVersion = '0.1.37';
+const int appBuildNumber = 41;
 
 /// Libellé public demandé pour l'écran Mise à jour.
 const String appDisplayVersion = 'Z.1.0.0';

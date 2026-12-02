@@ -79,8 +79,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       _WelcomeAction.signUp => const OnboardingFlow(),
       _WelcomeAction.signIn => const PhoneLoginScreen(),
     };
-    await _showBottomNavigationBar();
-    if (!context.mounted) return;
+    // La barre système revient en parallèle : la navigation n'attend jamais la réponse de la plateforme.
+    unawaited(_showBottomNavigationBar());
     await Navigator.of(context).push(zRoute<void>(page));
     if (mounted) unawaited(_hideBottomNavigationBar());
   }
@@ -96,8 +96,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         showZayaSnack(context, context.s.legalMissing, error: true);
         return;
       }
-      await _showBottomNavigationBar();
-      if (!context.mounted) return;
+      unawaited(_showBottomNavigationBar());
       await Navigator.of(context).push(zRoute<void>(
         LegalDocumentScreen(document: document, frenchFallback: selected.fallback),
       ));

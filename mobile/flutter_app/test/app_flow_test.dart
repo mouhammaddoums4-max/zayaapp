@@ -6,8 +6,10 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zaya/app.dart';
+import 'package:zaya/core/l10n/strings_fr.dart';
 import 'package:zaya/data/demo_repository.dart';
 import 'package:zaya/features/community/post_detail_screen.dart';
+import 'package:zaya/features/onboarding/signup_done_screen.dart';
 
 /// Parcours complets à l'écran, en mode démo, sur un petit téléphone Android (360 × 640 dp).
 /// Tout débordement d'affichage ou toute exception pendant une animation fait échouer le test.
@@ -54,9 +56,22 @@ Map<String, Object> draftAtHorizonStep({String gender = 'femme'}) => {
   }),
 };
 
+const _fr = ZStringsFr();
+
+/// Accueil : le bouton unique ouvre le choix « S’inscrire » / « Se connecter ».
+Future<void> openSignUp(WidgetTester tester) async {
+  await tapText(tester, _fr.welcomeAccountAction);
+  await tapText(tester, _fr.welcomeSignUp);
+}
+
+Future<void> openSignIn(WidgetTester tester) async {
+  await tapText(tester, _fr.welcomeAccountAction);
+  await tapText(tester, _fr.welcomeSignIn);
+}
+
 /// Termine l'inscription à partir de l'étape « Projet de mariage » et arrive sur l'application.
 Future<void> finishOnboarding(WidgetTester tester) async {
-  await tapText(tester, 'Créer mon profil');
+  await openSignUp(tester);
   expect(find.text('Étape 6 sur 16'), findsOneWidget, reason: 'Le brouillon doit reprendre à l’étape enregistrée');
   await tapText(tester, 'Bientôt');
   await tapText(tester, 'Continuer');
@@ -104,10 +119,19 @@ Future<void> finishOnboarding(WidgetTester tester) async {
   await settle(tester);
   await tapText(tester, 'Entrer sur ZAYA');
 
-  // Fin d'inscription : le profil sera proposé après vérification ; photos et selfie maintenant ou plus tard.
-  expect(find.text('Votre profil est créé'), findsOneWidget);
-  expect(find.text('Ajouter mes photos'), findsOneWidget);
-  await tapText(tester, 'Plus tard');
+  // Étape obligatoire (0099) : 3 photos puis contrôle de présence par la caméra. La caméra n'existe pas pendant les
+  // tests : on ajoute les photos et on simule le contrôle avec le dépôt de démonstration, puis on revient dans l'appli.
+  expect(find.text(_fr.signupDoneTitle), findsOneWidget);
+  expect(find.text(_fr.signupDoneAddPhotos), findsOneWidget);
+  final context = tester.element(find.byType(SignupDoneScreen));
+  final session = Session.read(context);
+  for (var i = 0; i < 3; i++) {
+    await session.repo.addPhoto(Uint8List.fromList([i]));
+  }
+  expect(await session.repo.completePresenceCheck(), 'approved');
+  await session.refresh();
+  Navigator.of(context).pop();
+  await settle(tester);
 }
 
 /// Retour à l'écran précédent par le bouton de la barre supérieure.
@@ -138,11 +162,11 @@ void main() {
     await tester.pumpWidget(ZayaApp(repository: DemoRepository()));
     await settle(tester);
 
-    expect(find.text('Créer mon profil'), findsOneWidget);
+    expect(find.text(_fr.welcomeAccountAction), findsOneWidget);
     expect(find.text('Mode démo'), findsOneWidget);
     expect(find.textContaining('18 ans et plus'), findsOneWidget);
 
-    await tapText(tester, 'Créer mon profil');
+    await openSignUp(tester);
     expect(find.text('Étape 1 sur 16'), findsOneWidget);
 
     // Le bouton reste inactif tant que la majorité n'est pas confirmée.
@@ -440,15 +464,14 @@ void main() {
     await tester.tapAt(const Offset(20, 20));
     await settle(tester);
 
-    // ── Langue : français actif ; l'anglais et les langues nationales ne sont pas encore proposés
+    // ── Langue : seulement le français et l'anglais (décision du propriétaire du 01/12/2026)
     await tapText(tester, 'Langue');
     expect(find.text('Langue de l’application'), findsOneWidget);
-    for (final name in ['English', 'Pular', 'Maninkakan', 'Sosoxui']) {
-      expect(find.text(name), findsOneWidget, reason: name);
+    expect(find.text('English'), findsOneWidget);
+    for (final name in ['Pular', 'Maninkakan', 'Sosoxui']) {
+      expect(find.text(name), findsNothing, reason: '$name ne doit pas être proposé');
     }
-    expect(find.textContaining('Bientôt disponible'), findsNWidgets(4));
-    await tapText(tester, 'English');
-    expect(find.text('Langue de l’application'), findsOneWidget, reason: 'une langue indisponible ne change rien');
+    expect(find.textContaining('Bientôt disponible'), findsNothing);
     await goBack(tester);
 
     // ── Aide : questions fréquentes, puis une demande à l'assistance, retrouvée dans « Mes demandes »

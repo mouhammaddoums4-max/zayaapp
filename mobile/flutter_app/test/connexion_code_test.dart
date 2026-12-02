@@ -10,7 +10,8 @@ import 'package:zaya/data/demo_repository.dart';
 import 'package:zaya/features/auth/pin_pad.dart';
 import 'package:zaya/features/home/home_shell.dart';
 
-import 'app_flow_test.dart' show draftAtHorizonStep, finishOnboarding, scrollToText, settle, tapText, usePhoneScreen;
+import 'app_flow_test.dart'
+    show draftAtHorizonStep, finishOnboarding, openSignIn, scrollToText, settle, tapText, usePhoneScreen;
 
 /// Connexion par numéro + code à 4 chiffres (décision du propriétaire, 25/11/2026), en démo : mêmes règles que le
 /// serveur (supabase/tests/code_connexion_tests.mjs).
@@ -71,7 +72,7 @@ void main() {
     await finishOnboarding(tester);
     await signOutTo(tester);
 
-    await tapText(tester, 'J’ai déjà un compte');
+    await openSignIn(tester);
     await tester.enterText(find.byType(TextField), '622 11 22 33');
     await tapText(tester, 'Continuer');
     expect(find.text('Entrez votre code'), findsOneWidget);
@@ -87,7 +88,7 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await tester.pumpWidget(ZayaApp(repository: DemoRepository()));
     await settle(tester);
-    await tapText(tester, 'J’ai déjà un compte');
+    await openSignIn(tester);
     await tester.enterText(find.byType(TextField), '699 99 99 99');
     await tapText(tester, 'Continuer');
     expect(find.text('Aucun compte avec ce numéro'), findsOneWidget);
@@ -103,7 +104,7 @@ void main() {
     await finishOnboarding(tester);
     await signOutTo(tester);
 
-    await tapText(tester, 'J’ai déjà un compte');
+    await openSignIn(tester);
     await tester.enterText(find.byType(TextField), '622112233');
     await tapText(tester, 'Continuer');
     await tapText(tester, 'Code oublié ?');

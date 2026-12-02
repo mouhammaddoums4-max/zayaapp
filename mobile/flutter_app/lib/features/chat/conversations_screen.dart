@@ -1466,13 +1466,20 @@ class _ListSkeleton extends StatelessWidget {
     children: [
       const Skeleton(height: 50, radius: 25),
       const SizedBox(height: 20),
-      Row(
-        children: [
-          for (var i = 0; i < 3; i++) ...[
-            const Skeleton(width: _tileWidth, height: _tileHeight, radius: 18),
-            const SizedBox(width: 12),
+      // Rangée coupée au bord de l'écran, comme la vraie rangée défilante : sur un téléphone de 360 dp, trois
+      // vignettes de largeur fixe débordaient (bandes jaunes et noires en mode debug).
+      SizedBox(
+        height: _tileHeight,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          physics: const NeverScrollableScrollPhysics(),
+          children: [
+            for (var i = 0; i < 3; i++) ...[
+              const Skeleton(width: _tileWidth, height: _tileHeight, radius: 18),
+              const SizedBox(width: 12),
+            ],
           ],
-        ],
+        ),
       ),
       const SizedBox(height: 24),
       for (var i = 0; i < 4; i++)

@@ -15,6 +15,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Langue de l’interface (§22.15)', () {
+    // Le choix par défaut suit la langue du téléphone, simulé en français par test/flutter_test_config.dart.
     test('français par défaut ; une langue non traduite ne peut pas être choisie', () async {
       SharedPreferences.setMockInitialValues(<String, Object>{});
       final c = LanguageController();

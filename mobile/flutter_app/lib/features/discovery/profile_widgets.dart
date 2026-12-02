@@ -24,6 +24,9 @@ class RandomPhotoDrift extends StatefulWidget {
   final String seed;
   final Widget child;
 
+  /// Mouvement décoratif sans fin : coupé par test/flutter_test_config.dart, car un test attend que l'écran se pose.
+  static bool enabled = true;
+
   @override
   State<RandomPhotoDrift> createState() => _RandomPhotoDriftState();
 }
@@ -61,7 +64,7 @@ class _RandomPhotoDriftState extends State<RandomPhotoDrift> with SingleTickerPr
   }
 
   void _schedule() {
-    if (_reduced || !mounted || _controller.isAnimating) return;
+    if (!RandomPhotoDrift.enabled || _reduced || !mounted || _controller.isAnimating) return;
     _startTimer?.cancel();
     _startTimer = Timer(Duration(milliseconds: 250 + _random.nextInt(2300)), () {
       if (mounted && !_reduced) _controller.repeat(reverse: true);
