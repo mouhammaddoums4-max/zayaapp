@@ -1462,7 +1462,24 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
     return PremiumCheckout.fromRow(Map<String, dynamic>.from(response.data as Map));
   }
 
+  @override
+  Future<BoostCheckout> startBoostPayment() async {
+    final FunctionResponse response;
+    try {
+      response = await _db.functions.invoke('djomy-premium-payment', body: {'product': 'boost'});
+    } on FunctionsFetchException {
+      throw const EventPaymentException('network');
+    } on FunctionException catch (error) {
+      throw EventPaymentException(_paymentErrorCode(error.details));
+    }
+    if (response.status < 200 || response.status >= 300 || response.data is! Map) {
+      throw const EventPaymentException('payment_provider_unavailable');
+    }
+    return BoostCheckout.fromRow(Map<String, dynamic>.from(response.data as Map));
+  }
+
   /// Même principe que les billets : relecture serveur chez Djomy, sinon dernier statut connu en base.
+  /// Sert aussi au Boost (références ZB-).
   @override
   Future<String> premiumPaymentStatus(String reference) async {
     try {

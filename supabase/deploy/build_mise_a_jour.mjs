@@ -90,6 +90,7 @@ const marqueurs = {
   '0116_tarifs_boost_premium': "(select count(*) from public.premium_plans where (code = 'week' and price_gnf = 6250) or (code = 'month' and price_gnf = 25000) or (code = 'quarter' and price_gnf = 75000)) = 3 and exists (select 1 from public.app_config where key = 'boost_offer_price_gnf' and value = '5000'::jsonb) and exists (select 1 from public.app_config where key = 'boost_offer_enabled' and value = 'true'::jsonb) and exists (select 1 from public.app_config where key = 'premium_offers_enabled' and value = 'true'::jsonb)",
   '0117_djomy_paiement_securise': "to_regclass('public.event_payment_verifications') is not null and to_regprocedure('public.djomy_settle_event_payment(text,text,text,bigint,text,text,text,text)') is not null",
   '0119_djomy_premium_sandbox': "to_regprocedure('public.djomy_settle_premium_payment(text,text,text,bigint,text,text,text,text)') is not null",
+  '0122_djomy_boost_sandbox': "to_regclass('public.profile_boosts') is not null and to_regprocedure('public.djomy_create_boost_order(uuid)') is not null",
 };
 
 const lots = [
@@ -457,6 +458,16 @@ const lots = [
         "La mise a jour 0112-0117 (paiement Djomy des billets) doit d'abord etre appliquee."],
     ],
     migrations: ['0119_djomy_premium_sandbox'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0122_0122.sql',
+    titre: 'migration 0122 (achat Boost par Djomy sandbox, profils boostes en tete de Decouvrir)',
+    prealable: [
+      ["to_regprocedure('public.djomy_settle_premium_payment(text,text,text,bigint,text,text,text,text)') is null",
+        "La mise a jour 0119 (achat Premium Djomy) doit d'abord etre appliquee."],
+    ],
+    migrations: ['0122_djomy_boost_sandbox'],
     apres: [],
   },
 ];

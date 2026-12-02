@@ -141,8 +141,8 @@ Deno.serve(async (req) => {
   const admin = createClient(SUPABASE_URL, SERVICE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  // Billets : références ZE-… ; Premium : ZP-… (chaque fonction ne règle que ses propres commandes).
-  const settleFunction = reference?.startsWith('ZP-') ? 'djomy_settle_premium_payment' : 'djomy_settle_event_payment';
+  // Billets : références ZE-… ; Premium ZP-… et Boost ZB-… (chaque fonction ne règle que ses propres commandes).
+  const settleFunction = /^Z[PB]-/.test(reference ?? '') ? 'djomy_settle_premium_payment' : 'djomy_settle_event_payment';
   const { data, error } = await admin.rpc(settleFunction, {
     p_reference: reference,
     p_transaction_id: transactionId,

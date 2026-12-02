@@ -284,6 +284,16 @@ Demande du propriétaire (« active les boutons payer », confirmé par « ok »
 | Fonctions | `djomy-premium-payment` (achat + vérification, JWT exigé) ; le webhook oriente les références `ZP-` vers Premium et `ZE-` vers les billets ; page de retour commune. | Déployées. Appel réel avec 224620000002 : formule inconnue refusée (409), paiement Djomy créé (portail sandbox), statut relu (en attente). |
 | Application | Bouton « Continuer » de l’écran Premium : lance le paiement Djomy, vérifie au retour (bouton « Vérifier le paiement »), recharge le profil et affiche la confirmation. Mention « mode essai ». En démo ou interrupteur coupé : explication inchangée. | `flutter analyze` sans erreur. Parcours réel sur téléphone **non vérifié**. |
 
+### Achat Boost par Djomy sandbox — 02/12/2026
+
+Demande du propriétaire (« active le bouton boost aussi, paiement par essai sandbox »), transmise par la session design.
+
+| Bloc | Changement / critère d’acceptation | État |
+|---|---|---|
+| Serveur (0122) | Prix lu dans `app_config.boost_offer_price_gnf`, durée `boost_duration_minutes` (**60 min, PROVISOIRE**, C27) figée sur la commande ; Boost (`profile_boosts`) activé seulement après confirmation Djomy de la transaction liée (montant ≥ prix, GNF) ; un Boost en cours est prolongé ; remboursement = Boost révoqué ; profil non publiable refusé ; interrupteur `boost_payments_enabled`. Les fonctions de paiement Premium servent aussi au Boost (références `ZB-`). | Vérifié (tests `npm run test:djomy`, 37/37). Appliqué sur `wocgmmwwopzrgleeevof`. |
+| Effet | `discovery_feed` et `discovery_feed_nearby` trient les profils boostés en premier ; toutes les conditions (filtres réciproques, blocages, incognito, historique) sont reprises à l’identique de 0052 / 0091 (seul l’ORDER BY change). Version en ligne vérifiée identique avant remplacement (empreinte md5). | Vérifié (tests : boosté en tête, blocage plus fort que le Boost). |
+| Application | Fenêtre Boost : bouton turquoise « Payer X FG » (profil vérifié), mention mode essai, « Vérifier le paiement » au retour du portail, confirmation dans la fenêtre. Interrupteur coupé ou démo : « Compris » et bandeau inchangés. | `flutter analyze` sans erreur. Appel réel : commande Boost créée (portail sandbox), statut relu. Parcours téléphone **non vérifié**. |
+
 ### Sonneries ZAYA ? 30/11/2026
 
 | Bloc | Changement | V?rification / reste |
