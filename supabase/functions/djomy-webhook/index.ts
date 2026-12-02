@@ -73,6 +73,27 @@ async function checkSignature(rawBody: string, headers: Headers): Promise<{ ok: 
   return { ok, diagnostic };
 }
 
+/** Transaction Djomy liée à la commande par le serveur au moment de sa création (jamais une valeur du webhook). */
+// deno-lint-ignore no-explicit-any
+async function boundTransaction(admin: any, reference: string): Promise<string | null> {
+  try {
+    if (/^Z[PB]-[0-9A-F]{16}$/.test(reference)) {
+      const { data } = await admin.from('transactions').select('provider_ref').eq('reference', reference).maybeSingle();
+      return typeof data?.provider_ref === 'string' ? data.provider_ref : null;
+    }
+    if (/^ZE-[0-9A-F]{16}$/.test(reference)) {
+      const { data: order } = await admin.from('event_orders').select('id').eq('reference', reference).maybeSingle();
+      if (!order?.id) return null;
+      const { data } = await admin.from('event_payment_attempts').select('provider_transaction_id')
+        .eq('order_id', order.id).eq('status', 'ready').maybeSingle();
+      return typeof data?.provider_transaction_id === 'string' ? data.provider_transaction_id : null;
+    }
+  } catch {
+    // Lecture impossible : on garde l'identifiant du webhook, contrôlé ensuite par la base.
+  }
+  return null;
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
   if (!SUPABASE_URL || !SERVICE_KEY || !djomyConfigured()) return json({ error: 'webhook_not_configured' }, 503);
@@ -107,11 +128,19 @@ Deno.serve(async (req) => {
     ? envelope.payment as Record<string, unknown>
     : envelope;
   let reference = str(payment, 'merchantPaymentReference', 'merchantReference');
-  const transactionId = str(payment, 'transactionId');
-  if (!transactionId || !/^[A-Za-z0-9-]{8,80}$/.test(transactionId)) return json({ error: 'missing_transaction' }, 400);
+  const payloadTransaction = str(payment, 'transactionId');
+  if (!payloadTransaction || !/^[A-Za-z0-9-]{8,80}$/.test(payloadTransaction)) return json({ error: 'missing_transaction' }, 400);
   let providerStatus = (str(payment, 'status') ?? '').toUpperCase();
   let paidAmount = int(payment, 'paidAmount', 'amount');
   let currency = str(payment, 'currency');
+
+  const admin = createClient(SUPABASE_URL, SERVICE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  // Pour une carte, Djomy peut envoyer la référence de l'opérateur au lieu de son identifiant de transaction.
+  // On s'appuie alors sur la transaction liée à la commande par le serveur, dont le statut est relu chez Djomy.
+  const bound = reference ? await boundTransaction(admin, reference) : null;
+  const transactionId = bound ?? payloadTransaction;
 
   // Les événements décisifs sont confirmés auprès de l'API Djomy (le remboursement n'a pas de statut API dédié).
   if (['payment.success', 'payment.failed', 'payment.cancelled', 'payment.timeout'].includes(eventType)) {
@@ -138,9 +167,6 @@ Deno.serve(async (req) => {
     }
   }
 
-  const admin = createClient(SUPABASE_URL, SERVICE_KEY, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
   // Billets : références ZE-… ; Premium ZP-… et Boost ZB-… (chaque fonction ne règle que ses propres commandes).
   const settleFunction = /^Z[PB]-/.test(reference ?? '') ? 'djomy_settle_premium_payment' : 'djomy_settle_event_payment';
   const { data, error } = await admin.rpc(settleFunction, {
