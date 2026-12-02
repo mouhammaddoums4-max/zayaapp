@@ -100,7 +100,7 @@ class ZStringsEn extends ZStrings {
   @override
   String get profileVerificationBenefitsBody =>
       'The camera check confirms your presence during a live test, but does not verify your civil identity. '
-      'Your profile can appear in Marriage after at least three photos are approved by moderation.';
+      'Your profile appears in Marriage as soon as you have at least three photos.';
   @override
   String get verificationCameraTitle => 'Live presence check';
   @override
@@ -366,7 +366,7 @@ class ZStringsEn extends ZStrings {
   @override
   String get profilePhotoRejectReason => 'Reason for rejection';
   @override
-  String get profilePhotoSubmitted => 'Photo received. It will appear after moderator approval.';
+  String get profilePhotoSubmitted => 'Photo added to your profile.';
   @override
   String profileVisitorViewedAt(String date) => 'Viewed your profile · $date';
   @override
@@ -903,7 +903,7 @@ class ZStringsEn extends ZStrings {
   String get signupDoneBody =>
       'Add at least three photos, then confirm your live presence with the camera. '
       'The check runs on your phone: no video, face measurements, or selfie photo is sent. '
-      'Your profile photos stay hidden until they are approved by moderation.';
+      'Your photos are published as soon as you send them.';
   @override
   List<String> get photoTips => const [
     'Your face clearly visible, no sunglasses',

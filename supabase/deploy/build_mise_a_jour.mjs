@@ -94,6 +94,7 @@ const marqueurs = {
   '0121_donnees_compte_email_deces': "to_regclass('public.member_contacts') is not null and to_regprocedure('public.purge_due_account_deletions(integer)') is not null and to_regprocedure('public.admin_close_deceased_account(uuid,text)') is not null",
   '0122_djomy_boost_sandbox': "to_regclass('public.profile_boosts') is not null and to_regprocedure('public.djomy_create_boost_order(uuid)') is not null",
   '0124_credits_djomy': "to_regclass('public.credit_ledger') is not null and to_regprocedure('public.credit_store()') is not null",
+  '0125_photos_publiees_sans_moderation': "exists (select 1 from public.app_config where key = 'photo_auto_publish' and value = 'true'::jsonb) and exists (select 1 from pg_trigger where tgname = 'photos_after_change_trg' and (tgtype & 4) <> 0)",
 };
 
 const lots = [
@@ -499,6 +500,15 @@ const lots = [
       ["to_regclass('public.profile_boosts') is null", "La mise a jour 0122 (Boost Djomy) doit d'abord etre appliquee."],
     ],
     migrations: ['0124_credits_djomy'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0125_0125.sql',
+    titre: 'migration 0125 (photos publiées sans modération, contrôle caméra conservé)',
+    prealable: [
+      ["not exists (select 1 from pg_trigger where tgname = 'photos_zz_require_admin_review_trg')", "La migration 0089 (garde des photos) doit d'abord être appliquée."],
+    ],
+    migrations: ['0125_photos_publiees_sans_moderation'],
     apres: [],
   },
 ];

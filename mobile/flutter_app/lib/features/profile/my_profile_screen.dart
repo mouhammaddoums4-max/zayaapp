@@ -159,7 +159,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> with SingleTickerProv
               'Votre visage bien visible, seul(e), sur la photo principale.',
               'Des photos récentes et naturelles, sans filtre qui vous transforme.',
               'Aucun numéro de téléphone, lien ou adresse sur la photo.',
-              'Pas de photo d’une autre personne : elle serait refusée par la modération.',
+              'Pas de photo d’une autre personne : elle peut être retirée après un signalement.',
             ])
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),

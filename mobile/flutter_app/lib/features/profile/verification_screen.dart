@@ -46,7 +46,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
       setState(() => _busy = true);
       await session.repo.addPhoto(await file.readAsBytes());
       await session.refresh();
-      if (mounted) showZayaSnack(context, 'Photo ajoutée. Elle sera examinée par la modération.');
+      if (mounted) showZayaSnack(context, context.s.profilePhotoSubmitted);
     } catch (e) {
       if (mounted) showZayaSnack(context, friendlyError(e), error: true);
     } finally {

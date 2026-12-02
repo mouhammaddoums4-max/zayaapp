@@ -100,7 +100,7 @@ class ZStringsFr extends ZStrings {
   @override
   String get profileVerificationBenefitsBody =>
       'Le contrôle caméra confirme votre présence pendant un test en direct, sans confirmer votre identité civile. '
-      'Votre profil peut être proposé dans Mariage après l’approbation d’au moins trois photos par la modération.';
+      'Votre profil est proposé dans Mariage dès que vous avez au moins trois photos.';
   @override
   String get verificationCameraTitle => 'Vérification de présence';
   @override
@@ -373,7 +373,7 @@ class ZStringsFr extends ZStrings {
   @override
   String get profilePhotoRejectReason => 'Motif du refus';
   @override
-  String get profilePhotoSubmitted => 'Photo reçue. Elle sera visible après validation par la modération.';
+  String get profilePhotoSubmitted => 'Photo ajoutée à votre profil.';
   @override
   String profileVisitorViewedAt(String date) => 'A visité votre profil · $date';
   @override
@@ -912,7 +912,7 @@ class ZStringsFr extends ZStrings {
   String get signupDoneBody =>
       'Ajoutez au moins trois photos, puis confirmez votre présence en direct avec la caméra. '
       'Le contrôle est traité sur votre téléphone : aucune vidéo, mesure du visage ni photo de selfie n’est envoyée. '
-      'Vos photos de profil restent masquées jusqu’à leur validation par la modération.';
+      'Vos photos sont publiées dès l’envoi.';
   @override
   List<String> get photoTips => const [
     'Votre visage bien visible, sans lunettes de soleil',

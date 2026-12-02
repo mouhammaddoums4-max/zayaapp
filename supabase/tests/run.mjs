@@ -210,18 +210,24 @@ await test("un membre peut mettre son profil en pause mais pas lever une suspens
   await fails(as(U.fatou, `update profiles set status = 'active' where id = $1`, [U.fatou]), /STATUS_CHANGE_NOT_ALLOWED/);
   await db.query(`update profiles set status = 'active' where id = $1`, [U.fatou]);
 });
-await test("un membre ne peut pas approuver ses propres photos", async () => {
-  // Depuis 0089, toute photo envoyée reste en attente quoi que demande le membre ; seule la modération la valide.
-  await as(U.paul, `insert into profile_photos (user_id, storage_path, position, moderation) values ($1, 'x/p9.jpg', 9, 'approved')`, [U.paul]);
+await test("photo publiée à l'envoi (0125) ; un membre ne change jamais lui-même l'état d'une photo", async () => {
+  // Décision du 02/12/2026 : plus de modération préalable. Le membre ne choisit pas l'état : il est fixé par le serveur.
+  await as(U.paul, `insert into profile_photos (user_id, storage_path, position, moderation) values ($1, 'x/p9.jpg', 9, 'rejected')`, [U.paul]);
   try {
     const r = await db.query(`select id, moderation from profile_photos where storage_path = 'x/p9.jpg'`);
-    assert(r.rows[0].moderation === 'pending', r.rows[0].moderation);
-    // photos_guard remet l'ancienne valeur : la tentative est ignorée, la photo reste en attente.
-    await as(U.paul, `update profile_photos set moderation = 'approved' where id = $1`, [r.rows[0].id]).catch(() => {});
+    assert(r.rows[0].moderation === 'approved', r.rows[0].moderation);
+    // photos_guard remet l'ancienne valeur : la tentative est ignorée.
+    await as(U.paul, `update profile_photos set moderation = 'pending' where id = $1`, [r.rows[0].id]).catch(() => {});
     const apres = await db.query(`select moderation from profile_photos where id = $1`, [r.rows[0].id]);
-    assert(apres.rows[0].moderation === 'pending', 'le membre a approuvé sa propre photo');
+    assert(apres.rows[0].moderation === 'approved', 'le membre a changé l’état de sa photo');
+    // L'interrupteur reste réglable : validation préalable rétablie sans nouvelle version.
+    await db.query(`update app_config set value = 'false' where key = 'photo_auto_publish'`);
+    await as(U.paul, `insert into profile_photos (user_id, storage_path, position) values ($1, 'x/p10.jpg', 10)`, [U.paul]);
+    const attente = await db.query(`select moderation from profile_photos where storage_path = 'x/p10.jpg'`);
+    assert(attente.rows[0].moderation === 'pending', attente.rows[0].moderation);
   } finally {
-    await db.query(`delete from profile_photos where storage_path = 'x/p9.jpg'`);
+    await db.query(`update app_config set value = 'true' where key = 'photo_auto_publish'`);
+    await db.query(`delete from profile_photos where storage_path in ('x/p9.jpg', 'x/p10.jpg')`);
   }
 });
 await test("un membre voit le fichier des photos approuvées et publiques des autres, jamais des privées", async () => {
@@ -589,7 +595,9 @@ await test("décision de vérification réservée au staff ; elle n'approuve jam
   // Demande héritée d'une ancienne version de l'application, avec une photo encore en attente.
   const req = (await db.query(`insert into verification_requests (user_id, selfie_path) values ($1, $2) returning id`,
     [U.paul, `${U.paul}/selfie-1.jpg`])).rows[0].id;
-  await db.query(`insert into profile_photos (user_id, storage_path, position) values ($1, 'x/attente.jpg', 5)`, [U.paul]);
+  // Photo restée en attente (avant 0125, ou validation préalable rétablie par l'interrupteur photo_auto_publish).
+  await internal(`insert into profile_photos (user_id, storage_path, position, moderation) values ($1, 'x/attente.jpg', 5, 'pending')`,
+    [U.paul]);
   try {
     await fails(as(U.paul, `select admin_decide_verification($1, 'approved', null)`, [req]), /FORBIDDEN/);
     await fails(as(U.modo, `select admin_decide_verification($1, 'rejected', '')`, [req]), /REASON_REQUIRED/);
@@ -739,8 +747,9 @@ await test('valider les demandes d’essai : seulement les numéros listés, au 
          values ($1, 'Essai', '1995-05-05', $2, $3, 'GN', (select id from cities limit 1), 'active', true, 'pending')`,
         [id, gender, gender === 'homme' ? 'femme' : 'homme'],
       );
+      // Photos restées en attente (comptes créés avant 0125) : le script ne doit jamais les approuver.
       for (let i = 0; i < 3; i++) {
-        await db.query(`insert into profile_photos (user_id, storage_path, position) values ($1, $2, $3)`,
+        await internal(`insert into profile_photos (user_id, storage_path, position, moderation) values ($1, $2, $3, 'pending')`,
           [id, `${id}/p${i}.jpg`, i]);
       }
       await db.query(`insert into verification_requests (user_id, selfie_path) values ($1, $2)`, [id, `${id}/selfie-1.jpg`]);
