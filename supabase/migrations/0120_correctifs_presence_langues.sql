@@ -1,4 +1,4 @@
--- 0119 : deux correctifs trouvés en réparant les tests SQL (01/12/2026).
+-- 0120 : deux correctifs trouvés en réparant les tests SQL (01/12/2026).
 --
 -- 1. presence_checked_at (ajoutée en 0099) n'était pas une colonne protégée : un membre pouvait la remplir
 --    lui-même par une simple mise à jour de son profil, sans contrôle caméra, sans consentement biométrique et sans

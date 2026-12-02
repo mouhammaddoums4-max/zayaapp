@@ -88,7 +88,7 @@ const marqueurs = {
   '0114_retire_destiny': "exists (select 1 from public.app_config where key = 'destiny_enabled' and value = 'false'::jsonb) and not has_function_privilege('authenticated', 'public.destiny_recommendations(jsonb,integer)', 'EXECUTE')",
   '0115_fix_profile_visitors_verification_status': "position('verification_status = ''approved''' in pg_get_functiondef('public.my_profile_visitors(integer)'::regprocedure)) > 0",
   '0116_tarifs_boost_premium': "(select count(*) from public.premium_plans where (code = 'week' and price_gnf = 6250) or (code = 'month' and price_gnf = 25000) or (code = 'quarter' and price_gnf = 75000)) = 3 and exists (select 1 from public.app_config where key = 'boost_offer_price_gnf' and value = '5000'::jsonb) and exists (select 1 from public.app_config where key = 'boost_offer_enabled' and value = 'true'::jsonb) and exists (select 1 from public.app_config where key = 'premium_offers_enabled' and value = 'true'::jsonb)",
-  '0119_correctifs_presence_langues': "position('new.presence_checked_at := old.presence_checked_at' in pg_get_functiondef('public.profiles_guard()'::regprocedure)) > 0 and not exists (select 1 from public.app_config c cross join lateral jsonb_array_elements_text(c.value) as e(item) where c.key = 'active_languages' and jsonb_typeof(c.value) = 'array' group by e.item having count(*) > 1)",
+  '0120_correctifs_presence_langues': "position('new.presence_checked_at := old.presence_checked_at' in pg_get_functiondef('public.profiles_guard()'::regprocedure)) > 0 and not exists (select 1 from public.app_config c cross join lateral jsonb_array_elements_text(c.value) as e(item) where c.key = 'active_languages' and jsonb_typeof(c.value) = 'array' group by e.item having count(*) > 1)",
 };
 
 const lots = [
@@ -439,12 +439,12 @@ const lots = [
     apres: [],
   },
   {
-    fichier: 'mise_a_jour_0119_0119.sql',
-    titre: 'migration 0119 (contrôle de présence protégé, langues sans doublon)',
+    fichier: 'mise_a_jour_0120_0120.sql',
+    titre: 'migration 0120 (contrôle de présence protégé, langues sans doublon)',
     prealable: [
       ["not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = 'presence_checked_at')", "La migration 0099 (contrôle de présence) doit d'abord être appliquée."],
     ],
-    migrations: ['0119_correctifs_presence_langues'],
+    migrations: ['0120_correctifs_presence_langues'],
     apres: [],
   },
 ];
