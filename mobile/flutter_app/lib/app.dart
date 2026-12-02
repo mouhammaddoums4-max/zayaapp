@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/l10n/l10n.dart';
 import 'core/image_cache.dart';
 import 'core/motion.dart';
+import 'core/system_bars.dart';
 import 'core/theme.dart';
 import 'features/discovery/profile_widgets.dart' show cacheZayaPhoto;
 import 'core/widgets.dart';
@@ -461,34 +462,50 @@ class _ZayaAppState extends State<ZayaApp> with WidgetsBindingObserver {
             navigatorObservers: [zRouteObserver],
             home: const _RootGate(),
             // Verrouillage par code PIN, empreinte ou Face ID (CDC V6.4 §22.9), au-dessus de tous les écrans.
+            // Rien ne passe sous les boutons du téléphone (01/12/2026, « ne masque pas les boutons ») : l'application
+            // s'arrête au-dessus de la barre de navigation, posée sur une bande de la couleur des pages. Avant, la
+            // bande était dessinée PAR-DESSUS l'écran et cachait le bas des boutons placés tout en bas (« Acheter les
+            // billets »). Les écrans voient une marge basse nulle ; le clavier est corrigé de la hauteur de la bande.
             builder: (context, child) => ListenableBuilder(
               listenable: _session,
-              builder: (context, _) => Stack(
-                fit: StackFit.expand,
-                children: [
-                  AppLockGate(
-                    signedIn: _session.me != null && _session.me!.status != 'draft',
-                    onForgot: () async {
-                      await AppLock.instance.disable();
-                      await _session.signOut();
-                    },
-                    child: child ?? const SizedBox.shrink(),
-                  ),
-                  if (MediaQuery.viewPaddingOf(context).bottom > 0)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      height: MediaQuery.viewPaddingOf(context).bottom,
-                      child: IgnorePointer(
-                        child: ValueListenableBuilder<Color?>(
-                          valueListenable: zNavBand,
-                          builder: (context, band, _) => ColoredBox(color: band ?? ZColors.bg),
+              builder: (context, _) {
+                final media = MediaQuery.of(context);
+                final band = media.viewPadding.bottom;
+                final app = AppLockGate(
+                  signedIn: _session.me != null && _session.me!.status != 'draft',
+                  onForgot: () async {
+                    await AppLock.instance.disable();
+                    await _session.signOut();
+                  },
+                  child: child ?? const SizedBox.shrink(),
+                );
+                if (band <= 0) return app;
+                return Column(
+                  children: [
+                    Expanded(
+                      child: MediaQuery(
+                        data: media.copyWith(
+                          padding: media.padding.copyWith(bottom: 0),
+                          viewPadding: media.viewPadding.copyWith(bottom: 0),
+                          viewInsets: media.viewInsets.copyWith(
+                            bottom: (media.viewInsets.bottom - band).clamp(0.0, double.infinity),
+                          ),
+                          systemGestureInsets: media.systemGestureInsets.copyWith(bottom: 0),
                         ),
+                        child: app,
                       ),
                     ),
-                ],
-              ),
+                    SizedBox(
+                      height: band,
+                      width: double.infinity,
+                      child: ValueListenableBuilder<Color?>(
+                        valueListenable: zNavBand,
+                        builder: (context, color, _) => ColoredBox(color: color ?? ZColors.bg),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ),
@@ -503,6 +520,8 @@ class _RootGate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Le premier écran a pris sa propre prise plein écran s'il en a besoin : celle du démarrage peut être rendue.
+    ZSystemBars.releaseStartup();
     final session = Session.of(context);
     final Widget page;
     if (session.loading) {
@@ -523,9 +542,19 @@ class _RootGate extends StatelessWidget {
         page = const HomeShell();
       }
     }
-    // Fondu court entre le démarrage et l'écran suivant, au lieu d'un changement sec.
+    // Écran ordinaire : les barres du téléphone reviennent tout de suite (voir ZSystemBars.releaseAll).
+    if (page is! WelcomeScreen && page is! _ReturningMemberLoading) ZSystemBars.releaseAll();
+    // Fondu enchaîné : l'ancien écran s'efface d'abord, le nouveau n'apparaît qu'ensuite, une fois les marges du
+    // téléphone stabilisées. Plus de décalage visible à l'ouverture.
     return AnimatedSwitcher(
-      duration: ZMotion.of(context, const Duration(milliseconds: 220)),
+      duration: ZMotion.of(context, const Duration(milliseconds: 360)),
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: CurvedAnimation(
+          parent: animation,
+          curve: const Interval(0.4, 1, curve: Curves.easeOut),
+        ),
+        child: child,
+      ),
       child: KeyedSubtree(key: ValueKey<Type>(page.runtimeType), child: page),
     );
   }
@@ -543,13 +572,13 @@ class _ReturningMemberLoadingState extends State<_ReturningMemberLoading> {
   @override
   void initState() {
     super.initState();
-    // Hide Android's navigation bar while the returning-member loader is visible.
-    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: const [SystemUiOverlay.top]));
+    // Plein écran complet pendant le chargement : barre de navigation du téléphone cachée (voir ZSystemBars).
+    ZSystemBars.hold();
   }
 
   @override
   void dispose() {
-    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+    ZSystemBars.release();
     super.dispose();
   }
 

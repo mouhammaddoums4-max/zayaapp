@@ -356,7 +356,7 @@ class ProfileCoverBadge extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.fromLTRB(10, 6, 12, 6),
     decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: 0.94),
+      color: ZColors.surface.withValues(alpha: 0.94),
       borderRadius: BorderRadius.circular(99),
       boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 10, offset: Offset(0, 3))],
     ),

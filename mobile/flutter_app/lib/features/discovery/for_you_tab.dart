@@ -286,9 +286,8 @@ class _ForYouTabState extends State<ForYouTab> {
           title: context.s.exploreNewMembersTitle,
           description: context.s.exploreNewMembersSubtitle,
           future: _newMembers,
-          onSeeMore: () => _newMembers.then(
-            (data) => _showAllActivityProfiles(context.s.exploreNewMembersTitle, data.profiles),
-          ),
+          onSeeMore: () =>
+              _newMembers.then((data) => _showAllActivityProfiles(context.s.exploreNewMembersTitle, data.profiles)),
         ),
         _visibilityCard(),
         _premiumTeaser(),
@@ -308,9 +307,8 @@ class _ForYouTabState extends State<ForYouTab> {
       future: _visited,
       builder: (context, snapshot) {
         final profiles = snapshot.data?.profiles ?? const <DiscoveryProfile>[];
-        if (snapshot.connectionState != ConnectionState.done || profiles.isEmpty) {
-          return const SizedBox.shrink();
-        }
+        // Pendant un rechargement, les anciennes données restent affichées : le bloc ne disparaît plus.
+        if (profiles.isEmpty) return const SizedBox.shrink();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -374,7 +372,7 @@ class _ForYouTabState extends State<ForYouTab> {
                         children: [
                           Text(
                             context.s.exploreVisibilityTitle,
-                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: ZColors.ink),
                           ),
                           const SizedBox(height: 4),
                           Text(
@@ -411,7 +409,10 @@ class _ForYouTabState extends State<ForYouTab> {
   Widget _sectionHeading(String title, {int? count, VoidCallback? onTap}) => Row(
     children: [
       Expanded(
-        child: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        child: Text(
+          title,
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: ZColors.ink),
+        ),
       ),
       if (count != null) Text('$count', style: Theme.of(context).textTheme.labelMedium?.copyWith(color: ZColors.muted)),
       if (onTap != null)
@@ -498,9 +499,12 @@ class _ForYouTabState extends State<ForYouTab> {
         future: _onlineNow,
         builder: (context, snapshot) {
           final profiles = snapshot.data?.profiles ?? const <DiscoveryProfile>[];
-          if (snapshot.connectionState != ConnectionState.done || profiles.isEmpty) {
-            return const SizedBox.shrink();
+          // Premier chargement : un emplacement de la taille du bloc, pour que rien ne se décale à l'arrivée des
+          // profils. Rechargement : les anciennes données restent affichées.
+          if (snapshot.data == null && snapshot.connectionState != ConnectionState.done) {
+            return const _BlockPlaceholder();
           }
+          if (profiles.isEmpty) return const SizedBox.shrink();
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -512,7 +516,7 @@ class _ForYouTabState extends State<ForYouTab> {
                       Expanded(
                         child: Text(
                           context.s.exploreOnlineNowTitle,
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: ZColors.ink),
                         ),
                       ),
                       if (!premium) const Icon(Icons.lock_outline_rounded, size: 18, color: ZColors.muted),
@@ -567,9 +571,8 @@ class _ForYouTabState extends State<ForYouTab> {
       builder: (context, snapshot) {
         final data = snapshot.data;
         final profiles = data?.profiles ?? const <DiscoveryProfile>[];
-        if (snapshot.connectionState != ConnectionState.done || profiles.isEmpty) {
-          return const SizedBox.shrink();
-        }
+        final firstLoad = data == null && snapshot.connectionState != ConnectionState.done;
+        if (profiles.isEmpty && !firstLoad) return const SizedBox.shrink();
         return AnimatedSize(
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
@@ -580,7 +583,10 @@ class _ForYouTabState extends State<ForYouTab> {
               Row(
                 children: [
                   Expanded(
-                    child: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                    child: Text(
+                      title,
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: ZColors.ink),
+                    ),
                   ),
                   if ((count ?? profiles.length) > 0)
                     Text(
@@ -599,7 +605,7 @@ class _ForYouTabState extends State<ForYouTab> {
               const SizedBox(height: 4),
               Text(description, style: Theme.of(context).textTheme.bodySmall),
               const SizedBox(height: 10),
-              if (snapshot.connectionState != ConnectionState.done)
+              if (firstLoad)
                 SizedBox(
                   height: 202,
                   child: ListView.separated(
@@ -1189,4 +1195,29 @@ class _ActivitySectionData {
   const _ActivitySectionData(this.profiles, {required this.failed});
   final List<DiscoveryProfile> profiles;
   final bool failed;
+}
+
+/// Emplacement de chargement d’un bloc (titre, sous-titre, rangée de profils) : même hauteur que le bloc final.
+class _BlockPlaceholder extends StatelessWidget {
+  const _BlockPlaceholder();
+
+  @override
+  Widget build(BuildContext context) => const Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Skeleton(width: 210, height: 18, radius: 8),
+      SizedBox(height: 8),
+      Skeleton(width: 260, height: 12, radius: 6),
+      SizedBox(height: 14),
+      Row(
+        children: [
+          Expanded(child: Skeleton(height: 190, radius: 18)),
+          SizedBox(width: 10),
+          Expanded(child: Skeleton(height: 190, radius: 18)),
+          SizedBox(width: 10),
+          Expanded(child: Skeleton(height: 190, radius: 18)),
+        ],
+      ),
+    ],
+  );
 }

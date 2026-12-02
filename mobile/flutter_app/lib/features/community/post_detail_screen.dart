@@ -262,7 +262,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                     style: TextButton.styleFrom(
                         padding: EdgeInsets.zero,
                         minimumSize: const Size(0, 30),
-                        foregroundColor: const Color(0xFF5C4100)),
+                        foregroundColor: ZColors.warning),
                     onPressed: () => Navigator.of(context).push(zRoute<void>(const VerificationScreen())),
                     child: const Text('Vérifier mon profil  →', style: TextStyle(fontWeight: FontWeight.w700)),
                   ),

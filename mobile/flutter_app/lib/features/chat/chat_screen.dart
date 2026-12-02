@@ -6,7 +6,6 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
@@ -454,12 +453,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               title: Text(sheetContext.s.chatVideoAction),
               onTap: () => Navigator.of(sheetContext).pop('video'),
             ),
-            ListTile(
-              leading: const Icon(Icons.attach_file_rounded, color: ZColors.primary),
-              title: Text(sheetContext.s.chatFileAction),
-              subtitle: Text(sheetContext.s.chatMediaFileHint),
-              onTap: () => Navigator.of(sheetContext).pop('file'),
-            ),
+            // « Joindre un fichier » retiré à la demande du propriétaire (01/12/2026) : photos et vidéos suffisent.
             ListTile(
               leading: const Icon(Icons.location_on_outlined, color: ZColors.primary),
               title: Text(sheetContext.s.chatLocationAction),
@@ -482,9 +476,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         break;
       case 'video':
         await _pickVideo();
-        break;
-      case 'file':
-        await _pickDocument();
         break;
       case 'animated':
         await _showAnimatedStickerPicker();
@@ -587,20 +578,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (mounted) showZayaSnack(context, context.s.chatLocationUnavailable, error: true);
     } finally {
       if (mounted) setState(() => _sending = false);
-    }
-  }
-
-  Future<void> _pickDocument() async {
-    try {
-      final files = await FilePicker.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'mp4', 'mov'],
-      );
-      final picked = files.isNotEmpty ? files.first : null;
-      final path = picked?.path;
-      if (picked != null && path != null && mounted) await _stageAttachment(path, picked.name);
-    } catch (error) {
-      if (mounted) showZayaSnack(context, friendlyError(error), error: true);
     }
   }
 

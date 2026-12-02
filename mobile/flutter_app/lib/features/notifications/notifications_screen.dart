@@ -335,7 +335,7 @@ class _NotificationPermissionInfo extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          gradient: const LinearGradient(colors: [Color(0xFFFFF0F3), Color(0xFFFFF8F0)]),
+          gradient: const LinearGradient(colors: [ZColor(0xFFFFF0F3), ZColor(0xFFFFF8F0)]),
           borderRadius: BorderRadius.circular(18),
           border: Border.all(color: ZColors.brand.withValues(alpha: 0.14)),
         ),

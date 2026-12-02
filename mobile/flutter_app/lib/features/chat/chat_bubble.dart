@@ -415,7 +415,7 @@ class ChatBubble extends StatelessWidget {
               margin: const EdgeInsets.only(top: 2),
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.92),
+                color: ZColors.surface.withValues(alpha: 0.92),
                 borderRadius: BorderRadius.circular(9),
                 boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 2, offset: Offset(0, 1))],
               ),
@@ -699,7 +699,7 @@ class _SwipeToReplyState extends State<SwipeToReply> with SingleTickerProviderSt
                   child: Container(
                     width: 32,
                     height: 32,
-                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.9), shape: BoxShape.circle),
+                    decoration: BoxDecoration(color: ZColors.surface.withValues(alpha: 0.9), shape: BoxShape.circle),
                     child: icon,
                   ),
                 ),
@@ -743,7 +743,7 @@ class UnreadMarker extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         margin: const EdgeInsets.symmetric(vertical: 10),
         padding: const EdgeInsets.symmetric(vertical: 6),
-        color: Colors.white.withValues(alpha: 0.7),
+        color: ZColors.surface.withValues(alpha: 0.7),
         alignment: Alignment.center,
         child: Text('Messages non lus',
             style: GoogleFonts.inter(fontSize: 12.5, fontWeight: FontWeight.w600, color: ZColors.ink2)),
@@ -782,7 +782,7 @@ class SystemNote extends StatelessWidget {
                     TextSpan(text: text),
                   ]),
                   textAlign: TextAlign.center,
-                  style: GoogleFonts.inter(fontSize: 12, height: 1.4, color: const Color(0xFF5E5237)),
+                  style: GoogleFonts.inter(fontSize: 12, height: 1.4, color: ZColors.warning),
                 ),
               ),
             ),

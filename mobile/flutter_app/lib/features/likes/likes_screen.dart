@@ -369,7 +369,7 @@ class _HiddenLikeTile extends StatelessWidget {
                 Container(
                   width: 54,
                   height: 54,
-                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.7), shape: BoxShape.circle),
+                  decoration: BoxDecoration(color: ZColors.surface.withValues(alpha: 0.7), shape: BoxShape.circle),
                   child: const Icon(Icons.lock_outline, color: ZColors.primaryDark, size: 26),
                 ),
                 const SizedBox(height: 10),

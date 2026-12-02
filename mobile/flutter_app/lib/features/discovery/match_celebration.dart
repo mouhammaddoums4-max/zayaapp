@@ -61,6 +61,8 @@ class _MatchCelebrationState extends State<MatchCelebration> with SingleTickerPr
         HapticFeedback.heavyImpact();
       }
     });
+    // Bande sous les boutons du téléphone : du rose du bas de l'écran (voir zNavBand).
+    WidgetsBinding.instance.addPostFrameCallback((_) => zNavBand.value = const Color(0xFFE0336F));
   }
 
   @override
@@ -78,6 +80,7 @@ class _MatchCelebrationState extends State<MatchCelebration> with SingleTickerPr
 
   @override
   void dispose() {
+    zNavBand.value = null;
     _t.dispose();
     super.dispose();
   }

@@ -120,7 +120,7 @@ class PostKindChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (background, foreground) = switch (kind) {
-      'advice' => (const ZColor(0xFFFFF4D6), const Color(0xFF5C4100)),
+      'advice' => (const ZColor(0xFFFFF4D6), ZColors.warning),
       'experience' => (const ZColor(0xFFE3F5EE), ZColors.success),
       _ => (ZColors.primarySoft, ZColors.primaryDark),
     };

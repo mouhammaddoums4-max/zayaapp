@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
+import 'core/system_bars.dart';
 import 'core/theme.dart';
 import 'core/notifications/push_notifications.dart';
 import 'data/demo_repository.dart';
@@ -28,7 +29,9 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
   // Le contenu passe sous la barre système ; une bande blanche globale garde les boutons de navigation lisibles.
-  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  // Démarrage en plein écran complet (barre de navigation cachée) jusqu'à l'accueil ou au chargement, qui tiennent
+  // le mode à leur tour ; les autres écrans repassent bord à bord (voir ZSystemBars).
+  ZSystemBars.holdForStartup();
   // Mode sombre : suit le réglage du téléphone dès le premier écran (voir ZColor et ZayaApp).
   ZColor.dark = WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark;
   SystemChrome.setSystemUIOverlayStyle(zSystemUi);
@@ -58,21 +61,21 @@ class _BackendConfigurationRequired extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const MaterialApp(
-        home: Scaffold(
-          body: SafeArea(
-            child: Center(
-              child: Padding(
-                padding: EdgeInsets.all(28),
-                child: Text(
-                  'Configuration du serveur manquante. Cette version doit être compilée avec SUPABASE_URL et '
-                  'SUPABASE_PUBLISHABLE_KEY.',
-                  textAlign: TextAlign.center,
-                ),
-              ),
+    home: Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: EdgeInsets.all(28),
+            child: Text(
+              'Configuration du serveur manquante. Cette version doit être compilée avec SUPABASE_URL et '
+              'SUPABASE_PUBLISHABLE_KEY.',
+              textAlign: TextAlign.center,
             ),
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// Les polices Inter et Sora sont embarquées (assets/google_fonts) sous licence SIL Open Font License.
