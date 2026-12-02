@@ -14,6 +14,7 @@ import '../affinities/affinities_screen.dart';
 import '../app/app_update.dart';
 import '../app/rating_prompt.dart';
 import '../auth/pin_screens.dart';
+import '../boost/boost_button.dart';
 import '../chat/chat_screen.dart';
 import '../community/community_screen.dart';
 import '../events/event_screens.dart';
@@ -82,6 +83,7 @@ class _HomeShellState extends State<HomeShell> with RouteAware, WidgetsBindingOb
     // Session.resume (app.dart) relit déjà le profil et les pastilles ; ici : le fil Mariage et la messagerie.
     final session = Session.read(context);
     if (session.feed.loaded) unawaited(session.refreshDiscovery());
+    unawaited(BoostStatus.refresh(session.repo));
     if ((ModalRoute.of(context)?.isCurrent ?? false) && _index != _mariageTab) _select(_mariageTab, silent: true);
   }
 

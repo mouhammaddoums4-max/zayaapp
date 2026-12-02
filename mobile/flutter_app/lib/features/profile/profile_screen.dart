@@ -11,6 +11,7 @@ import '../../core/widgets.dart';
 import '../../data/models.dart';
 import '../ads/sponsored_card.dart';
 import '../boost/boost_button.dart';
+import '../boost/credits_screen.dart';
 import '../discovery/profile_widgets.dart';
 import '../premium/premium_screens.dart';
 import '../safety/safety_sheets.dart';
@@ -100,6 +101,7 @@ class ProfileScreen extends StatelessWidget {
                 () =>
                     session.featureOn('invitation') ? _push(context, const InvitationScreen()) : inviteToZaya(context),
               ),
+              (Icons.toll_outlined, 'Crédits', () => _push(context, const CreditsScreen())),
               (Icons.health_and_safety_outlined, s.chipSafety, () => _push(context, const SafetyTipsScreen())),
               (Icons.help_outline, s.chipHelp, () => _push(context, const HelpScreen())),
             ],
@@ -183,13 +185,22 @@ class ProfileScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Expanded(
-                          child: _FeatureCard(
-                            icon: Icons.local_fire_department_rounded,
-                            tint: ZColors.teal,
-                            title: 'Boost',
-                            body: 'Votre profil montré à plus de membres, pendant quelques heures.',
-                            action: 'Booster',
-                            onTap: () => _boost(context),
+                          // Boost en cours : la carte le dit, avec le temps restant (signe demandé le 02/12/2026).
+                          child: ValueListenableBuilder<DateTime?>(
+                            valueListenable: BoostStatus.endsAt,
+                            builder: (context, _, _) {
+                              final minutes = BoostStatus.minutesLeft();
+                              return _FeatureCard(
+                                icon: Icons.local_fire_department_rounded,
+                                tint: ZColors.teal,
+                                title: minutes == null ? 'Boost' : 'Boost actif',
+                                body: minutes == null
+                                    ? 'Votre profil montré à plus de membres, pendant quelques heures.'
+                                    : 'Votre profil est en tête de Mariage, encore ${BoostStatus.label(minutes)}.',
+                                action: minutes == null ? 'Booster' : 'Voir',
+                                onTap: () => _boost(context),
+                              );
+                            },
                           ),
                         ),
                         const SizedBox(width: 10),
