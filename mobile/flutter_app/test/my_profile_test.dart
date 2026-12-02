@@ -34,9 +34,11 @@ void main() {
     final repo = DemoRepository();
     await tester.pumpWidget(ZayaApp(repository: repo));
     await settle(tester);
+    // finishOnboarding() dépose les 3 photos du contrôle de présence (0099) ; on en garde 2 pour ce parcours.
     await finishOnboarding(tester);
-    await repo.addPhoto(Uint8List(0));
-    await repo.addPhoto(Uint8List(0));
+    final photos = await repo.myPhotos();
+    expect(photos, hasLength(3));
+    await repo.deleteMyPhoto(photos.last.id);
 
     await tapText(tester, 'Profil');
     // Refonte du 01/12/2026 : bouton « Compléter » / « Modifier » (icône crayon) sous l'en-tête du profil.

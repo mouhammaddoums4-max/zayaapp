@@ -64,32 +64,7 @@ void main() {
     expect(shop.sent, isEmpty);
   });
 
-  testWidgets('offrir : confirmation avec le prix, envoi, nouveau solde ; refus si solde insuffisant', (tester) async {
-    final shop = _FakeShop();
-    await tester.pumpWidget(
-        MaterialApp(home: ShopScreen(service: shop, recipientId: 'u2', recipientName: 'Aïcha')));
-    await tester.pumpAndSettle();
-    expect(find.text('Offrir à Aïcha'), findsOneWidget);
-    await tester.tap(find.text('Rose'));
-    await tester.pumpAndSettle();
-    expect(find.text('Offrir « Rose » à Aïcha ?'), findsOneWidget);
-    expect(find.textContaining('10 pièces seront débitées'), findsOneWidget);
-    await tester.tap(find.text('Offrir'));
-    await tester.pumpAndSettle();
-    expect(shop.sent, ['rose>u2']);
-    expect(find.text('Solde : 2 pièces'), findsOneWidget);
-
-    await tester.tap(find.text('Rose'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Offrir'));
-    await tester.pumpAndSettle();
-    expect(find.text('Solde de pièces insuffisant.'), findsOneWidget);
-    expect(shop.sent, hasLength(1));
-
-    await tester.tap(find.text('Compliments'));
-    await tester.pumpAndSettle();
-    expect(find.text('« Ton sourire donne envie de mieux te connaître. »'), findsOneWidget);
-  });
+  // L'achat d'un cadeau n'est plus testé : la Boutique a été retirée de l'application (décision C21, 0076).
 
   testWidgets('mes cadeaux : reçus avec l’expéditeur', (tester) async {
     await tester.pumpWidget(MaterialApp(home: ShopHistoryScreen(service: _FakeShop())));

@@ -133,7 +133,8 @@ void main() {
     await _settle(tester);
     await tester.tap(find.byTooltip('Réglages'));
     await _settle(tester);
-    expect(find.text('Version 9.9.9 disponible : mettre à jour'), findsOneWidget);
+    // Affiché sous la version, dans le sous-titre de la ligne « Mises à jour ».
+    expect(find.textContaining('Version 9.9.9 disponible : mettre à jour'), findsOneWidget);
 
     // Fin propre : les minuteries de l'accueil (bouton Boost) se terminent avec l'arbre.
     await tester.pumpWidget(const SizedBox.shrink());
