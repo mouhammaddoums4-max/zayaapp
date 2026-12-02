@@ -49,24 +49,30 @@ match, Premium, appels.
 ## Typographie
 - Titres : **Sora** (600–700), proche des formes rondes du logotype. Corps : **Inter** (400–700).
 - Seules ces graisses sont embarquées (`assets/google_fonts`) : pas de 800.
-- Échelle : 32 / 24 / 20 / 17 / 15 / 13 / 11. Titre d'onglet : Sora 24.
+- Échelle : 32 / 24 / 20 / 17 / 15 / 13 / 11. Titre d'en-tête : Sora 20 sur **tous** les écrans (`zScreenTitle`,
+  02/12/2026) ; la barre du haut est fixe et ne change ni de couleur ni d'ombre au défilement.
 
 ## Espacements et formes
 - Grille de 4 : 4, 8, 12, 16, 20, 24, 32, 40.
 - Rayons : 14 (champs, puces), 20–22 (cartes), 26 (panneaux), 28 (carte de découverte), pilule pour les boutons.
 - Cibles tactiles ≥ 48 × 48 dp.
 
-## Navigation principale (refonte du 01/12/2026)
-**Mariage · Explorer · Messages · Profil │ Foyer** — le dernier onglet, séparé par un trait fin, remplace Zaya+.
-1. **Mariage** — cartes de profils (glisser ou boutons ✕ / ♥).
-2. **Explorer** — « Pour toi » et Événements.
-3. **Messages** — nouveaux matchs (likes reçus en tête), conversations, bouclier de sécurité.
-4. **Profil** — en-tête avec complétude, raccourcis, offre en cours, swipes restants, Boost et visites, bandeau
-   Premium (prix de `app_config`), affiner ma recherche, compte.
-5. **Foyer** — le chemin vers le mariage : « Votre parcours » (photos, vérification, projet de mariage,
-   présentation, calculé sur le profil réel), match du jour, rubriques (projet de mariage, ce que je recherche,
-   mieux se connaître, événements, inviter un proche, conseils et sécurité, Pulse), puis « Chaque jour » (surprise,
-   défis). Les fonctions ZAYA 2.0 restent pilotées par le serveur. La Communauté reste retirée (C13).
+## Navigation principale (02/12/2026)
+**Mariage · Explorer · Affinités · Profil │ Foyer** — Foyer, séparé par un trait fin, est l'espace communauté.
+Messages et Notifications sont des icônes en haut de chaque onglet, chacune avec son compteur (composant ZTopActions).
+1. **Mariage** — cartes de profils (boutons ✕ / ♥), filtres en fenêtre du bas (Afficher, Tranche d'âge, Lieu,
+   Confession, « Plus d'options » Premium ; pas de niveau d'études).
+2. **Explorer** — « Pour toi » (dont le match du jour, puis « Chaque jour » : surprise et défis), Événements,
+   Historique des likes envoyés.
+3. **Affinités** — question du jour, « Mieux se connaître » et Pulse, carrousel des profils compatibles (fondu
+   progressif sur les bords), connexions.
+4. **Profil** — en-tête (complétude, petit rond blanc au cœur ZAYA), raccourcis, « Votre parcours » tant qu'il
+   reste des étapes, offre, swipes, Boost et visites, projet de mariage, préférences, compte.
+5. **Foyer** — la communauté : publications (conseils, idées et projets de mariage, questions), commentaires,
+   réactions, enregistrements, cartes publicitaires ; toucher un auteur ouvre sa fiche (Passer, Compliment,
+   Aimer). Règles et modération du serveur (C13–C15).
+
+Une fiche de profil déjà en match n'affiche plus Aimer / Passer / Compliment, mais « Envoyer un message ».
 
 Pastilles : likes reçus sur Explorer, messages non lus sur Messages. Détail des écrans :
 [CARTE_ECRANS.md](CARTE_ECRANS.md).

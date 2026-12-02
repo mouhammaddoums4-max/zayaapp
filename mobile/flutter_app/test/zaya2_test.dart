@@ -47,16 +47,18 @@ void main() {
     await settle(tester);
     await finishOnboarding(tester);
 
-    // Refonte du 01/12/2026 : l'onglet Foyer remplace Zaya+ (parcours, match du jour, rubriques, chaque jour).
-    await tapText(tester, 'Foyer');
+    // 02/12/2026 : les rubriques de l'ancien Foyer sont réparties. Profil : parcours et projet de mariage.
+    await tapText(tester, 'Profil');
     expect(find.text('Votre parcours'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Mon projet de mariage'), 200, scrollable: find.byType(Scrollable).first);
+    await settle(tester);
+    expect(find.text('Mon projet de mariage'), findsOneWidget);
+
+    // Explorer, « Pour toi » : match du jour, puis surprise et défis.
+    await tapText(tester, 'Explorer');
     await tester.scrollUntilVisible(find.text('Match du jour'), 200, scrollable: find.byType(Scrollable).first);
     await settle(tester);
     expect(find.text('Match du jour'), findsOneWidget);
-    await tester.scrollUntilVisible(
-        find.textContaining('pas une garantie de compatibilité'), 200, scrollable: find.byType(Scrollable).first);
-    await settle(tester);
-    expect(find.text('Projet de mariage'), findsWidgets, reason: 'rubriques du chemin vers le mariage');
 
     // Surprise : chances réelles affichées avant l'ouverture, puis une question à laquelle répondre.
     await tester.scrollUntilVisible(find.textContaining('Chances réelles'), 200,
@@ -84,7 +86,10 @@ void main() {
     await settle(tester);
     expect(find.text('Validé'), findsWidgets);
 
-    // Pulse : désactivé par défaut ; une fois accepté, les nouveaux membres apparaissent.
+    // Affinités : Pulse, désactivé par défaut ; une fois accepté, les nouveaux membres apparaissent.
+    await tapText(tester, 'Affinités');
+    await tester.scrollUntilVisible(find.text('Pulse'), 200, scrollable: find.byType(Scrollable).first);
+    await settle(tester);
     await tapText(tester, 'Pulse');
     expect(find.textContaining('Désactivé par défaut'), findsOneWidget);
     expect(find.textContaining('Aucun nouveau membre vérifié'), findsOneWidget);
@@ -94,8 +99,12 @@ void main() {
     expect(find.text('Conakry — Ratoma'), findsWidgets, reason: 'chiffres réels par ville');
     await goBack(tester);
 
-    // Invitation : code personnel affiché, conditions expliquées, aucune récompense promise tant qu'elle n'est pas fixée.
-    await tapText(tester, 'Inviter un proche');
+    // Invitation (Profil) : code personnel affiché, conditions expliquées, aucune récompense promise tant qu'elle
+    // n'est pas fixée.
+    await tapText(tester, 'Profil');
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 2000));
+    await settle(tester);
+    await tapText(tester, 'Inviter');
     expect(find.text('DEMO1A2B3C'), findsOneWidget);
     expect(find.textContaining('Les récompenses ne sont pas encore ouvertes'), findsOneWidget);
   });

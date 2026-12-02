@@ -364,7 +364,7 @@ class _BoostHeroState extends State<_BoostHero> with SingleTickerProviderStateMi
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (ZMotion.reduced(context)) {
+    if (!ZMotion.ambient(context)) {
       _t.stop();
     } else if (!_t.isAnimating) {
       _t.repeat();

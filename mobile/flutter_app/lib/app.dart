@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
@@ -568,7 +569,12 @@ class _ReturningMemberLoading extends StatefulWidget {
   State<_ReturningMemberLoading> createState() => _ReturningMemberLoadingState();
 }
 
-class _ReturningMemberLoadingState extends State<_ReturningMemberLoading> {
+/// Chargement d'un membre déjà connecté (02/12/2026) : le cœur ZAYA bat doucement au centre d'un halo lumineux,
+/// des bulles de cœurs montent en transparence et une fine barre indique que l'application se prépare.
+/// Aucun décalage de mise en page : tout est dessiné à taille fixe. Immobile si le téléphone réduit les animations.
+class _ReturningMemberLoadingState extends State<_ReturningMemberLoading> with SingleTickerProviderStateMixin {
+  late final AnimationController _beat = AnimationController(vsync: this, duration: const Duration(milliseconds: 1500));
+
   @override
   void initState() {
     super.initState();
@@ -577,9 +583,30 @@ class _ReturningMemberLoadingState extends State<_ReturningMemberLoading> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!ZMotion.ambient(context)) {
+      _beat.stop();
+    } else if (!_beat.isAnimating) {
+      _beat.repeat();
+    }
+  }
+
+  @override
   void dispose() {
+    _beat.dispose();
     ZSystemBars.release();
     super.dispose();
+  }
+
+  /// Double battement (fort puis léger), puis repos : 0 → 1 → 0 sur chaque cycle.
+  static double _pulse(double t) {
+    double bump(double at, double width) {
+      final d = (t - at).abs() / width;
+      return d >= 1 ? 0 : 0.5 + 0.5 * math.cos(math.pi * d);
+    }
+
+    return math.max(bump(0.12, 0.12), 0.6 * bump(0.36, 0.11));
   }
 
   @override
@@ -597,33 +624,83 @@ class _ReturningMemberLoadingState extends State<_ReturningMemberLoading> {
           child: Stack(
             fit: StackFit.expand,
             children: [
+              const Positioned.fill(child: ZHeartBubbles(count: 10)),
               Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Image.asset(
-                      'assets/brand/zaya_logo.png',
-                      width: 112,
-                      height: 112,
-                      fit: BoxFit.contain,
-                      cacheWidth: 336,
-                      excludeFromSemantics: true,
+                    SizedBox(
+                      width: 190,
+                      height: 190,
+                      child: AnimatedBuilder(
+                        animation: _beat,
+                        builder: (context, logo) {
+                          final p = _pulse(_beat.value);
+                          // Halo : un anneau de lumière qui s'élargit et s'efface à chaque battement.
+                          final ring = _beat.value;
+                          return Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              Container(
+                                width: 120 + 70 * ring,
+                                height: 120 + 70 * ring,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.28 * (1 - ring)),
+                                    width: 1.6,
+                                  ),
+                                ),
+                              ),
+                              Container(
+                                width: 132,
+                                height: 132,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: RadialGradient(
+                                    colors: [
+                                      Colors.white.withValues(alpha: 0.20 + 0.14 * p),
+                                      Colors.white.withValues(alpha: 0),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              Transform.scale(scale: 1 + 0.07 * p, child: logo),
+                            ],
+                          );
+                        },
+                        child: Image.asset(
+                          'assets/brand/zaya_logo.png',
+                          width: 112,
+                          height: 112,
+                          fit: BoxFit.contain,
+                          cacheWidth: 336,
+                          excludeFromSemantics: true,
+                        ),
+                      ),
                     ),
-                    const SizedBox(height: 5),
                     Text(
                       'Zaya',
                       style: GoogleFonts.sora(
-                        fontSize: 18,
+                        fontSize: 20,
                         fontWeight: FontWeight.w600,
-                        letterSpacing: 1.1,
+                        letterSpacing: 1.4,
                         color: Colors.white,
                       ),
                     ),
                     const SizedBox(height: 22),
-                    const SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                    // Fine barre de progression arrondie à la place de l'ancien cercle.
+                    SizedBox(
+                      width: 96,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(99),
+                        child: LinearProgressIndicator(
+                          minHeight: 3,
+                          color: Colors.white,
+                          backgroundColor: Colors.white.withValues(alpha: 0.24),
+                          semanticsLabel: 'Chargement',
+                        ),
+                      ),
                     ),
                   ],
                 ),

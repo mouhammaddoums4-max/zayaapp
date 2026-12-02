@@ -304,6 +304,12 @@ class _ZPillPainter extends BoxPainter {
   }
 }
 
+/// Titre d'en-tête des écrans (Mariage, Explorer, Affinités, Profil, Foyer, Messages, Notifications…) : une seule
+/// taille partout, plus discrète (demande du propriétaire, 02/12/2026). La barre garde sa hauteur standard et ne
+/// change ni de couleur ni d'ombre au défilement.
+TextStyle zScreenTitle([Color? color]) =>
+    GoogleFonts.sora(fontSize: 20, fontWeight: FontWeight.w700, color: color ?? ZColors.ink, height: 1.2);
+
 ThemeData buildZayaTheme({bool dark = false}) {
   final base = ThemeData(
     useMaterial3: true,
@@ -391,7 +397,9 @@ ThemeData buildZayaTheme({bool dark = false}) {
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
-      titleTextStyle: sora(20, FontWeight.w700),
+      titleTextStyle: zScreenTitle(),
+      surfaceTintColor: Colors.transparent,
+      shadowColor: Colors.transparent,
       iconTheme: const IconThemeData(color: ZColors.ink),
       actionsIconTheme: const IconThemeData(color: ZColors.ink),
     ),

@@ -3,96 +3,176 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app.dart';
-import '../../core/l10n/l10n.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/models.dart';
-import '../discovery/profile_detail_screen.dart';
+import '../discovery/like_actions.dart';
 import '../discovery/profile_widgets.dart';
-import '../events/event_screens.dart';
 import '../profile/edit_profile_screen.dart';
 import '../profile/marriage_intentions_screen.dart';
 import '../profile/my_profile_screen.dart';
-import '../profile/preferences_screen.dart';
-import '../profile/profile_menu_widgets.dart';
-import '../home/top_actions.dart';
 import '../profile/verification_screen.dart';
-import '../safety/safety_sheets.dart';
-import 'invitation_screen.dart';
 import 'pulse_screen.dart';
 import 'questions_screen.dart';
 import 'zaya2_api.dart';
 
-/// Ouvre l'espace Foyer par-dessus l'écran courant (bannière du match du jour, notifications).
-Future<void> openZayaHub(BuildContext context) async {
-  await Navigator.of(context).push<void>(zRoute<void>(const ZayaHubScreen()));
-}
+// Rubriques de l'ancien onglet Foyer, réparties le 02/12/2026 (demande du propriétaire : « Foyer sera un espace
+// communauté ») :
+// • « Votre parcours » (JourneyPanel) → Profil ;
+// • « Match du jour » (DailyMatchPanel) et « Chaque jour » : surprise et défis (DailyRitualsPanel) → Explorer,
+//   « Pour toi » ;
+// • « Mieux se connaître » et Pulse (AffinityRubrics) → Affinités.
+// Projet de mariage, préférences, invitation, conseils et sécurité étaient déjà dans Profil ; les événements dans
+// Explorer. Tout ce qui vient de ZAYA 2.0 reste piloté par le serveur : une fonction coupée disparaît d'elle-même.
 
-/// Foyer (refonte du 01/12/2026, remplace l'onglet Zaya+) : tout ce qui aide à avancer vers le mariage.
-/// 1. « Votre parcours » : les étapes qui rendent un profil sérieux (photos, vérification, projet de mariage,
-///    présentation), calculées sur le profil réel ; masqué une fois tout fait.
-/// 2. Le match du jour (si le serveur le propose).
-/// 3. Les rubriques : projet de mariage, ce que je recherche, mieux se connaître, événements, inviter un proche,
-///    conseils et sécurité, Pulse.
-/// 4. « Chaque jour » : surprise et défis.
-/// Tout ce qui vient de ZAYA 2.0 reste piloté par le serveur : une fonction coupée disparaît d'elle-même.
-class ZayaHubScreen extends StatefulWidget {
-  const ZayaHubScreen({super.key, this.asTab = false});
+/// Ouvre le match du jour et les rendez-vous quotidiens par-dessus l'écran courant (bannière, notification).
+Future<void> openDailyRendezVous(BuildContext context) =>
+    Navigator.of(context).push<void>(zRoute<void>(const DailyRendezVousScreen()));
 
-  /// Affiché comme onglet de la barre du bas : pas de bouton retour.
-  final bool asTab;
+/// Écran autonome « Match du jour » : la suggestion du jour, puis la surprise et les défis.
+class DailyRendezVousScreen extends StatelessWidget {
+  const DailyRendezVousScreen({super.key});
 
   @override
-  State<ZayaHubScreen> createState() => _ZayaHubScreenState();
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(tr(context, 'Match du jour', 'Daily match'))),
+    body: ListView(
+      padding: EdgeInsets.fromLTRB(16, 4, 16, 28 + MediaQuery.paddingOf(context).bottom),
+      children: const [
+        DailyMatchPanel(padding: EdgeInsets.only(bottom: 14)),
+        DailyRitualsPanel(),
+      ],
+    ),
+  );
 }
 
-class _ZayaHubScreenState extends State<ZayaHubScreen> {
+// ── Match du jour ───────────────────────────────────────────────────────────────────────────────────────────
+
+/// « Match du jour » (fonction `match_of_day`) : une suggestion choisie par le serveur, avec Passer et J'aime.
+/// Invisible si la fonction est coupée. [reloadToken] relance la lecture (tirer pour actualiser dans Explorer).
+class DailyMatchPanel extends StatefulWidget {
+  const DailyMatchPanel({super.key, this.reloadToken = 0, this.padding = EdgeInsets.zero});
+  final int reloadToken;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  State<DailyMatchPanel> createState() => _DailyMatchPanelState();
+}
+
+class _DailyMatchPanelState extends State<DailyMatchPanel> {
   late final Zaya2Api _api = Zaya2Api.of(context);
-  late Future<DailyMatch> _match;
-  late Future<(String, List<ChallengeItem>)> _challenges;
-  Future<List<SurpriseOdd>>? _odds;
-  SurpriseResult? _surprise;
-  bool _opening = false;
+  Future<DailyMatch>? _match;
   bool _acting = false;
-  Map<String, Object?> _config = const <String, Object?>{};
-  bool _configInitialized = false;
 
   @override
   void initState() {
     super.initState();
-    _match = _api.dailyMatch();
-    _challenges = _api.challenges();
-    _odds = _api.surpriseOdds();
     _api.registerDevice();
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_configInitialized) return;
-    _configInitialized = true;
-    _config = Map<String, Object?>.of(Session.read(context).publicConfigCache);
-    if (_config.isEmpty) {
-      _api.repo.publicConfig().then((c) {
-        if (mounted) setState(() => _config = c);
-      }, onError: (_) {});
+  void didUpdateWidget(covariant DailyMatchPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.reloadToken != widget.reloadToken && _match != null) _match = _api.dailyMatch();
+  }
+
+  Future<void> _likeOrPass(DiscoveryProfile p, {required bool like}) async {
+    if (_acting) return;
+    setState(() => _acting = true);
+    try {
+      if (like) {
+        // Like complet : quota, match animé et ouverture de la conversation, comme dans Mariage.
+        await performLike(context, p);
+      } else {
+        if (!await requireVerifiedProfile(context)) return;
+        await _api.repo.pass(p.id);
+      }
+      if (mounted) setState(() => _match = _api.dailyMatch());
+    } catch (e) {
+      if (mounted) showZayaSnack(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _acting = false);
     }
   }
 
-  /// Bloc affiché seulement si le serveur déclare la fonction active (interrupteur présent et vrai).
-  bool _on(String feature) =>
-      (_config['feature_${feature}_enabled'] ??
-          Session.read(context).publicConfigCache['feature_${feature}_enabled']) ==
-      true;
-
-  Future<void> _reload() async {
-    setState(() {
-      _match = _api.dailyMatch();
-      _challenges = _api.challenges();
-    });
-    await Future.wait<Object?>([_match, _challenges]);
+  @override
+  Widget build(BuildContext context) {
+    if (!Session.of(context).featureOn('match_of_day')) return const SizedBox.shrink();
+    final future = _match ??= _api.dailyMatch();
+    return Padding(
+      padding: widget.padding,
+      child: ZPanel(
+        title: tr(context, 'Match du jour', 'Daily match'),
+        child: FutureBuilder<DailyMatch>(
+          future: future,
+          builder: (context, snap) {
+            if (snap.connectionState != ConnectionState.done) return const Skeleton(height: 420, radius: 22);
+            if (snap.hasError) return _WhiteNote(icon: Icons.wifi_off_rounded, text: friendlyError(snap.error!));
+            final m = snap.data!;
+            if (m.status == 'done') {
+              return _WhiteNote(
+                icon: Icons.check_circle_outline_rounded,
+                text: tr(
+                  context,
+                  'Vous avez répondu à la suggestion du jour. Une nouvelle vous attend demain.',
+                  'You answered today’s suggestion. A new one awaits you tomorrow.',
+                ),
+              );
+            }
+            final p = m.profile;
+            if (!m.ready || p == null) {
+              return _WhiteNote(
+                icon: Icons.hourglass_empty_rounded,
+                text: tr(
+                  context,
+                  'Pas de suggestion aujourd’hui : aucun profil vérifié ne correspond encore à vos préférences.',
+                  'No suggestion today: no verified profile matches your preferences yet.',
+                ),
+              );
+            }
+            return _DailyMatchCard(
+              profile: p,
+              shared: m.sharedInterests,
+              busy: _acting,
+              onLike: () => _likeOrPass(p, like: true),
+              onPass: () => _likeOrPass(p, like: false),
+              onOpen: () => openProfileWithActions(context, p, heroTag: 'match-du-jour-${p.id}'),
+            );
+          },
+        ),
+      ),
+    );
   }
+}
+
+// ── Chaque jour : surprise et défis ─────────────────────────────────────────────────────────────────────────
+
+/// « Chaque jour » : la surprise (chances réelles affichées avant l'ouverture, tirage fait par le serveur) et les
+/// défis du jour. Chaque partie n'apparaît que si sa fonction est active (`surprise`, `challenge`).
+class DailyRitualsPanel extends StatefulWidget {
+  const DailyRitualsPanel({super.key, this.reloadToken = 0, this.padding = EdgeInsets.zero});
+  final int reloadToken;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  State<DailyRitualsPanel> createState() => _DailyRitualsPanelState();
+}
+
+class _DailyRitualsPanelState extends State<DailyRitualsPanel> {
+  late final Zaya2Api _api = Zaya2Api.of(context);
+  Future<(String, List<ChallengeItem>)>? _challenges;
+  Future<List<SurpriseOdd>>? _odds;
+  SurpriseResult? _surprise;
+  bool _opening = false;
+
+  @override
+  void didUpdateWidget(covariant DailyRitualsPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.reloadToken != widget.reloadToken && _challenges != null) _challenges = _api.challenges();
+  }
+
+  Future<void> _push(Widget screen) => Navigator.of(context).push(zRoute<void>(screen));
 
   Future<void> _openSurprise() async {
     if (_opening) return;
@@ -109,50 +189,6 @@ class _ZayaHubScreenState extends State<ZayaHubScreen> {
     }
   }
 
-  Future<void> _likeOrPass(DiscoveryProfile p, {required bool like}) async {
-    if (_acting) return;
-    setState(() => _acting = true);
-    final repo = _api.repo;
-    try {
-      if (like) {
-        final r = await repo.like(p.id);
-        if (!mounted) return;
-        switch (r.status) {
-          case LikeStatus.matched:
-            showZayaSnack(
-              context,
-              tr(context, 'C’est un match avec ${p.displayName} !', 'It’s a match with ${p.displayName}!'),
-            );
-          case LikeStatus.quotaReached:
-            showZayaSnack(
-              context,
-              tr(context, 'Plus de swipes pour le moment.', 'No swipes left for now.'),
-              error: true,
-            );
-          case LikeStatus.liked:
-          case LikeStatus.alreadyLiked:
-            showZayaSnack(
-              context,
-              tr(context, 'Intérêt envoyé à ${p.displayName}.', 'Interest sent to ${p.displayName}.'),
-            );
-          case LikeStatus.blocked:
-            break;
-        }
-      } else {
-        await repo.pass(p.id);
-      }
-      if (mounted) {
-        setState(() {
-          _match = _api.dailyMatch();
-        });
-      }
-    } catch (e) {
-      if (mounted) showZayaSnack(context, friendlyError(e), error: true);
-    } finally {
-      if (mounted) setState(() => _acting = false);
-    }
-  }
-
   Future<void> _claim(ChallengeItem c) async {
     try {
       final reward = await _api.claimChallenge(c.code);
@@ -164,195 +200,35 @@ class _ZayaHubScreenState extends State<ZayaHubScreen> {
             ? tr(context, 'Défi validé : +$reward swipes', 'Challenge completed: +$reward swipes')
             : tr(context, 'Défi validé, bravo !', 'Challenge completed, well done!'),
       );
-      setState(() {
-        _challenges = _api.challenges();
-      });
+      setState(() => _challenges = _api.challenges());
     } catch (e) {
       if (mounted) showZayaSnack(context, friendlyError(e), error: true);
     }
   }
 
-  Future<void> _push(Widget screen) => Navigator.of(context).push(zRoute<void>(screen));
-
-  Future<void> _openPreferences() async {
-    final feed = Session.read(context).feed;
-    final changed = await Navigator.of(context).push<bool>(zRoute<bool>(const PreferencesScreen()));
-    if (changed == true) feed.load();
-  }
-
   @override
   Widget build(BuildContext context) {
     final session = Session.of(context);
-    final me = session.me;
-    final daily = _on('surprise') || _on('challenge');
-    var i = 0;
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: !widget.asTab,
-        toolbarHeight: 60,
-        title: Text(
-          'Foyer',
-          style: GoogleFonts.sora(fontSize: 24, fontWeight: FontWeight.w700, color: ZColors.ink),
-        ),
-        actions: [if (widget.asTab) const ZTopActions(), const SizedBox(width: 4)],
-      ),
-      body: RefreshIndicator(
-        color: ZColors.brand,
-        onRefresh: _reload,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(16, 0, 16, 28 + MediaQuery.paddingOf(context).bottom),
+    final surprise = session.featureOn('surprise');
+    final challenge = session.featureOn('challenge');
+    if (!surprise && !challenge) return const SizedBox.shrink();
+    if (surprise) _odds ??= _api.surpriseOdds();
+    if (challenge) _challenges ??= _api.challenges();
+    return Padding(
+      padding: widget.padding,
+      child: ZPanel(
+        title: tr(context, 'Chaque jour', 'Every day'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(2, 0, 2, 16),
-              child: Text(
-                tr(
-                  context,
-                  'Avancer pas à pas, et sereinement, vers le mariage.',
-                  'Move forward, step by step and calmly, towards marriage.',
-                ),
-                style: GoogleFonts.inter(fontSize: 14.5, color: ZColors.muted, height: 1.4),
-              ),
-            ),
-            if (me != null)
-              FadeSlideIn(
-                index: i++,
-                child: _JourneyPanel(me: me, onOpen: _push),
-              ),
-            if (_on('match_of_day')) ...[
-              const SizedBox(height: 14),
-              FadeSlideIn(
-                index: i++,
-                child: ZPanel(title: tr(context, 'Match du jour', 'Daily match'), child: _dailyMatch()),
-              ),
-            ],
-            const SizedBox(height: 14),
-            FadeSlideIn(
-              index: i++,
-              child: ZPanel(
-                title: tr(context, 'Rubriques', 'Sections'),
-                child: _RubricGrid(
-                  tiles: [
-                    _Rubric(
-                      icon: Icons.diamond_outlined,
-                      color: ZColors.blush,
-                      title: tr(context, 'Projet de mariage', 'Marriage plans'),
-                      subtitle: tr(context, 'Vos intentions, à votre rythme', 'Your intentions, at your pace'),
-                      onTap: () => _push(const MarriageIntentionsScreen()),
-                    ),
-                    _Rubric(
-                      icon: Icons.tune_rounded,
-                      color: ZColors.sky,
-                      title: tr(context, 'Ce que je recherche', 'What I’m looking for'),
-                      subtitle: tr(context, 'Âge, ville, confession…', 'Age, city, faith…'),
-                      onTap: _openPreferences,
-                    ),
-                    if (_on('questions'))
-                      _Rubric(
-                        icon: Icons.forum_outlined,
-                        color: ZColors.mint,
-                        title: tr(context, 'Mieux se connaître', 'Get to know each other'),
-                        subtitle: tr(context, 'Des questions sur la vie à deux', 'Questions about life together'),
-                        onTap: () => _push(const QuestionsScreen()),
-                      ),
-                    _Rubric(
-                      icon: Icons.event_outlined,
-                      color: ZColors.lilac,
-                      title: tr(context, 'Événements', 'Events'),
-                      subtitle: tr(context, 'Les rendez-vous publiés par ZAYA', 'Gatherings published by ZAYA'),
-                      onTap: () => _push(
-                        Scaffold(
-                          appBar: AppBar(title: Text(context.s.eventCategoryAll)),
-                          body: const EventsTab(),
-                        ),
-                      ),
-                    ),
-                    _Rubric(
-                      icon: Icons.person_add_alt_1_rounded,
-                      color: ZColors.peach,
-                      title: tr(context, 'Inviter un proche', 'Invite someone'),
-                      subtitle: tr(context, 'Partager ZAYA avec votre entourage', 'Share ZAYA with your circle'),
-                      onTap: () => _on('invitation') ? _push(const InvitationScreen()) : inviteToZaya(context),
-                    ),
-                    _Rubric(
-                      icon: Icons.health_and_safety_outlined,
-                      color: ZColors.lemon,
-                      title: tr(context, 'Conseils et sécurité', 'Tips and safety'),
-                      subtitle: tr(context, 'Se rencontrer en confiance', 'Meet with confidence'),
-                      onTap: () => _push(const SafetyTipsScreen()),
-                    ),
-                    if (_on('pulse'))
-                      _Rubric(
-                        icon: Icons.bolt_rounded,
-                        color: ZColors.sandDeep,
-                        title: 'Pulse',
-                        subtitle: tr(context, 'Nouveaux membres et activité', 'New members and activity'),
-                        onTap: () => _push(const PulseScreen()),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            if (daily) ...[
-              const SizedBox(height: 14),
-              FadeSlideIn(
-                index: i++,
-                child: ZPanel(
-                  title: tr(context, 'Chaque jour', 'Every day'),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (_on('surprise')) _surpriseCard(),
-                      if (_on('surprise') && _on('challenge')) const SizedBox(height: 10),
-                      if (_on('challenge')) _challengesCard(),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+            if (surprise) _surpriseCard(),
+            if (surprise && challenge) const SizedBox(height: 10),
+            if (challenge) _challengesCard(),
           ],
         ),
       ),
     );
   }
-
-  Widget _dailyMatch() => FutureBuilder<DailyMatch>(
-    future: _match,
-    builder: (context, snap) {
-      if (snap.connectionState != ConnectionState.done) return const Skeleton(height: 420, radius: 22);
-      if (snap.hasError) return _WhiteNote(icon: Icons.wifi_off_rounded, text: friendlyError(snap.error!));
-      final m = snap.data!;
-      if (m.status == 'done') {
-        return _WhiteNote(
-          icon: Icons.check_circle_outline_rounded,
-          text: tr(
-            context,
-            'Vous avez répondu à la suggestion du jour. Une nouvelle vous attend demain.',
-            'You answered today’s suggestion. A new one awaits you tomorrow.',
-          ),
-        );
-      }
-      final p = m.profile;
-      if (!m.ready || p == null) {
-        return _WhiteNote(
-          icon: Icons.hourglass_empty_rounded,
-          text: tr(
-            context,
-            'Pas de suggestion aujourd’hui : aucun profil vérifié ne correspond encore à vos préférences.',
-            'No suggestion today: no verified profile matches your preferences yet.',
-          ),
-        );
-      }
-      return _DailyMatchCard(
-        profile: p,
-        shared: m.sharedInterests,
-        busy: _acting,
-        onLike: () => _likeOrPass(p, like: true),
-        onPass: () => _likeOrPass(p, like: false),
-        onOpen: () => _push(ProfileDetailScreen(userId: p.id, name: p.displayName)),
-      );
-    },
-  );
 
   Widget _surpriseCard() {
     final s = _surprise;
@@ -532,11 +408,15 @@ class _Step {
   final Widget Function() open;
 }
 
-/// « Votre parcours » : étapes calculées sur le profil réel. Une fois toutes faites, une seule ligne de félicitations.
-class _JourneyPanel extends StatelessWidget {
-  const _JourneyPanel({required this.me, required this.onOpen});
+/// « Votre parcours » (onglet Profil) : étapes calculées sur le profil réel. Une fois toutes faites, une seule ligne
+/// de félicitations, ou rien avec [hideWhenDone].
+class JourneyPanel extends StatelessWidget {
+  const JourneyPanel({super.key, required this.me, this.hideWhenDone = false, this.padding = EdgeInsets.zero});
   final MyProfile me;
-  final Future<void> Function(Widget screen) onOpen;
+  final bool hideWhenDone;
+
+  /// Marge autour du panneau, appliquée seulement quand il est affiché.
+  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
@@ -589,26 +469,34 @@ class _JourneyPanel extends StatelessWidget {
     ];
     final done = steps.where((s) => s.done).length;
     if (done == steps.length) {
-      return ZPanel(
-        color: ZColors.mint,
-        child: Row(
-          children: [
-            const ZFlatIllustration(icon: Icons.check_rounded, size: 46),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                tr(
-                  context,
-                  'Votre profil est prêt. Les membres sérieux savent qui vous êtes et ce que vous cherchez.',
-                  'Your profile is ready. Serious members know who you are and what you are looking for.',
+      if (hideWhenDone) return const SizedBox.shrink();
+      return Padding(
+        padding: padding,
+        child: ZPanel(
+          color: ZColors.mint,
+          child: Row(
+            children: [
+              const ZFlatIllustration(icon: Icons.check_rounded, size: 46),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  tr(
+                    context,
+                    'Votre profil est prêt. Les membres sérieux savent qui vous êtes et ce que vous cherchez.',
+                    'Your profile is ready. Serious members know who you are and what you are looking for.',
+                  ),
+                  style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600, color: ZColors.ink, height: 1.4),
                 ),
-                style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600, color: ZColors.ink, height: 1.4),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
     }
+    return Padding(padding: padding, child: _journey(context, steps, done));
+  }
+
+  Widget _journey(BuildContext context, List<_Step> steps, int done) {
     return ZPanel(
       title: tr(context, 'Votre parcours', 'Your journey'),
       subtitle: tr(
@@ -668,7 +556,11 @@ class _JourneyPanel extends StatelessWidget {
               children: [
                 for (var i = 0; i < steps.length; i++) ...[
                   if (i > 0) const Divider(height: 1, indent: 66),
-                  _StepRow(step: steps[i], number: i + 1, onTap: () => onOpen(steps[i].open())),
+                  _StepRow(
+                    step: steps[i],
+                    number: i + 1,
+                    onTap: () => Navigator.of(context).push(zRoute<void>(steps[i].open())),
+                  ),
                 ],
               ],
             ),
@@ -730,6 +622,44 @@ class _StepRow extends StatelessWidget {
       ),
     ),
   );
+}
+
+// ── Affinités : mieux se connaître ─────────────────────────────────────────────────────────────────────────
+
+/// « Mieux se connaître » (questions sur la vie à deux) et Pulse, dans l'onglet Affinités. Invisible si les deux
+/// fonctions sont coupées côté serveur.
+class AffinityRubrics extends StatelessWidget {
+  const AffinityRubrics({super.key, this.padding = EdgeInsets.zero});
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final session = Session.of(context);
+    Future<void> push(Widget screen) => Navigator.of(context).push(zRoute<void>(screen));
+    final tiles = <_Rubric>[
+      if (session.featureOn('questions'))
+        _Rubric(
+          icon: Icons.forum_outlined,
+          color: ZColors.mint,
+          title: tr(context, 'Mieux se connaître', 'Get to know each other'),
+          subtitle: tr(context, 'Des questions sur la vie à deux', 'Questions about life together'),
+          onTap: () => push(const QuestionsScreen()),
+        ),
+      if (session.featureOn('pulse'))
+        _Rubric(
+          icon: Icons.bolt_rounded,
+          color: ZColors.sandDeep,
+          title: 'Pulse',
+          subtitle: tr(context, 'Nouveaux membres et activité', 'New members and activity'),
+          onTap: () => push(const PulseScreen()),
+        ),
+    ];
+    if (tiles.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: padding,
+      child: _RubricGrid(tiles: tiles),
+    );
+  }
 }
 
 // ── Rubriques ───────────────────────────────────────────────────────────────────────────────────────────────

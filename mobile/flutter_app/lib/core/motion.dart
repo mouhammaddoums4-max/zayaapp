@@ -1,3 +1,6 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import 'theme.dart';
@@ -17,6 +20,14 @@ class ZMotion {
   static const Curve spring = Curves.easeOutQuart;
 
   static bool reduced(BuildContext context) => MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+
+  /// Boucles d'ambiance sans fin (bulles de cœurs, halo du Boost, cœur du chargement). Les tests les coupent : une
+  /// boucle infinie empêcherait l'écran de se stabiliser (pumpAndSettle).
+  static bool ambientAnimations = !_underFlutterTest;
+  static final bool _underFlutterTest = !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
+
+  /// Vrai si une boucle d'ambiance peut tourner : interrupteur actif et animations non réduites par le téléphone.
+  static bool ambient(BuildContext context) => ambientAnimations && !reduced(context);
 
   static Duration of(BuildContext context, Duration duration) => reduced(context) ? Duration.zero : duration;
 

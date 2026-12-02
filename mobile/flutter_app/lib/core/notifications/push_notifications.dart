@@ -17,6 +17,10 @@ class PushNotifications with WidgetsBindingObserver {
   StreamSubscription<String>? _tokenSubscription;
   bool _ready = false;
   bool _starting = false;
+
+  /// Une inscription demandée pendant qu'une autre est en cours (changement de compte, retour au premier plan)
+  /// est rejouée à la fin : le téléphone ne reste jamais attaché au compte précédent.
+  bool _resyncRequested = false;
   String? _registeredUserId;
   String? _registeredToken;
 
@@ -99,7 +103,12 @@ class PushNotifications with WidgetsBindingObserver {
   Future<void> _enableForSignedInUser() async {
     final db = _db;
     final userId = db?.auth.currentUser?.id;
-    if (db == null || userId == null || _ready || _starting) return;
+    if (db == null || userId == null) return;
+    if (_starting) {
+      _resyncRequested = true;
+      return;
+    }
+    if (_ready) return _syncToken();
     _starting = true;
     try {
       await _ensureFirebase();
@@ -116,14 +125,18 @@ class PushNotifications with WidgetsBindingObserver {
       // Une panne de notifications ne doit jamais empêcher l'ouverture de l'application.
       debugPrint('ZAYA push initialization failed (${error.runtimeType}).');
     } finally {
-      _starting = false;
+      _finishRun();
     }
   }
 
   /// Répare aussi l'inscription au démarrage de session et à chaque retour au premier plan.
   Future<void> _syncToken() async {
     final db = _db;
-    if (db == null || db.auth.currentUser == null || _starting) return;
+    if (db == null || db.auth.currentUser == null) return;
+    if (_starting) {
+      _resyncRequested = true;
+      return;
+    }
     _starting = true;
     try {
       await _ensureFirebase();
@@ -140,8 +153,15 @@ class PushNotifications with WidgetsBindingObserver {
       // L'échec réseau est réessayé à la prochaine reprise de l'application.
       debugPrint('ZAYA push token sync failed (${error.runtimeType}).');
     } finally {
-      _starting = false;
+      _finishRun();
     }
+  }
+
+  void _finishRun() {
+    _starting = false;
+    if (!_resyncRequested) return;
+    _resyncRequested = false;
+    if (_db?.auth.currentUser != null) unawaited(_syncToken());
   }
 
   Future<void> _saveToken(String? token) async {
@@ -155,6 +175,9 @@ class PushNotifications with WidgetsBindingObserver {
           .timeout(const Duration(seconds: 15));
       _registeredUserId = userId;
       _registeredToken = token;
+      // Compte changé pendant l'envoi : le jeton est aussitôt rattaché au compte maintenant connecté.
+      final current = db.auth.currentUser?.id;
+      if (current != null && current != userId) _resyncRequested = true;
     } catch (error) {
       // Les notifications restent facultatives si la migration serveur n'est pas encore appliquée.
       debugPrint('ZAYA push token registration failed (${error.runtimeType}).');

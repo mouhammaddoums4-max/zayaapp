@@ -238,7 +238,7 @@ void main() {
     expect(find.text(nextName), findsNothing);
 
     // ── Explorer : les likes reçus sont en tête. Le compteur est gratuit, l'identité ne l'est pas.
-    await tapText(tester, 'Accueil');
+    await tapText(tester, 'Explorer');
     expect(find.text('Tous les profils'), findsOneWidget);
     await tapText(tester, '1 personne a aimé votre profil');
     expect(find.text('Profil masqué'), findsOneWidget);
@@ -330,7 +330,8 @@ void main() {
     await settle(tester);
     await finishOnboarding(tester);
 
-    await tapText(tester, 'Communauté');
+    // 02/12/2026 : la communauté est l'onglet Foyer.
+    await tapText(tester, 'Foyer');
     expect(find.textContaining('Bienvenue dans la communauté'), findsOneWidget);
     // Appui direct (le bouton est visible) : ensureVisible ferait défiler le fil vers le bas.
     await tester.tap(find.text('J’ai compris'));

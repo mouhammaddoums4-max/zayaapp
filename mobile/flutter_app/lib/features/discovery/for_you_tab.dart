@@ -14,6 +14,7 @@ import '../../data/repository.dart';
 import '../boost/boost_button.dart';
 import '../premium/premium_screens.dart';
 import '../profile/verification_screen.dart';
+import '../zaya2/zaya_panels.dart';
 import 'like_actions.dart';
 import 'profile_detail_screen.dart';
 import 'profile_widgets.dart';
@@ -38,6 +39,9 @@ class _ForYouTabState extends State<ForYouTab> {
   late Future<_ActivitySectionData> _onlineNow;
   StreamSubscription<String>? _signals;
   bool _sendingFlower = false;
+
+  /// Relance le match du jour, la surprise et les défis quand le membre tire pour actualiser.
+  int _panelsReload = 0;
 
   @override
   void initState() {
@@ -135,7 +139,10 @@ class _ForYouTabState extends State<ForYouTab> {
   }
 
   Future<void> _reload() async {
-    setState(_loadSections);
+    setState(() {
+      _loadSections();
+      _panelsReload++;
+    });
     await Future.wait<Object?>([_visited, _liked, _newMembers, _complimentCandidates, _onlineNow]);
   }
 
@@ -224,49 +231,7 @@ class _ForYouTabState extends State<ForYouTab> {
     }
   }
 
-  Future<String?> _composeFlowerCompliment() async {
-    final controller = TextEditingController();
-    try {
-      return await showDialog<String>(
-        context: context,
-        builder: (dialogContext) => StatefulBuilder(
-          builder: (dialogContext, setDialogState) => AlertDialog(
-            icon: const Icon(Icons.local_florist_rounded, color: ZColors.premium),
-            title: Text(dialogContext.s.flowerComplimentTitle),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(dialogContext.s.flowerComplimentHint),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: controller,
-                  autofocus: true,
-                  minLines: 2,
-                  maxLines: 4,
-                  maxLength: 160,
-                  textCapitalization: TextCapitalization.sentences,
-                  onChanged: (_) => setDialogState(() {}),
-                  decoration: const InputDecoration(border: OutlineInputBorder()),
-                ),
-              ],
-            ),
-            actions: [
-              FilledButton.icon(
-                onPressed: controller.text.trim().isEmpty
-                    ? null
-                    : () => Navigator.of(dialogContext).pop(controller.text.trim()),
-                icon: const Icon(Icons.local_florist_rounded),
-                label: Text(dialogContext.s.flowerComplimentAction),
-              ),
-            ],
-          ),
-        ),
-      );
-    } finally {
-      controller.dispose();
-    }
-  }
+  Future<String?> _composeFlowerCompliment() => composeFlowerCompliment(context);
 
   @override
   Widget build(BuildContext context) => RefreshIndicator(
@@ -280,6 +245,8 @@ class _ForYouTabState extends State<ForYouTab> {
       padding: EdgeInsets.fromLTRB(16, 14, 16, 24 + MediaQuery.paddingOf(context).bottom),
       children: [
         _onlineNowBlock(),
+        // Rubriques venues de l'ancien Foyer (02/12/2026) : le match du jour, puis surprise et défis.
+        DailyMatchPanel(reloadToken: _panelsReload, padding: const EdgeInsets.only(bottom: 20)),
         _recentProfilesBlock(),
         _activityRow(
           title: context.s.exploreNewMembersTitle,
@@ -288,6 +255,7 @@ class _ForYouTabState extends State<ForYouTab> {
           onSeeMore: () =>
               _newMembers.then((data) => _showAllActivityProfiles(context.s.exploreNewMembersTitle, data.profiles)),
         ),
+        DailyRitualsPanel(reloadToken: _panelsReload, padding: const EdgeInsets.only(bottom: 20)),
         _visibilityCard(),
         _premiumTeaser(),
         _activityRow(

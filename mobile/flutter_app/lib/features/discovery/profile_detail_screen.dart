@@ -7,6 +7,7 @@ import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/models.dart';
+import '../chat/chat_screen.dart';
 import '../profile/verification_screen.dart';
 import '../premium/premium_screens.dart';
 import '../safety/safety_sheets.dart';
@@ -26,6 +27,7 @@ class ProfileDetailScreen extends StatefulWidget {
     this.preview,
     this.heroTag,
     this.showActions = false,
+    this.showCompliment = false,
   });
 
   final String userId;
@@ -33,6 +35,9 @@ class ProfileDetailScreen extends StatefulWidget {
   final DiscoveryProfile? preview;
   final String? heroTag;
   final bool showActions;
+
+  /// Ajoute « Compliment » entre Passer et Aimer (fiche ouverte depuis le Foyer) : l'écran renvoie `'compliment'`.
+  final bool showCompliment;
 
   @override
   State<ProfileDetailScreen> createState() => _ProfileDetailScreenState();
@@ -85,25 +90,28 @@ class _ProfileDetailScreenState extends State<ProfileDetailScreen> {
       context: context,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(
-            leading: const Icon(Icons.flag_outlined, color: ZColors.danger),
-            title: Text('Signaler $name'),
-            onTap: () {
-              Navigator.of(sheetContext).pop();
-              showReportSheet(context, userId: widget.userId, name: name, reportContext: 'profile');
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.block, color: ZColors.danger),
-            title: Text('Bloquer $name'),
-            onTap: () async {
-              Navigator.of(sheetContext).pop();
-              final navigator = Navigator.of(context);
-              if (await confirmBlock(context, userId: widget.userId, name: name)) navigator.pop('blocked');
-            },
-          ),
-        ]),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.flag_outlined, color: ZColors.danger),
+              title: Text('Signaler $name'),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                showReportSheet(context, userId: widget.userId, name: name, reportContext: 'profile');
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.block, color: ZColors.danger),
+              title: Text('Bloquer $name'),
+              onTap: () async {
+                Navigator.of(sheetContext).pop();
+                final navigator = Navigator.of(context);
+                if (await confirmBlock(context, userId: widget.userId, name: name)) navigator.pop('blocked');
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -116,55 +124,72 @@ class _ProfileDetailScreenState extends State<ProfileDetailScreen> {
     if (detail == null) return;
     final visible = PhotoViewerScreen.viewable(detail.photos);
     if (visible.isEmpty) return;
-    Navigator.of(context).push(zRoute<void>(PhotoViewerScreen(
-      name: detail.base.displayName,
-      photos: detail.photos,
-      initialPhotoId: visible[_photoIndex.clamp(0, visible.length - 1)].id,
-      onUnlock: _openPremium,
-    )));
+    Navigator.of(context).push(
+      zRoute<void>(
+        PhotoViewerScreen(
+          name: detail.base.displayName,
+          photos: detail.photos,
+          initialPhotoId: visible[_photoIndex.clamp(0, visible.length - 1)].id,
+          onUnlock: _openPremium,
+        ),
+      ),
+    );
   }
 
   /// En-tête : photos qui défilent, voile, puis nom, âge, badges et principales informations.
   Widget _header(String name, DiscoveryProfile? base) {
     final detail = _detail;
     final top = MediaQuery.paddingOf(context).top;
-    return Stack(fit: StackFit.expand, children: [
-      ProfilePhotoPager(
-        name: name,
-        photos: detail?.photos ?? const <ProfilePhoto>[],
-        fallbackPath: base?.photoPath,
-        heroTag: widget.heroTag,
-        swipeable: true,
-        topInset: top + 4,
-        onUnlock: _openPremium,
-        onIndexChanged: (i) => _photoIndex = i,
-      ),
-      const IgnorePointer(child: PhotoScrim(start: 0.5)),
-      Positioned(
-        left: 20,
-        right: 20,
-        bottom: 20,
-        child: IgnorePointer(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            if (base != null) ...[
-              Builder(builder: (context) {
-                final badges = profileCoverBadges(Session.of(context).me, base);
-                if (badges.isEmpty) return const SizedBox.shrink();
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Wrap(spacing: 6, runSpacing: 6, children: badges),
-                );
-              }),
-            ],
-            Row(children: [
-              Flexible(child: ProfileNameAge(name: name, age: base?.age, size: 30)),
-              if (base?.isVerified ?? false) ...[const SizedBox(width: 8), const VerifiedBadge(size: 24)],
-            ]),
-            if (base != null) ProfileCoverLines(profile: base),
-          ]),
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ProfilePhotoPager(
+          name: name,
+          photos: detail?.photos ?? const <ProfilePhoto>[],
+          fallbackPath: base?.photoPath,
+          heroTag: widget.heroTag,
+          swipeable: true,
+          topInset: top + 4,
+          onUnlock: _openPremium,
+          onIndexChanged: (i) => _photoIndex = i,
         ),
-      ),
-    ]);
+        const IgnorePointer(child: PhotoScrim(start: 0.5)),
+        Positioned(
+          left: 20,
+          right: 20,
+          bottom: 20,
+          child: IgnorePointer(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (base != null) ...[
+                  Builder(
+                    builder: (context) {
+                      final badges = profileCoverBadges(Session.of(context).me, base);
+                      if (badges.isEmpty) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Wrap(spacing: 6, runSpacing: 6, children: badges),
+                      );
+                    },
+                  ),
+                ],
+                Row(
+                  children: [
+                    Flexible(
+                      child: ProfileNameAge(name: name, age: base?.age, size: 30),
+                    ),
+                    if (base?.isVerified ?? false) ...[const SizedBox(width: 8), const VerifiedBadge(size: 24)],
+                  ],
+                ),
+                if (base != null) ProfileCoverLines(profile: base),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   @override
@@ -173,76 +198,129 @@ class _ProfileDetailScreenState extends State<ProfileDetailScreen> {
     final base = detail?.base ?? widget.preview;
     final name = base?.displayName ?? widget.name;
     final canZoom = detail != null && PhotoViewerScreen.viewable(detail.photos).isNotEmpty;
-    final showActionBar = widget.showActions || Session.of(context).me?.isVerified != true;
+    // Match déjà confirmé (demande du propriétaire, 02/12/2026) : plus d'Aimer, de Passer ni de Compliment sur sa
+    // fiche ; un seul bouton ouvre la conversation. Le serveur renvoie `matched` avec le profil.
+    final matched = detail?.matched == true;
+    final showActionBar = !matched && (widget.showActions || Session.of(context).me?.isVerified != true);
     return Scaffold(
       backgroundColor: ZColors.bg,
-      body: Stack(children: [
-        CustomScrollView(slivers: [
-          SliverAppBar(
-            pinned: true,
-            expandedHeight: MediaQuery.of(context).size.height * 0.62,
-            backgroundColor: const Color(0xFF111114),
-            foregroundColor: Colors.white,
-            automaticallyImplyLeading: false,
-            leading: Padding(
-              padding: const EdgeInsets.only(left: 8),
-              child:
-                  _RoundIconButton(icon: Icons.arrow_back, tooltip: 'Retour', onTap: () => Navigator.of(context).pop()),
-            ),
-            actions: [
-              if (canZoom) ...[
-                _RoundIconButton(icon: Icons.zoom_out_map, tooltip: 'Agrandir les photos', onTap: _openPhotos),
-                const SizedBox(width: 6),
-              ],
-              _RoundIconButton(icon: Icons.more_horiz, tooltip: 'Signaler ou bloquer', onTap: () => _openMenu(name)),
-              const SizedBox(width: 8),
+      body: Stack(
+        children: [
+          CustomScrollView(
+            slivers: [
+              SliverAppBar(
+                pinned: true,
+                expandedHeight: MediaQuery.of(context).size.height * 0.62,
+                backgroundColor: const Color(0xFF111114),
+                foregroundColor: Colors.white,
+                automaticallyImplyLeading: false,
+                leading: Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: _RoundIconButton(
+                    icon: Icons.arrow_back,
+                    tooltip: 'Retour',
+                    onTap: () => Navigator.of(context).pop(),
+                  ),
+                ),
+                actions: [
+                  if (canZoom) ...[
+                    _RoundIconButton(icon: Icons.zoom_out_map, tooltip: 'Agrandir les photos', onTap: _openPhotos),
+                    const SizedBox(width: 6),
+                  ],
+                  _RoundIconButton(
+                    icon: Icons.more_horiz,
+                    tooltip: 'Signaler ou bloquer',
+                    onTap: () => _openMenu(name),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                flexibleSpace: FlexibleSpaceBar(background: _header(name, base)),
+              ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(20, 20, 20, matched ? 160 : (showActionBar ? 124 : 32)),
+                  child: base == null
+                      ? _placeholder()
+                      : ProfileInfoSections(base: base, detail: detail, error: _error, onRetry: _load),
+                ),
+              ),
             ],
-            flexibleSpace: FlexibleSpaceBar(background: _header(name, base)),
           ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(20, 20, 20, showActionBar ? 124 : 32),
-              child: base == null
-                  ? _placeholder()
-                  : ProfileInfoSections(base: base, detail: detail, error: _error, onRetry: _load),
+          if (matched)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: _MatchedBar(name: name, onMessage: _openConversation),
             ),
-          ),
-        ]),
-        if (showActionBar)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: _ActionBar(
-              onPass: () async {
-                if (!await requireVerifiedProfile(context)) return;
-                Navigator.of(context).pop('pass');
-              },
-              onLike: () async {
-                if (!await requireVerifiedProfile(context)) return;
-                Navigator.of(context).pop('like');
-              },
+          if (showActionBar)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: _ActionBar(
+                onPass: () async {
+                  if (!await requireVerifiedProfile(context)) return;
+                  Navigator.of(context).pop('pass');
+                },
+                onLike: () async {
+                  if (!await requireVerifiedProfile(context)) return;
+                  Navigator.of(context).pop('like');
+                },
+                onCompliment: widget.showCompliment
+                    ? () async {
+                        if (!await requireVerifiedProfile(context)) return;
+                        Navigator.of(context).pop('compliment');
+                      }
+                    : null,
+              ),
             ),
-          ),
-      ]),
+        ],
+      ),
     );
+  }
+
+  /// Ouvre la conversation du match. Depuis une conversation, la fiche se ferme simplement pour y revenir.
+  Future<void> _openConversation() async {
+    final navigator = Navigator.of(context);
+    final repo = Session.read(context).repo;
+    try {
+      final matches = await repo.matches();
+      if (!mounted) return;
+      MatchSummary? match;
+      for (final m in matches) {
+        if (m.userId == widget.userId) match = m;
+      }
+      if (match == null) {
+        showZayaSnack(context, 'Cette conversation n’est plus disponible.', error: true);
+        return;
+      }
+      await navigator.push(zRoute<void>(ChatScreen(match: match)));
+    } catch (e) {
+      if (mounted) showZayaSnack(context, friendlyError(e), error: true);
+    }
   }
 
   Widget _placeholder() {
     if (_error != null) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        InfoBanner(text: _error!, tone: BannerTone.danger, icon: Icons.error_outline),
-        const SizedBox(height: 12),
-        OutlinedButton(onPressed: _load, child: const Text('Réessayer')),
-      ]);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InfoBanner(text: _error!, tone: BannerTone.danger, icon: Icons.error_outline),
+          const SizedBox(height: 12),
+          OutlinedButton(onPressed: _load, child: const Text('Réessayer')),
+        ],
+      );
     }
-    return const Column(children: [
-      Skeleton(height: 90),
-      SizedBox(height: 14),
-      Skeleton(height: 60),
-      SizedBox(height: 14),
-      Skeleton(height: 120),
-    ]);
+    return const Column(
+      children: [
+        Skeleton(height: 90),
+        SizedBox(height: 14),
+        Skeleton(height: 60),
+        SizedBox(height: 14),
+        Skeleton(height: 120),
+      ],
+    );
   }
 }
 
@@ -254,22 +332,70 @@ class _RoundIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: IconButton(
-          style: IconButton.styleFrom(backgroundColor: Colors.black.withValues(alpha: 0.35)),
-          icon: Icon(icon, color: Colors.white),
-          tooltip: tooltip,
-          onPressed: onTap,
-        ),
-      );
+    child: IconButton(
+      style: IconButton.styleFrom(backgroundColor: Colors.black.withValues(alpha: 0.35)),
+      icon: Icon(icon, color: Colors.white),
+      tooltip: tooltip,
+      onPressed: onTap,
+    ),
+  );
 }
 
 /// Barre d'actions en bas de la fiche : passer ou aimer, avec les mêmes boutons animés que la carte.
 /// L'écran se ferme juste après le début de l'animation de l'appui, pour qu'on la voie ; un seul choix est pris en
 /// compte (un second appui pendant la fermeture refermerait l'écran d'en dessous).
+/// Barre du bas d'un profil déjà en match : « Vous avez un match » et le bouton de conversation.
+class _MatchedBar extends StatelessWidget {
+  const _MatchedBar({required this.name, required this.onMessage});
+  final String name;
+  final VoidCallback onMessage;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: const [0, 0.24],
+        colors: [ZColors.bg.withValues(alpha: 0), ZColors.bg],
+      ),
+    ),
+    child: SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 36, 20, 14),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.favorite_rounded, size: 16, color: ZColors.brand),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    'Vous avez un match avec $name',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(color: ZColors.ink2),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            GradientButton(label: 'Envoyer un message', icon: Icons.chat_bubble_rounded, onPressed: onMessage),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class _ActionBar extends StatefulWidget {
-  const _ActionBar({required this.onPass, required this.onLike});
+  const _ActionBar({required this.onPass, required this.onLike, this.onCompliment});
   final VoidCallback onPass;
   final VoidCallback onLike;
+  final VoidCallback? onCompliment;
 
   @override
   State<_ActionBar> createState() => _ActionBarState();
@@ -306,11 +432,19 @@ class _ActionBarState extends State<_ActionBar> {
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 30, 20, 14),
-          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            SwipeActionButton(action: SwipeAction.pass, label: 'Passer', onTap: () => _choose(widget.onPass)),
-            const SizedBox(width: 28),
-            SwipeActionButton(action: SwipeAction.like, label: 'Aimer', onTap: () => _choose(widget.onLike)),
-          ]),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SwipeActionButton(action: SwipeAction.pass, label: 'Passer', onTap: () => _choose(widget.onPass)),
+              if (widget.onCompliment case final onCompliment?) ...[
+                const SizedBox(width: 22),
+                SwipeActionButton(action: SwipeAction.flower, label: 'Compliment', onTap: () => _choose(onCompliment)),
+                const SizedBox(width: 22),
+              ] else
+                const SizedBox(width: 28),
+              SwipeActionButton(action: SwipeAction.like, label: 'Aimer', onTap: () => _choose(widget.onLike)),
+            ],
+          ),
         ),
       ),
     );

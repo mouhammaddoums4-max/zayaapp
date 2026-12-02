@@ -13,6 +13,7 @@ import '../discovery/profile_widgets.dart';
 import '../home/top_actions.dart';
 import '../zaya2/questions_screen.dart';
 import '../zaya2/zaya2_api.dart';
+import '../zaya2/zaya_panels.dart';
 
 /// « Nos affinités » (cahier des charges Affinités du 02/12/2026) : découvrir des personnes qui partagent vos
 /// valeurs, au-delà des photos.
@@ -61,14 +62,7 @@ class _AffinitiesScreenState extends State<AffinitiesScreen> {
     final session = Session.of(context);
     final me = session.me;
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 60,
-        title: Text(
-          'Nos affinités',
-          style: GoogleFonts.sora(fontSize: 24, fontWeight: FontWeight.w700, color: ZColors.ink),
-        ),
-        actions: const [ZTopActions(), SizedBox(width: 4)],
-      ),
+      appBar: AppBar(title: Text('Nos affinités'), actions: const [ZTopActions(), SizedBox(width: 4)]),
       body: RefreshIndicator(
         color: ZColors.brand,
         onRefresh: _reload,
@@ -77,6 +71,8 @@ class _AffinitiesScreenState extends State<AffinitiesScreen> {
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
           children: [
             _QuestionOfDay(future: _questions, onAnswered: () => setState(() => _questions = _api.questions())),
+            // Rubriques venues de l'ancien Foyer : questions sur la vie à deux et Pulse.
+            const AffinityRubrics(padding: EdgeInsets.only(top: 12)),
             const SizedBox(height: 22),
             _SectionTitle(
               title: 'Profils compatibles',
@@ -314,7 +310,7 @@ class _CompatCarousel extends StatefulWidget {
 class _CompatCarouselState extends State<_CompatCarousel> {
   static const _loops = 1000;
   late final PageController _pager = PageController(
-    viewportFraction: 0.56,
+    viewportFraction: 0.5,
     initialPage: widget.items.length * _loops ~/ 2,
   );
 
@@ -328,48 +324,69 @@ class _CompatCarouselState extends State<_CompatCarousel> {
   Widget build(BuildContext context) {
     final n = widget.items.length;
     final reduced = ZMotion.reduced(context);
-    return SizedBox(
-      height: 340,
-      child: PageView.builder(
-        controller: _pager,
-        itemCount: n * _loops,
-        onPageChanged: (_) => HapticFeedback.selectionClick(),
-        itemBuilder: (context, index) {
-          final item = widget.items[index % n];
-          return AnimatedBuilder(
-            animation: _pager,
-            builder: (context, child) {
-              final page = _pager.hasClients && _pager.position.haveDimensions
-                  ? _pager.page ?? _pager.initialPage.toDouble()
-                  : _pager.initialPage.toDouble();
-              final offset = (index - page).clamp(-2.0, 2.0);
-              final distance = offset.abs();
-              // Roue : rotation autour de l'axe vertical, recul en profondeur et réduction des cartes voisines.
-              final matrix = Matrix4.identity()
-                ..setEntry(3, 2, 0.0014)
-                ..rotateY(reduced ? 0 : -offset * 0.75)
-                ..scaleByDouble(1 - 0.22 * distance.clamp(0.0, 1.0), 1 - 0.22 * distance.clamp(0.0, 1.0), 1, 1);
-              return Opacity(
-                opacity: (1 - 0.45 * distance).clamp(0.25, 1.0),
-                child: Transform(alignment: Alignment.center, transform: matrix, child: child),
-              );
-            },
-            child: _CompatCard(
-              item: item,
-              onTap: () {
-                final current = (_pager.page ?? _pager.initialPage.toDouble()).round();
-                if (current != index) {
-                  _pager.animateToPage(index, duration: ZMotion.medium, curve: Curves.easeOutCubic);
-                  return;
-                }
-                openProfileWithActions(context, item.profile, heroTag: 'affinite-${item.profile.id}-$index');
-              },
+    // Le carrousel déborde jusqu'aux bords de l'écran (la liste a 16 px de marge) et s'y efface en fondu progressif :
+    // les cartes voisines ne sont plus coupées net (demande du propriétaire, 02/12/2026).
+    return LayoutBuilder(
+      builder: (context, box) {
+        final width = box.maxWidth + 32;
+        return SizedBox(
+          height: 340,
+          child: OverflowBox(
+            minWidth: width,
+            maxWidth: width,
+            child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (rect) => const LinearGradient(
+                colors: [Color(0x00FFFFFF), Color(0xFFFFFFFF), Color(0xFFFFFFFF), Color(0x00FFFFFF)],
+                stops: [0, 0.2, 0.8, 1],
+              ).createShader(rect),
+              child: _wheel(n, reduced),
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
+
+  Widget _wheel(int n, bool reduced) => PageView.builder(
+    clipBehavior: Clip.none,
+    controller: _pager,
+    itemCount: n * _loops,
+    onPageChanged: (_) => HapticFeedback.selectionClick(),
+    itemBuilder: (context, index) {
+      final item = widget.items[index % n];
+      return AnimatedBuilder(
+        animation: _pager,
+        builder: (context, child) {
+          final page = _pager.hasClients && _pager.position.haveDimensions
+              ? _pager.page ?? _pager.initialPage.toDouble()
+              : _pager.initialPage.toDouble();
+          final offset = (index - page).clamp(-2.0, 2.0);
+          final distance = offset.abs();
+          // Roue : rotation autour de l'axe vertical, recul en profondeur et réduction des cartes voisines.
+          final matrix = Matrix4.identity()
+            ..setEntry(3, 2, 0.0014)
+            ..rotateY(reduced ? 0 : -offset * 0.75)
+            ..scaleByDouble(1 - 0.22 * distance.clamp(0.0, 1.0), 1 - 0.22 * distance.clamp(0.0, 1.0), 1, 1);
+          return Opacity(
+            opacity: (1 - 0.45 * distance).clamp(0.25, 1.0),
+            child: Transform(alignment: Alignment.center, transform: matrix, child: child),
+          );
+        },
+        child: _CompatCard(
+          item: item,
+          onTap: () {
+            final current = (_pager.page ?? _pager.initialPage.toDouble()).round();
+            if (current != index) {
+              _pager.animateToPage(index, duration: ZMotion.medium, curve: Curves.easeOutCubic);
+              return;
+            }
+            openProfileWithActions(context, item.profile, heroTag: 'affinite-${item.profile.id}-$index');
+          },
+        ),
+      );
+    },
+  );
 }
 
 class _CompatCard extends StatelessWidget {

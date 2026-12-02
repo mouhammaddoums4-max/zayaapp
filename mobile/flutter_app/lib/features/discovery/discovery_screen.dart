@@ -375,49 +375,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
     await applyLikeResult(context, profile, result);
   }
 
-  Future<String?> _composeFlowerCompliment() async {
-    final controller = TextEditingController();
-    try {
-      return await showDialog<String>(
-        context: context,
-        builder: (dialogContext) => StatefulBuilder(
-          builder: (dialogContext, setDialogState) => AlertDialog(
-            icon: const Icon(Icons.local_florist_rounded, color: ZColors.premium),
-            title: Text(dialogContext.s.flowerComplimentTitle),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(dialogContext.s.flowerComplimentHint),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: controller,
-                  autofocus: true,
-                  minLines: 2,
-                  maxLines: 4,
-                  maxLength: 160,
-                  textCapitalization: TextCapitalization.sentences,
-                  onChanged: (_) => setDialogState(() {}),
-                  decoration: const InputDecoration(border: OutlineInputBorder()),
-                ),
-              ],
-            ),
-            actions: [
-              FilledButton.icon(
-                onPressed: controller.text.trim().isEmpty
-                    ? null
-                    : () => Navigator.of(dialogContext).pop(controller.text.trim()),
-                icon: const Icon(Icons.local_florist_rounded),
-                label: Text(dialogContext.s.flowerComplimentAction),
-              ),
-            ],
-          ),
-        ),
-      );
-    } finally {
-      controller.dispose();
-    }
-  }
+  Future<String?> _composeFlowerCompliment() => composeFlowerCompliment(context);
 
   void _onDragEnd(DiscoveryProfile profile, DragEndDetails details) {
     final width = MediaQuery.of(context).size.width;
@@ -496,8 +454,8 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
   void _openPremium() => Navigator.of(context).push(zRoute<void>(const PremiumScreen()));
 
   Future<void> _openFilters() async {
-    final changed = await Navigator.of(context).push<bool>(zRoute<bool>(const PreferencesScreen()));
-    if (changed == true && mounted && _locationEnabled) Session.read(context).feed.load();
+    final changed = await showDiscoveryFilters(context);
+    if (changed && mounted && _locationEnabled) Session.read(context).feed.load();
     if (mounted) _refreshFiltersState();
   }
 
@@ -993,15 +951,12 @@ class _TopBar extends StatelessWidget {
                   // Titre de l'onglet, dans une pastille de verre fumé quand il est posé sur la photo.
                   AnimatedContainer(
                     duration: ZMotion.of(context, ZMotion.medium),
-                    padding: EdgeInsets.symmetric(horizontal: onPhoto ? 16 : 4, vertical: 7),
+                    padding: EdgeInsets.symmetric(horizontal: onPhoto ? 14 : 4, vertical: 5),
                     decoration: BoxDecoration(
                       color: onPhoto ? Colors.black.withValues(alpha: 0.32) : Colors.transparent,
                       borderRadius: BorderRadius.circular(99),
                     ),
-                    child: Text(
-                      'Mariage',
-                      style: GoogleFonts.sora(fontSize: onPhoto ? 14 : 16, fontWeight: FontWeight.w700, color: fg),
-                    ),
+                    child: Text('Mariage', style: zScreenTitle(fg)),
                   ),
                   const Spacer(),
                   IconTheme.merge(
