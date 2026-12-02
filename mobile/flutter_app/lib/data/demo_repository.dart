@@ -1677,6 +1677,19 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   Future<BoostCheckout> startBoostPayment() async => throw const EventPaymentException('payment_not_configured');
 
   @override
+  Future<CreditStore> creditStore() async => CreditStore.closed;
+
+  @override
+  Future<CreditCheckout> startCreditPayment(String packCode) async =>
+      throw const EventPaymentException('payment_not_configured');
+
+  @override
+  Future<CreditSpend> spendCredits(String use) async => throw const EventPaymentException('CREDIT_INSUFFICIENT');
+
+  @override
+  Future<DateTime?> activeBoostEndsAt() async => null;
+
+  @override
   Future<void> reportPost(String postId, {required String reason, String? details}) async =>
       _community.reportPost(postId);
 

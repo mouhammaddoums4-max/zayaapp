@@ -13,7 +13,7 @@ Deno.serve((req) => {
   if (req.method !== 'GET') return new Response('Method not allowed', { status: 405 });
   const url = new URL(req.url);
   const rawReference = url.searchParams.get('reference') ?? '';
-  const reference = /^Z[EPB]-[0-9A-F]{16}$/.test(rawReference) ? rawReference : 'indisponible';
+  const reference = /^Z[EPBC]-[0-9A-F]{16}$/.test(rawReference) ? rawReference : 'indisponible';
   const status = (url.searchParams.get('status') ?? '').toUpperCase();
   const state = status === 'SUCCESS'
     ? 'Djomy a terminé son étape de paiement. ZAYA vérifie maintenant la confirmation sécurisée avant de valider votre achat.'

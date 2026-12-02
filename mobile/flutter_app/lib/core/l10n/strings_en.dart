@@ -1419,6 +1419,8 @@ class ZStringsEn extends ZStrings {
     'PROFILE_NOT_READY' => 'Your profile must be complete and approved before paying.',
     'PREMIUM_PLAN_NOT_FOUND' => 'This plan is no longer available.',
     'BOOST_PAYMENT_NOT_CONFIGURED' || 'BOOST_NOT_AVAILABLE' => 'Boost is not available right now.',
+    'CREDIT_PAYMENT_NOT_CONFIGURED' || 'CREDIT_PACK_NOT_FOUND' => 'This credit pack is not available.',
+    'CREDIT_INSUFFICIENT' => 'You do not have enough credits. Top up your credits to continue.',
     'EVENT_PAYMENT_TOO_MANY_PENDING' => 'You already have pending payments. Finish them or wait for them to expire.',
     'EVENT_PAYMENT_RATE_LIMITED' => 'Too many payment attempts. Please try again in an hour.',
     'EVENT_SOLD_OUT' => 'There are not enough seats left for this event.',

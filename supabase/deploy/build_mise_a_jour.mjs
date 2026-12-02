@@ -91,6 +91,7 @@ const marqueurs = {
   '0117_djomy_paiement_securise': "to_regclass('public.event_payment_verifications') is not null and to_regprocedure('public.djomy_settle_event_payment(text,text,text,bigint,text,text,text,text)') is not null",
   '0119_djomy_premium_sandbox': "to_regprocedure('public.djomy_settle_premium_payment(text,text,text,bigint,text,text,text,text)') is not null",
   '0122_djomy_boost_sandbox': "to_regclass('public.profile_boosts') is not null and to_regprocedure('public.djomy_create_boost_order(uuid)') is not null",
+  '0124_credits_djomy': "to_regclass('public.credit_ledger') is not null and to_regprocedure('public.credit_store()') is not null",
 };
 
 const lots = [
@@ -468,6 +469,15 @@ const lots = [
         "La mise a jour 0119 (achat Premium Djomy) doit d'abord etre appliquee."],
     ],
     migrations: ['0122_djomy_boost_sandbox'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0124_0124.sql',
+    titre: 'migration 0124 (achat de credits par Djomy sandbox, Boost paye en credits)',
+    prealable: [
+      ["to_regclass('public.profile_boosts') is null", "La mise a jour 0122 (Boost Djomy) doit d'abord etre appliquee."],
+    ],
+    migrations: ['0124_credits_djomy'],
     apres: [],
   },
 ];

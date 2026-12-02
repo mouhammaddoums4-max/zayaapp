@@ -1435,6 +1435,8 @@ class ZStringsFr extends ZStrings {
     'PROFILE_NOT_READY' => 'Ton profil doit être complet et validé avant de payer.',
     'PREMIUM_PLAN_NOT_FOUND' => 'Cette formule n’est plus disponible.',
     'BOOST_PAYMENT_NOT_CONFIGURED' || 'BOOST_NOT_AVAILABLE' => 'Le Boost n’est pas disponible pour le moment.',
+    'CREDIT_PAYMENT_NOT_CONFIGURED' || 'CREDIT_PACK_NOT_FOUND' => 'Ce pack de crédits n’est pas disponible.',
+    'CREDIT_INSUFFICIENT' => 'Tu n’as pas assez de crédits. Recharge tes crédits pour continuer.',
     'EVENT_PAYMENT_TOO_MANY_PENDING' => 'Tu as déjà des paiements en attente. Termine-les ou attends qu’ils expirent.',
     'EVENT_PAYMENT_RATE_LIMITED' => 'Trop de tentatives de paiement. Réessaie dans une heure.',
     'EVENT_SOLD_OUT' => 'Il ne reste plus assez de places pour cet événement.',

@@ -493,5 +493,51 @@ await test('Boost : profil non publiable refusé, interrupteur, statut et rembou
   assert(refund.status === 'refunded' && (await boosted(U.aicha)) === false, JSON.stringify(refund));
 });
 
+console.log('\nCrédits (0124)');
+const creditOrder = (user, pack) => svc('djomy_create_credit_order', [user, pack]);
+const balance = async (user) => (await member(user, `select credit_store() as r`)).rows[0].r.balance;
+let C1;
+await test('boutique : packs administrables, solde et coût du Boost', async () => {
+  const s = (await member(U.moussa, `select credit_store() as r`)).rows[0].r;
+  assert(s.enabled === true && s.balance === 0, JSON.stringify(s));
+  assert(s.packs.length === 3 && s.packs[1].code === 'pack_5' && s.packs[1].featured === true
+    && s.packs[1].credits === 5 && s.packs[1].price_gnf === 22500 && s.packs[1].compare_at_gnf === 25000, JSON.stringify(s.packs));
+  assert(s.uses[0].code === 'boost' && s.uses[0].cost === 1, JSON.stringify(s.uses));
+  await fails(member(null, `select credit_store()`), /permission denied/);
+});
+await test('un membre ne peut ni créer une commande ni s’ajouter des crédits', async () => {
+  await fails(member(U.moussa, `select djomy_create_credit_order($1, 'pack_1')`, [U.moussa]), /permission denied/);
+  await fails(member(U.moussa, `insert into credit_ledger (user_id, delta, reason) values ($1, 100, 'admin')`, [U.moussa]), /permission denied/);
+  await fails(member(U.moussa, `select credit_balance($1)`, [U.moussa]), /permission denied/);
+});
+await test('crédits portés au registre seulement après confirmation Djomy, une seule fois', async () => {
+  C1 = await creditOrder(U.moussa, 'pack_5');
+  assert(C1.credits === 5 && C1.total_gnf === 22500 && /^ZC-[0-9A-F]{16}$/.test(C1.reference), JSON.stringify(C1));
+  await fails(creditOrder(U.moussa, 'pack_inconnu'), /CREDIT_PACK_NOT_FOUND/);
+  await bindPremium(C1.reference, 'tx-c1-000000001');
+  assert((await settlePremium(C1.reference, 'tx-c1-000000001', 'SUCCESS', 5000, 'GNF')).reason === 'amount_mismatch');
+  assert((await balance(U.moussa)) === 0);
+  assert((await settlePremium(C1.reference, 'tx-c1-000000001', 'SUCCESS', 22500, 'GNF', 'webhook', 'evt-cred-1')).status === 'paid');
+  assert((await balance(U.moussa)) === 5);
+  assert((await settlePremium(C1.reference, 'tx-c1-000000001', 'SUCCESS', 22500, 'GNF', 'member_check')).reason === 'already_paid');
+  assert((await balance(U.moussa)) === 5, 'pas de double crédit');
+  await fails(db.query(`update credit_ledger set delta = 500`), /.+/);
+});
+await test('dépenser 1 crédit lance un Boost ; sans crédit, refus', async () => {
+  const r = (await member(U.moussa, `select spend_credits('boost') as r`)).rows[0].r;
+  assert(r.balance === 4 && r.boost_ends_at, JSON.stringify(r));
+  assert((await boosted(U.moussa)) === true);
+  await fails(member(U.moussa, `select spend_credits('fleur')`), /CREDIT_USE_UNKNOWN/);
+  await fails(member(U.fatou, `select spend_credits('boost')`), /CREDIT_INSUFFICIENT/);
+});
+await test('remboursement : les crédits achetés sont retirés', async () => {
+  const r = await settlePremium(C1.reference, 'tx-c1-000000001', 'SUCCESS', 22500, 'GNF', 'webhook', 'evt-cred-refund', 'payment.refunded');
+  assert(r.status === 'refunded', JSON.stringify(r));
+  const n = await db.query(`select coalesce(sum(delta), 0)::int as s from credit_ledger where user_id = $1`, [U.moussa]);
+  assert(n.rows[0].s === -1, `solde réel ${n.rows[0].s} (5 achetés, 1 dépensé, 5 remboursés)`);
+  assert((await balance(U.moussa)) === 0, 'le solde affiché ne descend pas sous zéro');
+  await fails(member(U.moussa, `select spend_credits('boost')`), /CREDIT_INSUFFICIENT/);
+});
+
 console.log(`\n${passed} réussis, ${failed} échoués`);
 process.exit(failed ? 1 : 0);

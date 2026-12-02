@@ -294,6 +294,17 @@ Demande du propriétaire (« active le bouton boost aussi, paiement par essai sa
 | Effet | `discovery_feed` et `discovery_feed_nearby` trient les profils boostés en premier ; toutes les conditions (filtres réciproques, blocages, incognito, historique) sont reprises à l’identique de 0052 / 0091 (seul l’ORDER BY change). Version en ligne vérifiée identique avant remplacement (empreinte md5). | Vérifié (tests : boosté en tête, blocage plus fort que le Boost). |
 | Application | Fenêtre Boost : bouton turquoise « Payer X FG » (profil vérifié), mention mode essai, « Vérifier le paiement » au retour du portail, confirmation dans la fenêtre. Interrupteur coupé ou démo : « Compris » et bandeau inchangés. | `flutter analyze` sans erreur. Appel réel : commande Boost créée (portail sandbox), statut relu. Parcours téléphone **non vérifié**. |
 
+### Crédits par Djomy sandbox et données de test Djomy — 02/12/2026
+
+Décisions du propriétaire (02/12/2026) : packs 1 crédit = 5 000 GNF ; 5 crédits = 22 500 GNF (mis en avant, prix barré 25 000) ; 10 crédits = 40 000 GNF (prix barré 50 000) ; un Boost coûte 1 crédit ; crédits réservés au Boost pour l’instant. Écran « Rechargez vos crédits » fait par la session design.
+
+| Bloc | Changement / critère d’acceptation | État |
+|---|---|---|
+| Serveur (0124) | Packs administrables `credit_packs` ; registre append-only `credit_ledger` (solde = somme) ; `credit_store()` (contrat partagé avec l’écran) ; achat `ZC-` par le même circuit Djomy protégé (crédits figés sur la commande, ajoutés seulement après confirmation Djomy, une seule fois) ; `spend_credits('boost')` sous verrou, sans découvert ; remboursement = crédits retirés ; `profile_boosts.source` = purchase ou credits. | Vérifié (tests `npm run test:djomy`, 42/42). Appliqué sur `wocgmmwwopzrgleeevof` ; appel réel : boutique (3 packs), dépense sans crédit refusée, achat pack créé chez Djomy. |
+| Application (données) | `creditStore()`, `startCreditPayment(pack)`, `spendCredits('boost')`, `activeBoostEndsAt()` (indicateur « Boost actif »). | `flutter analyze` sans erreur. Écran : session design. |
+| Données de test Djomy | Fournies par le support Djomy : carte 2303779999000275 (succès), 2303779999000408 (succès avec 3DS) ; PayCard 537417414 / OTP 0000 et Soutra 622356781 / PIN 1111 (≤ 10 000 GNF) ; **Orange Money échoue toujours en sandbox**. Les vrais numéros MTN et vraies cartes échouent aussi en sandbox. | Paiement réussi de bout en bout **non encore vérifié**. |
+| Webhook | Signature réelle Djomy `v2:` (ou `v1:`) + HMAC-SHA256 du corps avec le secret marchand : acceptée en ligne. Notification carte avec référence opérateur : la transaction liée à la commande est relue chez Djomy. | Vérifié en ligne (journaux : signatures valides, échecs appliqués). |
+
 ### Sonneries ZAYA ? 30/11/2026
 
 | Bloc | Changement | V?rification / reste |
