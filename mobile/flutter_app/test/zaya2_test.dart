@@ -9,7 +9,7 @@ import 'package:zaya/app.dart';
 import 'package:zaya/data/demo_repository.dart';
 import 'package:zaya/data/models.dart';
 
-import 'app_flow_test.dart' show draftAtHorizonStep, finishOnboarding, goBack, settle, tapText, usePhoneScreen;
+import 'app_flow_test.dart' show draftAtHorizonStep, finishOnboarding, goBack, openMessages, settle, tapText, usePhoneScreen;
 
 /// ZAYA 2.0 en mode démo : accès depuis le profil, Match du jour, surprise, question, défis, Pulse, invitation,
 /// et avertissement anti-arnaque dans la messagerie. Les règles réelles sont testées côté serveur (supabase/tests).
@@ -106,7 +106,7 @@ void main() {
     await tester.pumpWidget(ZayaApp(repository: DemoRepository()));
     await settle(tester);
     await finishOnboarding(tester);
-    await tapText(tester, 'Messages');
+    await openMessages(tester);
     await tapText(tester, 'Thierno');
     await tester.enterText(find.byType(TextField), 'Tu as un compte Orange Money ?');
     await tester.pump();

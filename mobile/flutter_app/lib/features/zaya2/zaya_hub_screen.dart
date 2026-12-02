@@ -16,6 +16,7 @@ import '../profile/marriage_intentions_screen.dart';
 import '../profile/my_profile_screen.dart';
 import '../profile/preferences_screen.dart';
 import '../profile/profile_menu_widgets.dart';
+import '../home/top_actions.dart';
 import '../profile/verification_screen.dart';
 import '../safety/safety_sheets.dart';
 import 'invitation_screen.dart';
@@ -193,6 +194,7 @@ class _ZayaHubScreenState extends State<ZayaHubScreen> {
           'Foyer',
           style: GoogleFonts.sora(fontSize: 24, fontWeight: FontWeight.w700, color: ZColors.ink),
         ),
+        actions: [if (widget.asTab) const ZTopActions(), const SizedBox(width: 4)],
       ),
       body: RefreshIndicator(
         color: ZColors.brand,

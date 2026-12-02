@@ -16,6 +16,7 @@ import '../premium/premium_screens.dart';
 import '../safety/safety_sheets.dart';
 import '../settings/help_screen.dart';
 import '../settings/settings_screen.dart';
+import '../home/top_actions.dart';
 import '../zaya2/invitation_screen.dart';
 import 'my_profile_screen.dart';
 import 'preferences_screen.dart';
@@ -64,6 +65,7 @@ class ProfileScreen extends StatelessWidget {
           style: GoogleFonts.sora(fontSize: 24, fontWeight: FontWeight.w700, color: ZColors.ink),
         ),
         actions: [
+          const ZTopActions(),
           IconButton(
             icon: const Icon(Icons.shield_outlined),
             tooltip: 'Confidentialité et sécurité',

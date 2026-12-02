@@ -10,7 +10,7 @@ import 'package:zaya/core/widgets.dart';
 import 'package:zaya/data/demo_repository.dart';
 import 'package:zaya/data/models.dart';
 
-import 'app_flow_test.dart' show draftAtHorizonStep, finishOnboarding, settle, tapText, usePhoneScreen;
+import 'app_flow_test.dart' show draftAtHorizonStep, finishOnboarding, openMessages, settle, usePhoneScreen;
 
 /// Démo dont le membre est Premium (la fleur ne part que pour un membre Premium, comme sur le serveur).
 class _PremiumDemo extends DemoRepository {
@@ -50,7 +50,7 @@ void main() {
 
   testWidgets('Conversations : point vert, sélection par appui long, suppression pour moi', (tester) async {
     await start(tester, DemoRepository());
-    await tapText(tester, 'Messages');
+    await openMessages(tester);
     expect(find.text('Thierno'), findsOneWidget);
     expect(find.byType(OnlineDot), findsWidgets, reason: 'Thierno est en ligne en démo');
 
@@ -70,7 +70,7 @@ void main() {
 
   testWidgets('Conversations : un appui pendant la sélection coche au lieu d’ouvrir ; la croix annule', (tester) async {
     await start(tester, DemoRepository());
-    await tapText(tester, 'Messages');
+    await openMessages(tester);
     await tester.longPress(find.text('Thierno'));
     await settle(tester);
     await tester.tap(find.text('Thierno'));
@@ -81,7 +81,7 @@ void main() {
     await settle(tester);
     await tester.tap(find.byTooltip('Annuler la sélection'));
     await settle(tester);
-    expect(find.text('Messages'), findsWidgets);
+    expect(find.text('Mariage'), findsWidgets);
     expect(find.text('Thierno'), findsOneWidget, reason: 'rien n’est supprimé');
   });
 

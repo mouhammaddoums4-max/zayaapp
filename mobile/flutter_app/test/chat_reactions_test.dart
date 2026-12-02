@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zaya/app.dart';
 import 'package:zaya/data/demo_repository.dart';
 
-import 'app_flow_test.dart' show draftAtHorizonStep, finishOnboarding, settle, tapText, usePhoneScreen;
+import 'app_flow_test.dart' show draftAtHorizonStep, finishOnboarding, openMessages, settle, tapText, usePhoneScreen;
 
 /// Messagerie : réactions, réponse citée (démo, sans réseau). Le repère « Messages non lus » n’est pas couvert ici.
 void main() {
@@ -28,7 +28,7 @@ void main() {
     await tester.pumpWidget(ZayaApp(repository: DemoRepository()));
     await settle(tester);
     await finishOnboarding(tester);
-    await tapText(tester, 'Messages');
+    await openMessages(tester);
     await tapText(tester, 'Thierno');
 
     // Les messages de départ sont déjà lus par la démo ? Le repère n'apparaît que s'il y a du non lu.

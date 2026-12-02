@@ -25,8 +25,11 @@ import 'ended_matches_screen.dart';
 /// reçus), demandes de re-match, puis les conversations sur une feuille blanche. La messagerie est réservée aux
 /// matchs réciproques.
 class ConversationsScreen extends StatefulWidget {
-  const ConversationsScreen({super.key, required this.onDiscover});
+  const ConversationsScreen({super.key, required this.onDiscover, this.showBack = false});
   final VoidCallback onDiscover;
+
+  /// Ouverte depuis l'icône Messages du haut (02/12/2026) : flèche de retour dans l'en-tête.
+  final bool showBack;
 
   @override
   State<ConversationsScreen> createState() => _ConversationsScreenState();
@@ -297,6 +300,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                     )
                   : _Header(
                       key: const ValueKey<String>('header'),
+                      onBack: widget.showBack ? () => Navigator.of(context).maybePop() : null,
                       onSafety: () => Navigator.of(context).push(zRoute<void>(const SafetyTipsScreen())),
                       onEnded: () async {
                         await Navigator.of(context).push(zRoute<void>(const EndedMatchesScreen()));
@@ -466,15 +470,17 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
 /// Grand titre de l'onglet, avec les conseils de sécurité et les matchs terminés.
 class _Header extends StatelessWidget {
-  const _Header({super.key, required this.onSafety, required this.onEnded});
+  const _Header({super.key, required this.onSafety, required this.onEnded, this.onBack});
   final VoidCallback onSafety;
   final VoidCallback onEnded;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(20, 10, 8, 8),
+    padding: EdgeInsets.fromLTRB(onBack == null ? 20 : 4, 10, 8, 8),
     child: Row(
       children: [
+        if (onBack != null) IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'Retour', onPressed: onBack),
         Expanded(
           child: Text(
             'Messages',

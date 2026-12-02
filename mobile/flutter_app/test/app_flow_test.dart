@@ -26,6 +26,16 @@ Future<void> settle(WidgetTester tester) => tester.pumpAndSettle(
   const Duration(seconds: 20),
 );
 
+/// Ouvre la messagerie par l'icône « Messages » du haut (navigation du 02/12/2026 : ce n'est plus un onglet).
+Future<void> openMessages(WidgetTester tester) async {
+  final icon = find
+      .byWidgetPredicate((w) => w is Tooltip && (w.message ?? '').startsWith('Messages'))
+      .hitTestable();
+  expect(icon, findsWidgets, reason: 'Icône Messages introuvable en haut de l’écran');
+  await tester.tap(icon.first);
+  await settle(tester);
+}
+
 Future<void> tapText(WidgetTester tester, String text) async {
   final finder = find.text(text);
   expect(finder, findsWidgets, reason: 'Texte introuvable à l’écran : « $text »');
@@ -228,14 +238,14 @@ void main() {
     expect(find.text(nextName), findsNothing);
 
     // ── Explorer : les likes reçus sont en tête. Le compteur est gratuit, l'identité ne l'est pas.
-    await tapText(tester, 'Explorer');
+    await tapText(tester, 'Accueil');
     expect(find.text('Tous les profils'), findsOneWidget);
     await tapText(tester, '1 personne a aimé votre profil');
     expect(find.text('Profil masqué'), findsOneWidget);
     await goBack(tester);
 
     // ── Messages : nouveau match + conversation avec numéro masqué dans l'aperçu
-    await tapText(tester, 'Messages');
+    await openMessages(tester);
     expect(find.text('Nouveaux matchs'), findsOneWidget);
     expect(find.text('Mamadou'), findsOneWidget);
     expect(find.textContaining('+224 ••• •• •• ••'), findsOneWidget);
@@ -394,7 +404,7 @@ void main() {
     await finishOnboarding(tester);
 
     // ── Messages → matchs terminés : explication, historique en lecture seule, signalement possible
-    await tapText(tester, 'Messages');
+    await openMessages(tester);
     await tester.tap(find.byTooltip('Matchs terminés'));
     await settle(tester);
     expect(find.textContaining('Quand un match prend fin'), findsOneWidget);

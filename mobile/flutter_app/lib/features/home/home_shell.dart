@@ -10,10 +10,10 @@ import '../../core/motion.dart';
 import '../../core/tab_bar.dart';
 import '../../core/theme.dart';
 import '../../core/zaya_icons.dart';
+import '../affinities/affinities_screen.dart';
 import '../app/app_update.dart';
 import '../app/rating_prompt.dart';
 import '../auth/pin_screens.dart';
-import '../chat/conversations_screen.dart';
 import '../chat/chat_screen.dart';
 import '../events/event_screens.dart';
 import '../discovery/discovery_screen.dart';
@@ -45,19 +45,22 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> with RouteAware, WidgetsBindingObserver {
-  static const _exploreTab = 1;
-  static const _messagesTab = 2;
-  static const _profileTab = 3;
-  static const _foyerTab = 4;
+  // Navigation du cahier des charges « Affinités » (02/12/2026) : Accueil · Mariage · Nos affinités · Foyer ·
+  // Profil. Les Messages passent en icône en haut de chaque onglet (ZTopActions), avec leur propre compteur.
+  static const _exploreTab = 0;
+  static const _mariageTab = 1;
+  static const _affinitiesTab = 2;
+  static const _foyerTab = 3;
+  static const _profileTab = 4;
 
   /// Absence au-delà de laquelle le retour dans l'application ramène sur Mariage, actualisé. En dessous (simple
   /// aller-retour vers une autre application), le membre retrouve l'écran tel qu'il l'avait laissé.
   static const _freshOpenAfter = Duration(seconds: 45);
 
-  int _index = 0;
+  // L'application s'ouvre sur Mariage (demande du propriétaire, 26/11/2026), deuxième onglet de la barre.
+  int _index = _mariageTab;
   // Un onglet n'est construit (et ne charge ses données) qu'à sa première visite.
-  final Set<int> _visited = <int>{0};
-  int _messagesReload = 0;
+  final Set<int> _visited = <int>{_mariageTab};
   int _exploreReload = 0;
   int _foyerReload = 0;
   DateTime? _backgroundSince;
@@ -80,8 +83,7 @@ class _HomeShellState extends State<HomeShell> with RouteAware, WidgetsBindingOb
     // Session.resume (app.dart) relit déjà le profil et les pastilles ; ici : le fil Mariage et la messagerie.
     final session = Session.read(context);
     if (session.feed.loaded) unawaited(session.refreshDiscovery());
-    if (_visited.contains(_messagesTab)) setState(() => _messagesReload++);
-    if ((ModalRoute.of(context)?.isCurrent ?? false) && _index != 0) _select(0, silent: true);
+    if ((ModalRoute.of(context)?.isCurrent ?? false) && _index != _mariageTab) _select(_mariageTab, silent: true);
   }
 
   @override
@@ -152,7 +154,7 @@ class _HomeShellState extends State<HomeShell> with RouteAware, WidgetsBindingOb
             LikesScreen(
               onDiscover: () {
                 navigator.pop();
-                _select(_exploreTab);
+                _select(_mariageTab);
               },
             ),
           ),
@@ -301,8 +303,6 @@ class _HomeShellState extends State<HomeShell> with RouteAware, WidgetsBindingOb
       _index = index;
       _visited.add(index);
       if (index == _exploreTab) _exploreReload++;
-      // Messages se recharge à chaque visite pour rester à jour.
-      if (index == _messagesTab) _messagesReload++;
     });
     final session = Session.read(context);
     session.refreshBadges();
@@ -324,14 +324,11 @@ class _HomeShellState extends State<HomeShell> with RouteAware, WidgetsBindingOb
             child: IndexedStack(
               index: _index,
               children: [
-                _lazy(0, const DiscoveryScreen()),
-                _lazy(_exploreTab, ExploreScreen(reloadToken: _exploreReload, onDiscover: () => _select(0))),
-                _lazy(
-                  _messagesTab,
-                  ConversationsScreen(key: ValueKey<String>('messages-$_messagesReload'), onDiscover: () => _select(0)),
-                ),
-                _lazy(_profileTab, const ProfileScreen()),
+                _lazy(_exploreTab, ExploreScreen(reloadToken: _exploreReload, onDiscover: () => _select(_mariageTab))),
+                _lazy(_mariageTab, const DiscoveryScreen()),
+                _lazy(_affinitiesTab, const AffinitiesScreen()),
                 _lazy(_foyerTab, ZayaHubScreen(key: ValueKey<String>('foyer-$_foyerReload'), asTab: true)),
+                _lazy(_profileTab, const ProfileScreen()),
               ],
             ),
           ),
@@ -340,20 +337,23 @@ class _HomeShellState extends State<HomeShell> with RouteAware, WidgetsBindingOb
       bottomNavigationBar: ZayaTabBar(
         index: _index,
         onChanged: _select,
-        separatorBefore: _foyerTab,
-        badges: <int, int>{_exploreTab: session.likesBadge, _messagesTab: session.unreadBadge},
+        badges: <int, int>{_exploreTab: session.likesBadge},
         items: [
+          ZTabItem(
+            label: 'Accueil',
+            builder: (on, color) => ZIcon(ZGlyph.home, filled: on, color: color),
+          ),
           ZTabItem(
             label: 'Mariage',
             builder: (on, color) => ZIcon(ZGlyph.ring, filled: on, color: color),
           ),
           ZTabItem(
-            label: 'Explorer',
+            label: 'Affinités',
             builder: (on, color) => ZIcon(ZGlyph.hearts, filled: on, color: color),
           ),
           ZTabItem(
-            label: 'Messages',
-            builder: (on, color) => ZIcon(ZGlyph.chat, filled: on, color: color),
+            label: 'Foyer',
+            builder: (on, color) => Icon(on ? Icons.diversity_3_rounded : Icons.diversity_3_outlined, color: color),
           ),
           // Ma photo de profil, entourée d'un trait foncé quand l'onglet est ouvert (à défaut de photo : mon
           // initiale). Taille fixe : l'avatar ne grossit pas, la barre ne bouge pas.
@@ -367,10 +367,6 @@ class _HomeShellState extends State<HomeShell> with RouteAware, WidgetsBindingOb
               ),
               child: RemoteAvatar(name: session.me?.displayName ?? '', photoPath: session.me?.mainPhotoPath, size: 22),
             ),
-          ),
-          ZTabItem(
-            label: 'Foyer',
-            builder: (on, color) => ZIcon(ZGlyph.home, filled: on, color: color),
           ),
         ],
       ),

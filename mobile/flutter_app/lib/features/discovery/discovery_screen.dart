@@ -16,7 +16,7 @@ import 'profile_widgets.dart' show zayaPhoto;
 import '../ads/feed_ads.dart';
 import '../ads/google_ads.dart';
 import '../boost/boost_button.dart';
-import '../notifications/notifications_screen.dart';
+import '../home/top_actions.dart';
 import '../premium/premium_screens.dart';
 import '../profile/preferences_screen.dart';
 import '../profile/verification_screen.dart';
@@ -1008,37 +1008,8 @@ class _TopBar extends StatelessWidget {
                     data: IconThemeData(color: fg),
                     child: const BoostButton(),
                   ),
-                  IconButton(
-                    icon: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Icon(Icons.notifications_none_rounded, color: fg, shadows: onPhoto ? _iconShadow : null),
-                        if (Session.of(context).unreadNotificationsBadge > 0)
-                          Positioned(
-                            right: -8,
-                            top: -6,
-                            child: Container(
-                              constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
-                              padding: const EdgeInsets.symmetric(horizontal: 4),
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: ZColors.danger,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: Colors.white, width: 1.2),
-                              ),
-                              child: Text(
-                                Session.of(context).unreadNotificationsBadge > 99
-                                    ? '99+'
-                                    : '${Session.of(context).unreadNotificationsBadge}',
-                                style: GoogleFonts.inter(fontSize: 9, fontWeight: FontWeight.w700, color: Colors.white),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    tooltip: 'Notifications',
-                    onPressed: () => Navigator.of(context).push(zRoute<void>(const NotificationsScreen())),
-                  ),
+                  // Messages puis Notifications, chacun avec son compteur (cahier des charges, 02/12/2026).
+                  ZTopActions(color: fg, shadows: onPhoto ? _iconShadow : null),
                   const SizedBox(width: 4),
                 ],
               ),
