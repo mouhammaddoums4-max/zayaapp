@@ -1465,4 +1465,42 @@ class ZStringsEn extends ZStrings {
   String get prefsFiltersReset => 'Filters reset. Save to apply.';
   @override
   String prefsChildrenAtMost(int count) => count == 0 ? 'No children' : 'At most $count';
+
+  // ── Account data (0121)
+  @override
+  String get emailStepTitle => 'Your email address';
+  @override
+  String get emailStepSubtitle => 'Optional. To receive notifications and information about your account. '
+      'You always sign in with your phone number.';
+  @override
+  String get emailFieldLabel => 'Email address';
+  @override
+  String get emailInvalid => 'Invalid email address.';
+  @override
+  String get emailSettingsTitle => 'Email address';
+  @override
+  String get emailSettingsNone => 'No address saved';
+  @override
+  String get emailSettingsHint => 'For notifications and account information. Leave empty to remove it.';
+  @override
+  String get emailSave => 'Save';
+  @override
+  String get emailSaved => 'Email address saved.';
+  @override
+  String get emailRemoved => 'Email address removed.';
+  @override
+  String get dataDownloadFile => 'Download the file';
+  @override
+  String get dataCopy => 'Copy';
+  @override
+  String get dataCopied => 'Data copied. Paste it into a file to keep it.';
+  @override
+  String get dataFileSubject => 'My ZAYA data';
+  @override
+  String get dataFileError => 'The file could not be created. Use “Copy”.';
+  @override
+  String get reportReasonDeceased => 'This member has passed away';
+  @override
+  String get reportDeceasedHint => 'Tell us how you are related to this person and, if possible, the date of death. '
+      'Our team checks before closing the account.';
 }

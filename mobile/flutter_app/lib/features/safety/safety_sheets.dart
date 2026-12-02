@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app.dart';
+import '../../core/l10n/l10n.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -27,6 +28,8 @@ Future<void> showReportSheet(
     context,
     title: 'Signaler $name',
     subtitle: 'Votre signalement est confidentiel : $name n’en sera pas informé(e).',
+    // Décès (0121) : seulement pour un membre ; l'équipe vérifie avant de clôturer le compte.
+    reasons: {...reportReasons, 'deceased': context.s.reportReasonDeceased},
     submit: (reason, details) =>
         repo.report(userId, context: reportContext, reason: reason, details: details, matchId: matchId),
   );
@@ -40,6 +43,7 @@ Future<bool> showContentReportSheet(
   required String title,
   required String subtitle,
   required Future<void> Function(String reason, String? details) submit,
+  Map<String, String> reasons = reportReasons,
 }) async {
   final details = TextEditingController();
   String? reason;
@@ -59,8 +63,13 @@ Future<bool> showContentReportSheet(
               const SizedBox(height: 4),
               Text(subtitle, style: Theme.of(sheetContext).textTheme.bodyMedium),
               const SizedBox(height: 14),
-              for (final e in reportReasons.entries)
+              for (final e in reasons.entries)
                 ChoiceTile(label: e.value, selected: reason == e.key, onTap: () => setSheet(() => reason = e.key)),
+              if (reason == 'deceased')
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, bottom: 6),
+                  child: Text(sheetContext.s.reportDeceasedHint, style: Theme.of(sheetContext).textTheme.bodyMedium),
+                ),
               const SizedBox(height: 4),
               TextField(
                 controller: details,

@@ -136,6 +136,8 @@ class OnboardingDraft {
   int ageMax = 45;
   String bio = '';
   String phone = '';
+  /// Facultatif (0121) : notifications et informations du compte. La connexion reste par numéro + code.
+  String email = '';
   bool acceptedTerms = false;
   bool marketingConsent = false;
   int step = 0;
@@ -161,6 +163,7 @@ class OnboardingDraft {
     'ageMax': ageMax,
     'bio': bio,
     'phone': phone,
+    'email': email,
     'step': step,
   };
 
@@ -185,7 +188,14 @@ class OnboardingDraft {
     ..ageMax = (j['ageMax'] as num?)?.toInt() ?? 45
     ..bio = (j['bio'] as String?) ?? ''
     ..phone = (j['phone'] as String?) ?? ''
+    ..email = (j['email'] as String?) ?? ''
     ..step = (j['step'] as num?)?.toInt() ?? 0;
+}
+
+/// Adresse e-mail plausible, avec la même règle que le serveur (set_my_email, 0121). Vide = pas d'e-mail.
+bool isPlausibleEmail(String value) {
+  final v = value.trim();
+  return v.length >= 6 && v.length <= 254 && RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v);
 }
 
 /// Âge révolu à la date [now].

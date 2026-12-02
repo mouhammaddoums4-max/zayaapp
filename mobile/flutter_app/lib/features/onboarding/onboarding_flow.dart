@@ -30,6 +30,7 @@ enum _Step {
   discovery,
   bio,
   phone,
+  email, // facultatif (0121) : notifications ; la connexion reste par numéro + code
   rules
 }
 
@@ -56,6 +57,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   String _cityQuery = '';
   final _name = TextEditingController();
   final _bio = TextEditingController();
+  final _email = TextEditingController();
   final _professionOther = TextEditingController();
 
   _Step get _step => _Step.values[_d.step.clamp(0, _Step.values.length - 1).toInt()];
@@ -71,6 +73,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   void dispose() {
     _name.dispose();
     _bio.dispose();
+    _email.dispose();
     _professionOther.dispose();
     super.dispose();
   }
@@ -110,6 +113,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     _phoneVerified = repo.isSignedIn;
     _name.text = _d.displayName;
     _bio.text = _d.bio;
+    _email.text = _d.email;
     _professionOther.text = _d.professionOther;
     if (mounted) setState(() => _loaded = true);
   }
@@ -141,6 +145,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         _Step.discovery => _d.confessionMode != 'selected' || _d.selectedConfessions.isNotEmpty,
         _Step.bio => true,
         _Step.phone => _phoneVerified,
+        _Step.email => _d.email.trim().isEmpty || isPlausibleEmail(_d.email),
         _Step.rules => _d.acceptedTerms,
       };
 
@@ -155,6 +160,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       _Step.children => _d.childrenCount == null,
       _Step.confession => _d.confession == null,
       _Step.bio => _d.bio.trim().isEmpty,
+      _Step.email => _d.email.trim().isEmpty,
       _ => false,
     };
     return empty ? 'Passer cette étape' : 'Continuer';
@@ -652,6 +658,31 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                 _next();
               },
             ),
+        ];
+
+      case _Step.email:
+        final s = context.s;
+        final typed = _d.email.trim();
+        return [
+          ..._title(context, s.emailStepTitle, s.emailStepSubtitle),
+          TextField(
+            controller: _email,
+            keyboardType: TextInputType.emailAddress,
+            autocorrect: false,
+            enableSuggestions: false,
+            textInputAction: TextInputAction.done,
+            maxLength: 254,
+            decoration: InputDecoration(
+              labelText: s.emailFieldLabel,
+              prefixIcon: const Icon(Icons.alternate_email),
+              counterText: '',
+              errorText: typed.isEmpty || isPlausibleEmail(typed) ? null : s.emailInvalid,
+            ),
+            onChanged: (v) => setState(() => _d.email = v),
+            onSubmitted: (_) {
+              if (_canContinue) _next();
+            },
+          ),
         ];
 
       case _Step.rules:

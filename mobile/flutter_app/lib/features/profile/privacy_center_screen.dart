@@ -1,7 +1,12 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../app.dart';
+import '../../core/l10n/l10n.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -18,6 +23,97 @@ class PrivacyCenterScreen extends StatefulWidget {
 
 class _PrivacyCenterScreenState extends State<PrivacyCenterScreen> {
   bool _busy = false;
+
+  /// E-mail facultatif (0121) ; `null` tant qu'il n'est pas lu ou qu'il n'y en a pas.
+  String? _email;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadEmail();
+  }
+
+  Future<void> _loadEmail() async {
+    try {
+      final email = await Session.read(context).repo.myContactEmail();
+      if (mounted) setState(() => _email = email);
+    } catch (_) {
+      // Serveur sans la migration 0121 : la ligne reste « aucune adresse ».
+    }
+  }
+
+  Future<void> _editEmail() async {
+    final s = context.s;
+    final repo = Session.read(context).repo;
+    final controller = TextEditingController(text: _email ?? '');
+    final value = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialog) {
+          final typed = controller.text.trim();
+          final valid = typed.isEmpty || isPlausibleEmail(typed);
+          return AlertDialog(
+            title: Text(s.emailSettingsTitle),
+            content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(s.emailSettingsHint, style: Theme.of(dialogContext).textTheme.bodyMedium),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                autofocus: true,
+                keyboardType: TextInputType.emailAddress,
+                autocorrect: false,
+                enableSuggestions: false,
+                maxLength: 254,
+                decoration: InputDecoration(
+                  labelText: s.emailFieldLabel,
+                  counterText: '',
+                  errorText: valid ? null : s.emailInvalid,
+                ),
+                onChanged: (_) => setDialog(() {}),
+              ),
+            ]),
+            actions: [
+              TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(s.cancel)),
+              TextButton(
+                onPressed: valid ? () => Navigator.of(dialogContext).pop(typed) : null,
+                child: Text(s.emailSave),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    // Le contrôleur n'est pas libéré ici : la fenêtre l'utilise encore pendant son animation de fermeture.
+    if (value == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final saved = await repo.setMyEmail(value);
+      if (!mounted) return;
+      setState(() => _email = saved);
+      showZayaSnack(context, saved == null ? s.emailRemoved : s.emailSaved);
+    } catch (e) {
+      if (mounted) showZayaSnack(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Écrit les données dans un fichier JSON et ouvre le partage du téléphone (enregistrer, envoyer par e-mail…).
+  Future<void> _shareDataFile(String data) async {
+    final s = context.s;
+    try {
+      final directory = await getTemporaryDirectory();
+      final day = DateTime.now().toIso8601String().substring(0, 10);
+      final file = File('${directory.path}/zaya_mes_donnees_$day.json');
+      await file.writeAsString(data, flush: true);
+      await SharePlus.instance.share(ShareParams(
+        files: [XFile(file.path, mimeType: 'application/json')],
+        subject: s.dataFileSubject,
+      ));
+    } catch (_) {
+      if (mounted) showZayaSnack(context, s.dataFileError, error: true);
+    }
+  }
 
   /// Exécute une action, recharge le profil et affiche le résultat. Retourne `true` en cas de succès.
   Future<bool> _run(Future<void> Function() action, {String? done}) async {
@@ -69,14 +165,22 @@ class _PrivacyCenterScreenState extends State<PrivacyCenterScreen> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Fermer')),
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(context.s.close)),
           TextButton(
             onPressed: () async {
               await Clipboard.setData(ClipboardData(text: data));
               if (dialogContext.mounted) Navigator.of(dialogContext).pop();
-              if (mounted) showZayaSnack(context, 'Données copiées. Collez-les dans un fichier pour les conserver.');
+              if (mounted) showZayaSnack(context, context.s.dataCopied);
             },
-            child: const Text('Copier'),
+            child: Text(context.s.dataCopy),
+          ),
+          FilledButton.icon(
+            icon: const Icon(Icons.download_outlined, size: 18),
+            onPressed: () {
+              Navigator.of(dialogContext).pop();
+              _shareDataFile(data);
+            },
+            label: Text(context.s.dataDownloadFile),
           ),
         ],
       ),
@@ -208,6 +312,14 @@ class _PrivacyCenterScreenState extends State<PrivacyCenterScreen> {
             const SizedBox(height: 10),
             const SectionTitle('Mes données'),
             _Group(children: [
+              ListTile(
+                leading: const Icon(Icons.alternate_email, color: ZColors.primaryDark),
+                title: Text(context.s.emailSettingsTitle),
+                subtitle: Text(_email ?? context.s.emailSettingsNone),
+                trailing: const Icon(Icons.chevron_right, color: ZColors.muted),
+                onTap: _editEmail,
+              ),
+              const Divider(indent: 16),
               ListTile(
                 leading: const Icon(Icons.download_outlined, color: ZColors.primaryDark),
                 title: const Text('Télécharger mes données'),

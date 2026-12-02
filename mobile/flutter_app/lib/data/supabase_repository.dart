@@ -279,6 +279,12 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
     if (res['status'] == 'incomplete') {
       throw Exception('Inscription incomplète. Vérifiez les informations obligatoires puis réessayez.');
     }
+    // E-mail facultatif (0121) : un échec n'empêche pas l'inscription ; il reste modifiable dans les Réglages.
+    if (d.email.trim().isNotEmpty) {
+      try {
+        await setMyEmail(d.email);
+      } catch (_) {}
+    }
   }
 
   @override
@@ -1206,6 +1212,13 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
     final data = await _db.rpc('export_my_data');
     return const JsonEncoder.withIndent('  ').convert(data);
   }
+
+  @override
+  Future<String?> myContactEmail() async => await _db.rpc('my_contact_email') as String?;
+
+  @override
+  Future<String?> setMyEmail(String? email) async =>
+      await _db.rpc('set_my_email', params: {'p_email': email?.trim() ?? ''}) as String?;
 
   // ── Premium & paiements
   @override

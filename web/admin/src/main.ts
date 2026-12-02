@@ -331,9 +331,10 @@ async function renderReports(workspace: HTMLDivElement): Promise<void> {
   const rows = await rpc<Row[]>('admin_list_reports', { p_status: status, p_limit: 100 });
   workspace.innerHTML = '<section class="panel"><div class="row between"><div><h2>Signalements</h2><p class="muted">Priorité et décision sont journalisées côté serveur.</p></div>' +
     '<select id="report-status"><option value="open">À traiter</option><option value="in_review">En cours</option><option value="resolved">Résolus</option><option value="dismissed">Classés</option><option value="all">Tous</option></select></div>' +
-    (rows.length ? '<div class="stack">' + rows.map((row) => '<article class="event-card"><div class="card-body"><div class="row between"><h3>' + esc(row.reason) + '</h3><span class="pill">' + esc(row.priority) + ' · ' + esc(row.status) + '</span></div>' +
+    (rows.length ? '<div class="stack">' + rows.map((row) => '<article class="event-card"><div class="card-body"><div class="row between"><h3>' + esc(row.reason === 'deceased' ? 'Décès signalé' : row.reason) + '</h3><span class="pill">' + esc(row.priority) + ' · ' + esc(row.status) + '</span></div>' +
       '<p>Signalé par ' + esc(row.reporter_name) + ' au sujet de ' + esc(row.reported_name) + ' · ' + esc(row.context) + '</p><p>' + esc(row.details ?? 'Aucun détail complémentaire.') + '</p><p class="muted small">' + esc(dateLabel(row.created_at)) + '</p>' +
-      (['open', 'in_review'].includes(String(row.status)) ? '<div class="card-actions"><button class="btn secondary" data-report-status="in_review" data-report-id="' + esc(row.id) + '">Prendre en charge</button><button class="btn" data-report-status="resolved" data-report-id="' + esc(row.id) + '">Résoudre</button><button class="btn danger" data-report-status="dismissed" data-report-id="' + esc(row.id) + '">Classer</button></div>' : '<p class="muted">Décision : ' + esc(row.resolution ?? '—') + '</p>') +
+      (row.reason === 'deceased' && ['open', 'in_review'].includes(String(row.status)) ? '<p class="muted small">Vérifiez le décès (acte, contact avec la famille) avant de clôturer. Le compte est suspendu aussitôt, puis effacé à l’issue du délai réglable (deceased_account_purge_days) ; un administrateur peut le rouvrir en cas d’erreur.</p>' : '') +
+      (['open', 'in_review'].includes(String(row.status)) ? '<div class="card-actions"><button class="btn secondary" data-report-status="in_review" data-report-id="' + esc(row.id) + '">Prendre en charge</button>' + (row.reason === 'deceased' ? '<button class="btn danger" data-deceased-member="' + esc(row.reported_user) + '" data-deceased-name="' + esc(row.reported_name) + '">Clôturer le compte (décès vérifié)</button>' : '<button class="btn" data-report-status="resolved" data-report-id="' + esc(row.id) + '">Résoudre</button>') + '<button class="btn danger" data-report-status="dismissed" data-report-id="' + esc(row.id) + '">Classer</button></div>' : '<p class="muted">Décision : ' + esc(row.resolution ?? '—') + '</p>') +
       '</div></article>').join('') + '</div>' : '<div class="empty">Aucun signalement dans cette file.</div>') + '</section>';
   const select = workspace.querySelector<HTMLSelectElement>('#report-status')!;
   select.value = status;
@@ -351,6 +352,17 @@ async function renderReports(workspace: HTMLDivElement): Promise<void> {
       feedback('Signalement mis à jour.');
       await loadView();
     } catch (error) { feedback(error instanceof Error ? error.message : 'Décision refusée.', true); }
+  }));
+  // Décès vérifié (0121) : compte suspendu, effacement programmé, signalements « décès » résolus, décision auditée.
+  workspace.querySelectorAll<HTMLButtonElement>('[data-deceased-member]').forEach((button) => button.addEventListener('click', async () => {
+    const name = button.dataset.deceasedName ?? 'ce membre';
+    const reason = window.prompt('Clôturer le compte de ' + name + ' pour décès. Justificatif vérifié (obligatoire) :')?.trim();
+    if (!reason || reason.length < 3) return;
+    try {
+      const when = await rpc<string>('admin_close_deceased_account', { p_member: button.dataset.deceasedMember, p_reason: reason });
+      feedback('Compte clôturé. Effacement prévu le ' + dateLabel(when) + '.');
+      await loadView();
+    } catch (error) { feedback(error instanceof Error ? error.message : 'Clôture refusée.', true); }
   }));
 }
 

@@ -1481,4 +1481,42 @@ class ZStringsFr extends ZStrings {
   String get prefsFiltersReset => 'Filtres réinitialisés. Enregistrez pour appliquer.';
   @override
   String prefsChildrenAtMost(int count) => count == 0 ? 'Sans enfant' : '$count au plus';
+
+  // ── Données du compte (0121)
+  @override
+  String get emailStepTitle => 'Votre adresse e-mail';
+  @override
+  String get emailStepSubtitle => 'Facultatif. Pour recevoir des notifications et des informations sur votre compte. '
+      'Vous vous connectez toujours avec votre numéro.';
+  @override
+  String get emailFieldLabel => 'Adresse e-mail';
+  @override
+  String get emailInvalid => 'Adresse e-mail invalide.';
+  @override
+  String get emailSettingsTitle => 'Adresse e-mail';
+  @override
+  String get emailSettingsNone => 'Aucune adresse enregistrée';
+  @override
+  String get emailSettingsHint => 'Pour les notifications et les informations du compte. Laissez vide pour la supprimer.';
+  @override
+  String get emailSave => 'Enregistrer';
+  @override
+  String get emailSaved => 'Adresse e-mail enregistrée.';
+  @override
+  String get emailRemoved => 'Adresse e-mail supprimée.';
+  @override
+  String get dataDownloadFile => 'Télécharger le fichier';
+  @override
+  String get dataCopy => 'Copier';
+  @override
+  String get dataCopied => 'Données copiées. Collez-les dans un fichier pour les conserver.';
+  @override
+  String get dataFileSubject => 'Mes données ZAYA';
+  @override
+  String get dataFileError => 'Le fichier n’a pas pu être créé. Utilisez « Copier ».';
+  @override
+  String get reportReasonDeceased => 'Ce membre est décédé';
+  @override
+  String get reportDeceasedHint => 'Indiquez votre lien avec la personne et, si possible, la date du décès. '
+      'Notre équipe vérifie avant de fermer le compte.';
 }

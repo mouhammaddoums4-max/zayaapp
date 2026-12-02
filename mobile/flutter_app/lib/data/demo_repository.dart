@@ -588,6 +588,7 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
       if (c.id == d.cityId) city = c.name;
     }
     _gender = d.gender ?? 'homme';
+    if (d.email.trim().isNotEmpty) await setMyEmail(d.email);
     _prefs = DiscoveryPrefs(
       ageMin: d.ageMin,
       ageMax: d.ageMax,
@@ -1514,7 +1515,22 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
             'created_at': t.createdAt.toIso8601String(),
           },
       ],
+      'contact_email': _contactEmail,
     });
+  }
+
+  // ── E-mail facultatif (mêmes règles que set_my_email, 0121)
+  String? _contactEmail;
+
+  @override
+  Future<String?> myContactEmail() async => _contactEmail;
+
+  @override
+  Future<String?> setMyEmail(String? email) async {
+    final v = (email ?? '').trim().toLowerCase();
+    if (v.isEmpty) return _contactEmail = null;
+    if (!isPlausibleEmail(v)) throw Exception('INVALID_EMAIL');
+    return _contactEmail = v;
   }
 
   // ── Assistance et documents légaux (mêmes règles que 0008_assistance.sql)

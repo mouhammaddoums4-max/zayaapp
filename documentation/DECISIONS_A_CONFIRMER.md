@@ -76,3 +76,12 @@ promise tant que son montant n'est pas fixé (montant 0 = rien n'est crédité n
 | C29 | Ville sur l’écran des appareils connectés | À l’ouverture de cet écran, demander une position ponctuelle au premier plan ; afficher et conserver uniquement la ville de la session courante. Écarter immédiatement latitude/longitude, ne pas suivre en arrière-plan. Chaque appareil doit ouvrir cet écran une fois pour renseigner ses détails. | 0096 + Flutter |
 | C30 | Classement Destiny | Classement explicable limité à des préférences visibles, commune, projet de mariage renseigné, intérêts et langues communs. Aucun score fondé sur la confession, l’ethnie, la biométrie ou une inférence sensible ; les poids sont modifiables par l’administration. Valeurs par défaut provisoires dans `app_config.destiny_weights`. | Migration 0100 + console admin |
 | C31 | Assistant IA de la console web | Fournisseur/modèle et budget d’usage à confirmer par le propriétaire. L’intégration est désactivée tant que `OPENAI_API_KEY` et `OPENAI_MODEL` ne sont pas définis comme secrets Edge ; aucune requête fournisseur ni dépense ne se produit sans cette configuration. Les brouillons restent à valider par un administrateur. | Secrets Supabase Edge, fonction `admin-assistant` |
+
+## Données du compte et langues (02/12/2026, migrations 0120-0121)
+
+| # | Décision | Valeur appliquée | Où |
+|---|---|---|---|
+| C32 | Langues de l'interface | Demande du propriétaire (01/12/2026) : français et anglais seulement ; pular, maninka et soussou masqués tant qu'ils ne sont pas traduits et relus | `app_config.active_languages`, écran Langue |
+| C33 | E-mail du membre | Facultatif, demandé à l'inscription et modifiable ; jamais utilisé pour se connecter. Aucun e-mail n'est encore envoyé : prestataire d'envoi et vérification de l'adresse à choisir | `member_contacts` (0121) |
+| C34 | Effacement d'un compte supprimé | À la fin du délai (`account_deletion_delay_days`, 30 j), anonymisation complète ; historiques financiers et Premium conservés sans données personnelles (obligations comptables). Durées légales de conservation à faire valider par un juriste (B1) | `purge_account` (0121) |
+| C35 | Décès d'un membre | Signalé par un membre (motif « décès ») ; vérifié par l'équipe (justificatif) avant clôture ; compte suspendu puis effacé après 30 j ; contestation par l'assistance. Procédure pour un proche sans compte ZAYA : canal officiel à définir (C9) | `deceased_account_purge_days` (0121), console |

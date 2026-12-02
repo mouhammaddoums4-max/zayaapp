@@ -69,9 +69,9 @@ Future<void> openSignIn(WidgetTester tester) async {
 }
 
 /// Termine l'inscription à partir de l'étape « Projet de mariage » et arrive sur l'application.
-Future<void> finishOnboarding(WidgetTester tester) async {
+Future<void> finishOnboarding(WidgetTester tester, {String? email}) async {
   await openSignUp(tester);
-  expect(find.text('Étape 6 sur 16'), findsOneWidget, reason: 'Le brouillon doit reprendre à l’étape enregistrée');
+  expect(find.text('Étape 6 sur 17'), findsOneWidget, reason: 'Le brouillon doit reprendre à l’étape enregistrée');
   await tapText(tester, 'Bientôt');
   await tapText(tester, 'Continuer');
   expect(find.text('Votre situation matrimoniale'), findsOneWidget);
@@ -110,6 +110,19 @@ Future<void> finishOnboarding(WidgetTester tester) async {
   await tester.enterText(find.byType(TextField).last, DemoRepository.demoOtp);
   await tester.pump();
   await tapText(tester, 'Vérifier');
+
+  // E-mail facultatif (0121) : une adresse invalide bloque, sinon on peut passer l'étape.
+  expect(find.text(_fr.emailStepTitle), findsOneWidget);
+  if (email == null) {
+    await tapText(tester, 'Passer cette étape');
+  } else {
+    await tester.enterText(find.byType(TextField).first, 'pas-un-email');
+    await settle(tester);
+    expect(find.text(_fr.emailInvalid), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, email);
+    await settle(tester);
+    await tapText(tester, 'Continuer');
+  }
 
   // Règles et consentements : impossible d'entrer sans accepter
   expect(find.text('Les règles de ZAYA'), findsOneWidget);
@@ -166,12 +179,12 @@ void main() {
     expect(find.textContaining('18 ans et plus'), findsOneWidget);
 
     await openSignUp(tester);
-    expect(find.text('Étape 1 sur 16'), findsOneWidget);
+    expect(find.text('Étape 1 sur 17'), findsOneWidget);
 
     // Le bouton reste inactif tant que la majorité n'est pas confirmée.
     await tester.tap(find.text('Continuer'));
     await settle(tester);
-    expect(find.text('Étape 1 sur 16'), findsOneWidget);
+    expect(find.text('Étape 1 sur 17'), findsOneWidget);
 
     await tapText(tester, 'J’ai 18 ans ou plus');
     await tapText(tester, 'Continuer');
@@ -185,7 +198,7 @@ void main() {
     // Sans date de naissance, on ne peut pas continuer.
     await tester.tap(find.text('Continuer'));
     await settle(tester);
-    expect(find.text('Étape 3 sur 16'), findsOneWidget);
+    expect(find.text('Étape 3 sur 17'), findsOneWidget);
 
     // Retour arrière : l'étape précédente garde la saisie.
     await tester.tap(find.byTooltip('Retour'));

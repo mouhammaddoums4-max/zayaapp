@@ -237,6 +237,12 @@ abstract class ZayaRepository {
   /// Export des données personnelles au format JSON.
   Future<String> exportMyData();
 
+  /// E-mail facultatif du membre (0121) : notifications et informations du compte, jamais pour se connecter.
+  Future<String?> myContactEmail();
+
+  /// Enregistre l'e-mail (normalisé par le serveur) ; vide ou `null` l'efface. Refus : INVALID_EMAIL.
+  Future<String?> setMyEmail(String? email);
+
   // ── Assistance et documents légaux
   /// Toutes les versions publiées ; l'écran choisit la plus récente dans la langue du membre.
   Future<List<LegalDocument>> legalDocuments();

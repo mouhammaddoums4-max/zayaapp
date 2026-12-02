@@ -106,7 +106,7 @@ Tant qu'une photo n'a pas encore de version floutée, l'application affiche un e
 
 La console d'administration n'est pas encore construite. Pour qu'un profil de test apparaisse dans Découvrir et puisse publier dans la Communauté, sa vérification doit être validée.
 
-**Méthode conseillée :** chaque compte d'essai se connecte, ajoute 3 photos et demande la vérification (Profil → Vérifier mon profil). Collez ensuite [supabase/preproduction/valider_verifications_essai.sql](../supabase/preproduction/valider_verifications_essai.sql) dans **SQL Editor**, adaptez la liste des numéros en tête du fichier, puis cliquez sur **Run**. Le premier numéro devient modérateur, et les demandes validées sont tracées dans le journal d'audit.
+**Méthode conseillée (depuis 0089/0099) :** chaque compte d'essai se connecte, ajoute 3 photos et fait le contrôle de présence par caméra à la fin de l'inscription. Les photos sont ensuite validées par une personne dans la console d'administration (`web/admin`, rubrique « Revue photo ») : le profil devient visible dès que ses 3 photos sont approuvées. Le script [supabase/preproduction/valider_verifications_essai.sql](../supabase/preproduction/valider_verifications_essai.sql) ne sert plus qu'à solder des demandes de vérification laissées par d'anciennes versions de l'application ; il n'approuve jamais de photo.
 
 **Méthode manuelle** (sans trace dans le journal d'audit), dans **SQL Editor** (remplacez le numéro, sans le `+`) :
 

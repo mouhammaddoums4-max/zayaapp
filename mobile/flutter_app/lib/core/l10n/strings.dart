@@ -663,4 +663,23 @@ abstract class ZStrings {
   String get prefsResetFilters;
   String get prefsFiltersReset;
   String prefsChildrenAtMost(int count);
+
+  // ── Données du compte (0121) : e-mail facultatif, fichier de données, décès
+  String get emailStepTitle;
+  String get emailStepSubtitle;
+  String get emailFieldLabel;
+  String get emailInvalid;
+  String get emailSettingsTitle;
+  String get emailSettingsNone;
+  String get emailSettingsHint;
+  String get emailSave;
+  String get emailSaved;
+  String get emailRemoved;
+  String get dataDownloadFile;
+  String get dataCopy;
+  String get dataCopied;
+  String get dataFileSubject;
+  String get dataFileError;
+  String get reportReasonDeceased;
+  String get reportDeceasedHint;
 }
