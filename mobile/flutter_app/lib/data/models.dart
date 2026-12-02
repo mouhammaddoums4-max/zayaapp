@@ -564,7 +564,99 @@ class PremiumCheckout {
   );
 }
 
-/// Refus d'un paiement (billet ou Premium), avec le code renvoyé par le serveur (traduit à l'écran).
+class BoostCheckout {
+  const BoostCheckout({required this.reference, required this.checkoutUrl, required this.durationMinutes});
+
+  final String reference;
+  final String checkoutUrl;
+  final int durationMinutes;
+
+  factory BoostCheckout.fromRow(Map<String, dynamic> row) => BoostCheckout(
+    reference: row['reference'] as String,
+    checkoutUrl: row['checkout_url'] as String,
+    durationMinutes: (row['duration_minutes'] as num?)?.toInt() ?? 0,
+  );
+}
+
+/// Pack de crédits vendu (table serveur `credit_packs`, administrable) : rien n'est codé dans l'application.
+class CreditPack {
+  const CreditPack({
+    required this.code,
+    required this.credits,
+    required this.priceGnf,
+    this.compareAtGnf,
+    this.featured = false,
+  });
+
+  final String code;
+  final int credits;
+  final int priceGnf;
+  final int? compareAtGnf;
+  final bool featured;
+
+  factory CreditPack.fromRow(Map<String, dynamic> row) => CreditPack(
+    code: row['code'] as String,
+    credits: (row['credits'] as num).toInt(),
+    priceGnf: (row['price_gnf'] as num).toInt(),
+    compareAtGnf: (row['compare_at_gnf'] as num?)?.toInt(),
+    featured: row['featured'] == true,
+  );
+}
+
+/// Boutique de crédits renvoyée par `credit_store()` : solde, packs et coût de chaque usage (`uses['boost']`).
+class CreditStore {
+  const CreditStore({required this.enabled, required this.balance, required this.packs, required this.uses});
+
+  /// Boutique fermée (aucun pack ou paiement coupé) : l'écran affiche « bientôt ».
+  static const closed = CreditStore(enabled: false, balance: 0, packs: [], uses: {});
+
+  final bool enabled;
+  final int balance;
+  final List<CreditPack> packs;
+  final Map<String, int> uses;
+
+  factory CreditStore.fromRow(Map<String, dynamic> row) => CreditStore(
+    enabled: row['enabled'] == true,
+    balance: (row['balance'] as num?)?.toInt() ?? 0,
+    packs: [
+      for (final pack in (row['packs'] as List? ?? const []))
+        if (pack is Map) CreditPack.fromRow(Map<String, dynamic>.from(pack)),
+    ],
+    uses: {
+      for (final use in (row['uses'] as List? ?? const []))
+        if (use is Map && use['code'] is String) use['code'] as String: (use['cost'] as num?)?.toInt() ?? 0,
+    },
+  );
+}
+
+class CreditCheckout {
+  const CreditCheckout({required this.reference, required this.checkoutUrl, required this.credits});
+
+  final String reference;
+  final String checkoutUrl;
+  final int credits;
+
+  factory CreditCheckout.fromRow(Map<String, dynamic> row) => CreditCheckout(
+    reference: row['reference'] as String,
+    checkoutUrl: row['checkout_url'] as String,
+    credits: (row['credits'] as num?)?.toInt() ?? 0,
+  );
+}
+
+/// Résultat d'une dépense de crédits : nouveau solde et fin du Boost lancé.
+class CreditSpend {
+  const CreditSpend({required this.balance, this.boostEndsAt});
+
+  final int balance;
+  final DateTime? boostEndsAt;
+
+  factory CreditSpend.fromRow(Map<String, dynamic> row) => CreditSpend(
+    balance: (row['balance'] as num?)?.toInt() ?? 0,
+    boostEndsAt: row['boost_ends_at'] is String ? DateTime.tryParse(row['boost_ends_at'] as String) : null,
+  );
+}
+
+/// Refus d'un paiement (billet, Premium, Boost ou crédits), avec le code renvoyé par le serveur (traduit à l'écran).
 class EventPaymentException implements Exception {
   const EventPaymentException(this.code);
   final String code;

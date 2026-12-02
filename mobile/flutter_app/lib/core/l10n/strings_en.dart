@@ -449,6 +449,16 @@ class ZStringsEn extends ZStrings {
   String get boostPaymentsPaused =>
       'The Boost price is set. Boost purchases will be available after dedicated payment processing is configured.';
   @override
+  String boostPayButton(String price) => 'Pay $price FG';
+  @override
+  String get boostPaymentPending =>
+      'Payment in progress. Your Boost starts as soon as Djomy confirms the payment, when you return to ZAYA.';
+  @override
+  String get boostPaymentFailed => 'The payment was not confirmed. The Boost did not start; you can try again.';
+  @override
+  String boostPaymentConfirmed(int minutes) =>
+      'Payment confirmed by Djomy: your profile is at the top of Marriage for $minutes minutes.';
+  @override
   String get likesLeftTitle => 'Swipes left';
   @override
   String likesRenewAt(String time) => 'new period at $time';
@@ -1408,6 +1418,9 @@ class ZStringsEn extends ZStrings {
     'verified_phone_required' => 'A verified phone number is required to pay.',
     'PROFILE_NOT_READY' => 'Your profile must be complete and approved before paying.',
     'PREMIUM_PLAN_NOT_FOUND' => 'This plan is no longer available.',
+    'BOOST_PAYMENT_NOT_CONFIGURED' || 'BOOST_NOT_AVAILABLE' => 'Boost is not available right now.',
+    'CREDIT_PAYMENT_NOT_CONFIGURED' || 'CREDIT_PACK_NOT_FOUND' => 'This credit pack is not available.',
+    'CREDIT_INSUFFICIENT' => 'You do not have enough credits. Top up your credits to continue.',
     'EVENT_PAYMENT_TOO_MANY_PENDING' => 'You already have pending payments. Finish them or wait for them to expire.',
     'EVENT_PAYMENT_RATE_LIMITED' => 'Too many payment attempts. Please try again in an hour.',
     'EVENT_SOLD_OUT' => 'There are not enough seats left for this event.',

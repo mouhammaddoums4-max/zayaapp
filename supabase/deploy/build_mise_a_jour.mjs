@@ -92,6 +92,8 @@ const marqueurs = {
   '0119_djomy_premium_sandbox': "to_regprocedure('public.djomy_settle_premium_payment(text,text,text,bigint,text,text,text,text)') is not null",
   '0120_correctifs_presence_langues': "position('new.presence_checked_at := old.presence_checked_at' in pg_get_functiondef('public.profiles_guard()'::regprocedure)) > 0 and not exists (select 1 from public.app_config c cross join lateral jsonb_array_elements_text(c.value) as e(item) where c.key = 'active_languages' and jsonb_typeof(c.value) = 'array' group by e.item having count(*) > 1)",
   '0121_donnees_compte_email_deces': "to_regclass('public.member_contacts') is not null and to_regprocedure('public.purge_due_account_deletions(integer)') is not null and to_regprocedure('public.admin_close_deceased_account(uuid,text)') is not null",
+  '0122_djomy_boost_sandbox': "to_regclass('public.profile_boosts') is not null and to_regprocedure('public.djomy_create_boost_order(uuid)') is not null",
+  '0124_credits_djomy': "to_regclass('public.credit_ledger') is not null and to_regprocedure('public.credit_store()') is not null",
 };
 
 const lots = [
@@ -478,6 +480,25 @@ const lots = [
       ["to_regprocedure('public.export_my_data_0008()') is not null and to_regclass('public.member_contacts') is null", "État inattendu : export_my_data_0008 existe déjà sans la table member_contacts."],
     ],
     migrations: ['0121_donnees_compte_email_deces'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0122_0122.sql',
+    titre: 'migration 0122 (achat Boost par Djomy sandbox, profils boostes en tete de Decouvrir)',
+    prealable: [
+      ["to_regprocedure('public.djomy_settle_premium_payment(text,text,text,bigint,text,text,text,text)') is null",
+        "La mise a jour 0119 (achat Premium Djomy) doit d'abord etre appliquee."],
+    ],
+    migrations: ['0122_djomy_boost_sandbox'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0124_0124.sql',
+    titre: 'migration 0124 (achat de credits par Djomy sandbox, Boost paye en credits)',
+    prealable: [
+      ["to_regclass('public.profile_boosts') is null", "La mise a jour 0122 (Boost Djomy) doit d'abord etre appliquee."],
+    ],
+    migrations: ['0124_credits_djomy'],
     apres: [],
   },
 ];

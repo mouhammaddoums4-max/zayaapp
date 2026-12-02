@@ -309,6 +309,17 @@ abstract class ZayaRepository {
   Future<PremiumCheckout> startPremiumPayment(String planCode);
   Future<String> premiumPaymentStatus(String reference);
 
+  /// Achat Boost (Djomy sandbox) : prix et durée fixés par le serveur ; statut lu avec [premiumPaymentStatus].
+  Future<BoostCheckout> startBoostPayment();
+
+  /// Crédits (Djomy sandbox) : boutique, achat d'un pack (statut lu avec [premiumPaymentStatus]) et dépense.
+  Future<CreditStore> creditStore();
+  Future<CreditCheckout> startCreditPayment(String packCode);
+  Future<CreditSpend> spendCredits(String use);
+
+  /// Fin du Boost en cours (null = aucun Boost actif), lue côté serveur (`my_boost_status`).
+  Future<DateTime?> activeBoostEndsAt();
+
   /// Le contenu signalé disparaît aussitôt pour la personne qui signale.
   Future<void> reportPost(String postId, {required String reason, String? details});
   Future<void> reportComment(String commentId, {required String reason, String? details});

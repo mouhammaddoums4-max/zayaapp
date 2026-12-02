@@ -41,10 +41,10 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
   }
 
   String get _hint => switch (_kind) {
-        'advice' => 'Partagez un conseil qui vous a aidé…',
-        'experience' => 'Racontez votre expérience…',
-        _ => 'Posez votre question à la communauté…',
-      };
+    'advice' => 'Partagez un conseil qui vous a aidé…',
+    'experience' => 'Racontez votre expérience…',
+    _ => 'Posez votre question à la communauté…',
+  };
 
   bool get _canSubmit => !_busy && _communityId != null && _body.text.trim().isNotEmpty;
 
@@ -94,98 +94,113 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
     final editing = widget.editing;
     return Scaffold(
       appBar: AppBar(
-        leading:
-            IconButton(icon: const Icon(Icons.close), tooltip: 'Fermer', onPressed: () => Navigator.of(context).pop()),
+        leading: IconButton(
+          icon: const Icon(Icons.close),
+          tooltip: 'Fermer',
+          onPressed: () => Navigator.of(context).pop(),
+        ),
         title: Text(_isEditing ? 'Modifier la publication' : 'Nouvelle publication'),
       ),
       body: SafeArea(
-        child: Column(children: [
-          Expanded(
-            child: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 16), children: [
-              if (me != null && !me.isVerified) ...[
-                InfoBanner(
-                  tone: BannerTone.warning,
-                  icon: Icons.verified_outlined,
-                  text: 'Pour publier, votre profil doit d’abord être vérifié.',
-                  action: TextButton(
-                    style: TextButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        minimumSize: const Size(0, 32),
-                        foregroundColor: ZColors.warning),
-                    onPressed: () => Navigator.of(context).push(zRoute<void>(const VerificationScreen())),
-                    child: const Text('Vérifier mon profil  →', style: TextStyle(fontWeight: FontWeight.w700)),
+        child: Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                children: [
+                  if (me != null && !me.isVerified) ...[
+                    InfoBanner(
+                      tone: BannerTone.warning,
+                      icon: Icons.verified_outlined,
+                      text: 'Pour publier, votre profil doit d’abord être vérifié.',
+                      action: TextButton(
+                        style: TextButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(0, 32),
+                          foregroundColor: ZColors.warning,
+                        ),
+                        onPressed: () => Navigator.of(context).push(zRoute<void>(const VerificationScreen())),
+                        child: const Text('Vérifier mon profil  →', style: TextStyle(fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                  if (editing == null)
+                    ZPickerField<String>(
+                      label: 'Choisir une communauté',
+                      options: {for (final c in widget.communities) c.id: c.name},
+                      value: _communityId,
+                      onChanged: (v) => setState(() => _communityId = v),
+                    )
+                  else
+                    Text('Dans « ${editing.communityName} »', style: Theme.of(context).textTheme.bodyMedium),
+                  const SizedBox(height: 18),
+                  Text('Type de publication', style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final e in postKindLabels.entries)
+                        ChoiceChip(
+                          avatar: Icon(postKindIcon(e.key), size: 18),
+                          label: Text(e.value),
+                          selected: _kind == e.key,
+                          selectedColor: ZColors.primarySoft,
+                          onSelected: _isEditing ? null : (_) => setState(() => _kind = e.key),
+                        ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 14),
-              ],
-              if (editing == null)
-                ZPickerField<String>(
-                  label: 'Choisir une communauté',
-                  options: {for (final c in widget.communities) c.id: c.name},
-                  value: _communityId,
-                  onChanged: (v) => setState(() => _communityId = v),
-                )
-              else
-                Text('Dans « ${editing.communityName} »', style: Theme.of(context).textTheme.bodyMedium),
-              const SizedBox(height: 18),
-              Text('Type de publication', style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 8),
-              Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final e in postKindLabels.entries)
-                  ChoiceChip(
-                    avatar: Icon(postKindIcon(e.key), size: 18),
-                    label: Text(e.value),
-                    selected: _kind == e.key,
-                    selectedColor: ZColors.primarySoft,
-                    onSelected: _isEditing ? null : (_) => setState(() => _kind = e.key),
+                  const SizedBox(height: 18),
+                  TextField(
+                    controller: _body,
+                    minLines: 5,
+                    maxLines: 10,
+                    maxLength: 2000,
+                    autofocus: _isEditing,
+                    textCapitalization: TextCapitalization.sentences,
+                    style: TextStyle(color: blocked != null ? ZColors.danger : ZColors.ink),
+                    decoration: InputDecoration(hintText: _hint, alignLabelWithHint: true),
+                    onChanged: (_) => setState(() {
+                      _blockedCategory = null;
+                      _error = null;
+                    }),
                   ),
-              ]),
-              const SizedBox(height: 18),
-              TextField(
-                controller: _body,
-                minLines: 5,
-                maxLines: 10,
-                maxLength: 2000,
-                autofocus: _isEditing,
-                textCapitalization: TextCapitalization.sentences,
-                style: TextStyle(color: blocked != null ? ZColors.danger : ZColors.ink),
-                decoration: InputDecoration(hintText: _hint, alignLabelWithHint: true),
-                onChanged: (_) => setState(() {
-                  _blockedCategory = null;
-                  _error = null;
-                }),
+                  if (_error != null) ...[
+                    const SizedBox(height: 4),
+                    InfoBanner(tone: BannerTone.danger, icon: Icons.error_outline, text: _error!),
+                  ],
+                  if (blocked != null) ...[
+                    const SizedBox(height: 4),
+                    InfoBanner(
+                      tone: BannerTone.danger,
+                      icon: Icons.error_outline,
+                      text:
+                          'Votre publication n’a pas été publiée : la charte ZAYA interdit '
+                          '${blockedCategoryLabels[blocked] ?? 'ce type de contenu'}. Modifiez-la avant de la publier.',
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  const InfoBanner(
+                    icon: Icons.shield_outlined,
+                    text:
+                        'Restez bienveillant. Pas de coordonnées (numéro, e-mail, lien) ni de demande d’argent : '
+                        'les échanges privés commencent après un match.',
+                  ),
+                ],
               ),
-              if (_error != null) ...[
-                const SizedBox(height: 4),
-                InfoBanner(tone: BannerTone.danger, icon: Icons.error_outline, text: _error!),
-              ],
-              if (blocked != null) ...[
-                const SizedBox(height: 4),
-                InfoBanner(
-                  tone: BannerTone.danger,
-                  icon: Icons.error_outline,
-                  text: 'Votre publication n’a pas été publiée : la charte ZAYA interdit '
-                      '${blockedCategoryLabels[blocked] ?? 'ce type de contenu'}. Modifiez-la avant de la publier.',
-                ),
-              ],
-              const SizedBox(height: 12),
-              const InfoBanner(
-                icon: Icons.shield_outlined,
-                text: 'Restez bienveillant. Pas de coordonnées (numéro, e-mail, lien), pas de demande d’argent, '
-                    'pas de recherche de partenaire : les rencontres se font dans Découvrir.',
-              ),
-            ]),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
-            child: GradientButton(
-              label: _isEditing ? 'Enregistrer' : 'Publier',
-              icon: _isEditing ? Icons.check : Icons.send,
-              busy: _busy,
-              onPressed: _canSubmit ? _submit : null,
             ),
-          ),
-        ]),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+              child: GradientButton(
+                label: _isEditing ? 'Enregistrer' : 'Publier',
+                icon: _isEditing ? Icons.check : Icons.send,
+                busy: _busy,
+                onPressed: _canSubmit ? _submit : null,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

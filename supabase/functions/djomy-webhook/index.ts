@@ -32,30 +32,66 @@ function hexToBase64(hexValue: string): string {
   return btoa(String.fromCharCode(...bytes));
 }
 
-/** Seule la signature HMAC-SHA256 du corps brut avec le secret marchand est acceptée ; on tolère seulement son
- *  écriture (hexadécimal ou base64, préfixe « v1: », « v1= » ou « sha256= »), ce qui ne change pas la sécurité. */
+const matches = (expectedHex: string, presented: string) =>
+  constantTimeEqual(expectedHex, presented.toLowerCase()) || constantTimeEqual(hexToBase64(expectedHex), presented);
+
+/** Seule une HMAC-SHA256 calculée avec un secret (secret de webhook, sinon secret marchand) sur TOUT le contenu
+ *  signé est acceptée : corps brut, ou corps précédé de l'horodatage. On tolère son écriture (hexadécimal ou base64)
+ *  et un préfixe de version (« v1: », « v2: », « sha256= »…), ce qui ne change pas la sécurité. */
 async function checkSignature(rawBody: string, headers: Headers): Promise<{ ok: boolean; diagnostic: string }> {
   const headerName = SIGNATURE_HEADERS.find((name) => headers.get(name));
   const value = (headerName ? headers.get(headerName) ?? '' : '').trim();
-  const presented = value.replace(/^(v1[:=]|sha256=)/i, '');
-  // Clé de signature : le secret de webhook s'il est fourni par Djomy, sinon le secret marchand.
-  let matchedKey = 'aucune';
-  for (const [label, key] of [['webhook', WEBHOOK_SECRET], ['client', DJOMY_CLIENT_SECRET]] as const) {
+  const presented = value.replace(/^(v\d{1,2}[:=]|sha256[:=])/i, '');
+  let timestamp = '';
+  try {
+    const parsed = JSON.parse(rawBody);
+    if (parsed && typeof parsed.timestamp === 'string') timestamp = parsed.timestamp;
+  } catch {
+    // Corps illisible : seule la forme brute est essayée.
+  }
+  const messages: Array<[string, string]> = [['corps', rawBody]];
+  if (timestamp) messages.push(['horodatage.corps', `${timestamp}.${rawBody}`], ['horodatage+corps', `${timestamp}${rawBody}`]);
+  let matched = 'aucune';
+  search: for (const [keyLabel, key] of [['webhook', WEBHOOK_SECRET], ['client', DJOMY_CLIENT_SECRET]] as const) {
     if (!key || key.length < 16 || !presented) continue;
-    const expectedHex = await hmacSha256Hex(key, rawBody);
-    if (constantTimeEqual(expectedHex, presented.toLowerCase()) || constantTimeEqual(hexToBase64(expectedHex), presented)) {
-      matchedKey = label;
-      break;
+    for (const [messageLabel, message] of messages) {
+      if (matches(await hmacSha256Hex(key, message), presented)) {
+        matched = `${keyLabel}/${messageLabel}`;
+        break search;
+      }
     }
   }
-  const ok = matchedKey !== 'aucune';
-  // Diagnostic sans aucune valeur secrète : noms d'en-têtes, préfixe et forme de la signature reçue.
+  const ok = matched !== 'aucune';
+  // Diagnostic sans aucune valeur secrète : en-tête, préfixe de version, forme et longueur de la signature reçue.
   const shape = /^[0-9a-f]+$/i.test(presented) ? 'hex' : /^[A-Za-z0-9+/=_-]+$/.test(presented) ? 'base64?' : 'autre';
   const prefix = value.slice(0, value.length - presented.length) || 'aucun';
+  const firstChars = ok ? '' : ` debut=${value.slice(0, 3).replace(/[0-9a-f]/gi, (c) => (/\d/.test(c) ? c : 'x'))}`;
   const names = [...headers.keys()].filter((name) => !/^(cf-|x-forwarded|x-real-ip|accept|connection|host|content-length|user-agent|baggage|sb-|traceparent)/.test(name));
-  const diagnostic = `entete=${headerName ?? 'absent'} prefixe=${prefix} forme=${shape} longueur=${presented.length} ` +
-    `cle=${matchedKey} secret_webhook=${WEBHOOK_SECRET ? 'present' : 'absent'} entetes_recus=${names.join(',')}`;
+  const diagnostic = `entete=${headerName ?? 'absent'} prefixe=${prefix}${firstChars} forme=${shape} longueur=${presented.length} ` +
+    `cle=${matched} horodatage=${timestamp ? 'present' : 'absent'} secret_webhook=${WEBHOOK_SECRET ? 'present' : 'absent'} ` +
+    `entetes_recus=${names.join(',')}`;
   return { ok, diagnostic };
+}
+
+/** Transaction Djomy liée à la commande par le serveur au moment de sa création (jamais une valeur du webhook). */
+// deno-lint-ignore no-explicit-any
+async function boundTransaction(admin: any, reference: string): Promise<string | null> {
+  try {
+    if (/^Z[PBC]-[0-9A-F]{16}$/.test(reference)) {
+      const { data } = await admin.from('transactions').select('provider_ref').eq('reference', reference).maybeSingle();
+      return typeof data?.provider_ref === 'string' ? data.provider_ref : null;
+    }
+    if (/^ZE-[0-9A-F]{16}$/.test(reference)) {
+      const { data: order } = await admin.from('event_orders').select('id').eq('reference', reference).maybeSingle();
+      if (!order?.id) return null;
+      const { data } = await admin.from('event_payment_attempts').select('provider_transaction_id')
+        .eq('order_id', order.id).eq('status', 'ready').maybeSingle();
+      return typeof data?.provider_transaction_id === 'string' ? data.provider_transaction_id : null;
+    }
+  } catch {
+    // Lecture impossible : on garde l'identifiant du webhook, contrôlé ensuite par la base.
+  }
+  return null;
 }
 
 Deno.serve(async (req) => {
@@ -92,11 +128,19 @@ Deno.serve(async (req) => {
     ? envelope.payment as Record<string, unknown>
     : envelope;
   let reference = str(payment, 'merchantPaymentReference', 'merchantReference');
-  const transactionId = str(payment, 'transactionId');
-  if (!transactionId || !/^[A-Za-z0-9-]{8,80}$/.test(transactionId)) return json({ error: 'missing_transaction' }, 400);
+  const payloadTransaction = str(payment, 'transactionId');
+  if (!payloadTransaction || !/^[A-Za-z0-9-]{8,80}$/.test(payloadTransaction)) return json({ error: 'missing_transaction' }, 400);
   let providerStatus = (str(payment, 'status') ?? '').toUpperCase();
   let paidAmount = int(payment, 'paidAmount', 'amount');
   let currency = str(payment, 'currency');
+
+  const admin = createClient(SUPABASE_URL, SERVICE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  // Pour une carte, Djomy peut envoyer la référence de l'opérateur au lieu de son identifiant de transaction.
+  // On s'appuie alors sur la transaction liée à la commande par le serveur, dont le statut est relu chez Djomy.
+  const bound = reference ? await boundTransaction(admin, reference) : null;
+  const transactionId = bound ?? payloadTransaction;
 
   // Les événements décisifs sont confirmés auprès de l'API Djomy (le remboursement n'a pas de statut API dédié).
   if (['payment.success', 'payment.failed', 'payment.cancelled', 'payment.timeout'].includes(eventType)) {
@@ -123,11 +167,8 @@ Deno.serve(async (req) => {
     }
   }
 
-  const admin = createClient(SUPABASE_URL, SERVICE_KEY, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  // Billets : références ZE-… ; Premium : ZP-… (chaque fonction ne règle que ses propres commandes).
-  const settleFunction = reference?.startsWith('ZP-') ? 'djomy_settle_premium_payment' : 'djomy_settle_event_payment';
+  // Billets : références ZE-… ; Premium ZP-…, Boost ZB-… et crédits ZC-… (chaque fonction ne règle que ses propres commandes).
+  const settleFunction = /^Z[PBC]-/.test(reference ?? '') ? 'djomy_settle_premium_payment' : 'djomy_settle_event_payment';
   const { data, error } = await admin.rpc(settleFunction, {
     p_reference: reference,
     p_transaction_id: transactionId,

@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zaya/app.dart';
 import 'package:zaya/core/l10n/strings_fr.dart';
 import 'package:zaya/data/demo_repository.dart';
+import 'package:zaya/features/community/post_detail_screen.dart';
 import 'package:zaya/features/onboarding/signup_done_screen.dart';
 
 /// Parcours complets à l'écran, en mode démo, sur un petit téléphone Android (360 × 640 dp).
@@ -26,6 +27,16 @@ Future<void> settle(WidgetTester tester) => tester.pumpAndSettle(
   EnginePhase.sendSemanticsUpdate,
   const Duration(seconds: 20),
 );
+
+/// Ouvre la messagerie par l'icône « Messages » du haut (navigation du 02/12/2026 : ce n'est plus un onglet).
+Future<void> openMessages(WidgetTester tester) async {
+  final icon = find
+      .byWidgetPredicate((w) => w is Tooltip && (w.message ?? '').startsWith('Messages'))
+      .hitTestable();
+  expect(icon, findsWidgets, reason: 'Icône Messages introuvable en haut de l’écran');
+  await tester.tap(icon.first);
+  await settle(tester);
+}
 
 Future<void> tapText(WidgetTester tester, String text) async {
   final finder = find.text(text);
@@ -69,7 +80,8 @@ Future<void> openSignIn(WidgetTester tester) async {
 }
 
 /// Termine l'inscription à partir de l'étape « Projet de mariage » et arrive sur l'application.
-Future<void> finishOnboarding(WidgetTester tester, {String? email}) async {
+/// [verified] : `false` laisse le profil sans photos ni contrôle de présence (aperçu en lecture seule).
+Future<void> finishOnboarding(WidgetTester tester, {String? email, bool verified = true}) async {
   await openSignUp(tester);
   expect(find.text('Étape 6 sur 17'), findsOneWidget, reason: 'Le brouillon doit reprendre à l’étape enregistrée');
   await tapText(tester, 'Bientôt');
@@ -137,6 +149,11 @@ Future<void> finishOnboarding(WidgetTester tester, {String? email}) async {
   expect(find.text(_fr.signupDoneAddPhotos), findsOneWidget);
   final context = tester.element(find.byType(SignupDoneScreen));
   final session = Session.read(context);
+  if (!verified) {
+    Navigator.of(context).pop();
+    await settle(tester);
+    return;
+  }
   for (var i = 0; i < 3; i++) {
     await session.repo.addPhoto(Uint8List.fromList([i]));
   }
@@ -271,7 +288,7 @@ void main() {
     await goBack(tester);
 
     // ── Messages : nouveau match + conversation avec numéro masqué dans l'aperçu
-    await tapText(tester, 'Messages');
+    await openMessages(tester);
     expect(find.text('Nouveaux matchs'), findsOneWidget);
     expect(find.text('Mamadou'), findsOneWidget);
     expect(find.textContaining('+224 ••• •• •• ••'), findsOneWidget);
@@ -348,6 +365,82 @@ void main() {
     expect(find.textContaining('Dites bonjour à Kadiatou'), findsOneWidget);
   });
 
+  testWidgets('Communauté : lire, réagir, commenter et publier après vérification', (tester) async {
+    usePhoneScreen(tester);
+    SharedPreferences.setMockInitialValues(draftAtHorizonStep());
+    final repo = DemoRepository();
+    await tester.pumpWidget(ZayaApp(repository: repo));
+    await settle(tester);
+    // Profil pas encore vérifié : la lecture est permise, publier et commenter sont refusés (vérifié plus bas).
+    await finishOnboarding(tester, verified: false);
+
+    // 02/12/2026 : la communauté est l'onglet Foyer.
+    await tapText(tester, 'Foyer');
+    expect(find.textContaining('Bienvenue dans la communauté'), findsOneWidget);
+    // Appui direct (le bouton est visible) : ensureVisible ferait défiler le fil vers le bas.
+    await tester.tap(find.text('J’ai compris'));
+    await settle(tester);
+    expect(find.textContaining('Bienvenue dans la communauté'), findsNothing);
+
+    // « Pour vous » montre toutes les communautés tant qu'aucune n'est suivie.
+    expect(find.textContaining('Quels sujets avez-vous abordés'), findsOneWidget);
+    expect(find.text('Choisissez vos communautés'), findsOneWidget);
+
+    // Réagir puis retirer sa réaction : le compteur suit.
+    await tester.tap(find.bySemanticsLabel('J’aime (2)').first);
+    await settle(tester);
+    expect(find.bySemanticsLabel('Retirer mon j’aime (3)'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Retirer mon j’aime (3)'));
+    await settle(tester);
+    expect(find.bySemanticsLabel('J’aime (2)'), findsWidgets);
+
+    // Ouvrir la publication : commenter exige un profil vérifié, et le refus est expliqué.
+    await tester.tap(find.textContaining('Quels sujets avez-vous abordés'));
+    await settle(tester);
+    expect(find.text('Publication'), findsOneWidget);
+    expect(find.textContaining('Les finances, clairement'), findsOneWidget);
+    expect(find.textContaining('Pour commenter, votre profil doit d’abord être vérifié'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Merci pour ces conseils !');
+    await tester.tap(find.byTooltip('Publier le commentaire'));
+    await settle(tester);
+    expect(find.text('Pour publier ou commenter, votre profil doit d’abord être vérifié.'), findsOneWidget);
+
+    // Profil vérifié (mode démo) : un commentaire contenant un numéro est refusé avant publication.
+    final bytes = Uint8List(0);
+    for (var i = 0; i < 3; i++) {
+      await repo.addPhoto(bytes);
+    }
+    await repo.completePresenceCheck();
+    await Session.read(tester.element(find.byType(PostDetailScreen))).refresh();
+    await settle(tester);
+    expect(find.textContaining('Pour commenter, votre profil'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'Appelle-moi au 622 11 22 33');
+    await tester.tap(find.byTooltip('Publier le commentaire'));
+    await settle(tester);
+    expect(find.textContaining('n’a pas été publié'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Merci pour ces conseils !');
+    await tester.tap(find.byTooltip('Publier le commentaire'));
+    await settle(tester);
+    expect(find.textContaining('n’a pas été publié'), findsNothing);
+    expect(find.text('Merci pour ces conseils !'), findsOneWidget);
+    expect(find.text('Commentaires (3)'), findsOneWidget);
+    await goBack(tester);
+
+    // Publier : la publication apparaît, et « Pour vous » ne montre plus que la communauté suivie.
+    await tester.tap(find.text('Publier'));
+    await settle(tester);
+    expect(find.text('Nouvelle publication'), findsOneWidget);
+    await tapText(tester, 'Choisir une communauté');
+    await tapText(tester, 'Préparation au mariage');
+    await tapText(tester, 'Conseil');
+    await tester.enterText(find.byType(TextField), 'Parlez de vos projets tôt : cela évite les malentendus.');
+    await tester.pump();
+    await tapText(tester, 'Publier');
+    expect(find.text('Publication en ligne.'), findsOneWidget);
+    expect(find.textContaining('Parlez de vos projets tôt'), findsOneWidget);
+    expect(find.textContaining('Un conseil qui m’a servi'), findsNothing);
+  });
+
   testWidgets('Matchs terminés, Réglages, langue, aide, assistance et documents légaux', (tester) async {
     usePhoneScreen(tester);
     SharedPreferences.setMockInitialValues(draftAtHorizonStep());
@@ -356,7 +449,7 @@ void main() {
     await finishOnboarding(tester);
 
     // ── Messages → matchs terminés : explication, historique en lecture seule, signalement possible
-    await tapText(tester, 'Messages');
+    await openMessages(tester);
     await tester.tap(find.byTooltip('Matchs terminés'));
     await settle(tester);
     expect(find.textContaining('Quand un match prend fin'), findsOneWidget);

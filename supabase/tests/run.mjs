@@ -663,7 +663,7 @@ await test("export des données : mes données uniquement, sans identité d'autr
   assert(!withoutOwnMessages.includes('Moussa'), "l'export contient le nom d'un autre membre hors de mes propres messages");
 });
 
-console.log('\nCommunauté (retirée en 0100, historique conservé)');
+console.log('\nCommunauté (onglet Foyer, rouverte en 0123)');
 await test('détection des coordonnées : numéros, e-mails, liens ; pas les montants, dates ni petits nombres', async () => {
   const yes = [
     'Appelle-moi au 622 11 22 33',
@@ -686,33 +686,36 @@ await test('détection des coordonnées : numéros, e-mails, liens ; pas les mon
     assert((await db.query(`select contains_contact_details($1) as c`, [t])).rows[0].c === false, `faux positif : ${t}`);
   }
 });
-await test('Communauté fermée : configuration publique « désactivée »', async () => {
+await test('Communauté ouverte : configuration publique activée, 8 espaces listés, visiteur refusé', async () => {
   const r = await as(null, `select value from app_config where key = 'community_enabled'`);
-  assert(r.rows.length === 1 && r.rows[0].value === false, JSON.stringify(r.rows));
-});
-await test('Communauté fermée : aucune fonction de lecture ou de publication appelable, membre comme visiteur', async () => {
+  assert(r.rows.length === 1 && r.rows[0].value === true, JSON.stringify(r.rows));
+  const list = await as(U.aicha, `select * from list_communities()`);
+  assert(list.rows.length === 8, `espaces : ${list.rows.length}`);
   const prep = (await db.query(`select id from communities where slug = 'preparation-mariage'`)).rows[0].id;
-  const appels = [
-    [`select * from list_communities()`, []],
-    [`select * from community_feed()`, []],
-    [`select join_community($1)`, [prep]],
-    [`select create_post($1, 'question', 'Bonjour à tous')`, [prep]],
-    [`select add_comment($1, 'Bonjour')`, [prep]],
-    [`select react_to_post($1, true)`, [prep]],
-    [`select report_post($1, 'spam', null)`, [prep]],
-  ];
-  for (const [sql, params] of appels) {
-    await fails(as(U.aicha, sql, params), /permission denied/i);
+  for (const [sql, params] of [[`select * from list_communities()`, []], [`select * from community_feed()`, []],
+    [`select create_post($1, 'question', 'Bonjour à tous')`, [prep]]]) {
     await fails(as(null, sql, params), /permission denied/i);
   }
 });
-await test('historique conservé : lisible par la modération, jamais en lecture directe par un membre', async () => {
+await test('publier : profil vérifié exigé, coordonnées refusées, publication lisible par les membres', async () => {
   const prep = (await db.query(`select id from communities where slug = 'preparation-mariage'`)).rows[0].id;
-  const post = (await db.query(`insert into posts (community_id, author_id, body) values ($1, $2, 'Publication historique')
-                                returning id`, [prep, U.aicha])).rows[0].id;
-  assert((await as(U.paul, `select * from posts`)).rows.length === 0, 'un membre lit les publications');
-  assert((await as(U.aicha, `select * from posts`)).rows.length === 0, 'l’autrice lit ses publications hors fonction');
-  assert((await as(U.modo, `select id from posts where id = $1`, [post])).rows.length === 1, 'la modération ne lit plus l’historique');
+  await db.query(`update profiles set verification_status = 'pending' where id = $1`, [U.paul]);
+  try {
+    await fails(rpc(U.paul, 'create_post', [prep, 'question', 'Bonjour à tous']), /VERIFICATION_REQUIRED|PROFILE_NOT_READY/);
+  } finally {
+    await db.query(`update profiles set verification_status = 'approved' where id = $1`, [U.paul]);
+  }
+  const bloque = await rpc(U.aicha, 'create_post', [prep, 'question', 'Écrivez-moi au 622 11 22 33 pour en parler']);
+  assert(bloque.status === 'blocked' && bloque.category === 'contact_details', JSON.stringify(bloque));
+  const ok = await rpc(U.aicha, 'create_post', [prep, 'question', 'Quels sujets aborder avant de s’engager ?']);
+  assert(ok.status === 'published' && ok.id, JSON.stringify(ok));
+  const vu = (await as(U.paul, `select * from community_post($1)`, [ok.id])).rows[0];
+  assert(vu && vu.author_name === 'Aïcha' && !('phone' in vu), JSON.stringify(vu));
+});
+await test('historique et modération : aucune lecture directe par un membre, la modération lit les publications', async () => {
+  const prep = (await db.query(`select id from communities where slug = 'preparation-mariage'`)).rows[0].id;
+  assert((await as(U.paul, `select * from posts`)).rows.length === 0, 'un membre lit la table des publications');
+  assert((await as(U.modo, `select id from posts`)).rows.length >= 1, 'la modération ne lit pas les publications');
   await fails(as(U.paul, `insert into posts (community_id, author_id, body) values ($1, $2, 'x')`, [prep, U.paul]),
     /row-level security|permission/i);
 });

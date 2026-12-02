@@ -212,6 +212,10 @@ abstract class ZStrings {
   String premiumPaymentConfirmedBody(int days);
   String get premiumOffersTitle;
   String get boostPaymentsPaused;
+  String boostPayButton(String price);
+  String get boostPaymentPending;
+  String get boostPaymentFailed;
+  String boostPaymentConfirmed(int minutes);
   String get likesLeftTitle;
   String likesRenewAt(String time);
   String get likesMore;

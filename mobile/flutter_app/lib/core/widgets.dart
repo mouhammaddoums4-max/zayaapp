@@ -1105,7 +1105,7 @@ class _ZHeartBubblesState extends State<ZHeartBubbles> with SingleTickerProvider
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (ZMotion.reduced(context)) {
+    if (!ZMotion.ambient(context)) {
       _t.stop();
     } else if (!_t.isAnimating) {
       _t.repeat();

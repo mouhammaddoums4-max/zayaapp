@@ -1475,7 +1475,80 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
     return PremiumCheckout.fromRow(Map<String, dynamic>.from(response.data as Map));
   }
 
+  @override
+  Future<BoostCheckout> startBoostPayment() async {
+    final FunctionResponse response;
+    try {
+      response = await _db.functions.invoke('djomy-premium-payment', body: {'product': 'boost'});
+    } on FunctionsFetchException {
+      throw const EventPaymentException('network');
+    } on FunctionException catch (error) {
+      throw EventPaymentException(_paymentErrorCode(error.details));
+    }
+    if (response.status < 200 || response.status >= 300 || response.data is! Map) {
+      throw const EventPaymentException('payment_provider_unavailable');
+    }
+    return BoostCheckout.fromRow(Map<String, dynamic>.from(response.data as Map));
+  }
+
+  /// Boutique fermée si la fonction serveur n'existe pas encore (migration 0124 absente) : l'écran affiche « bientôt ».
+  @override
+  Future<CreditStore> creditStore() async {
+    try {
+      final row = await _db.rpc('credit_store');
+      if (row is Map) return CreditStore.fromRow(Map<String, dynamic>.from(row));
+    } catch (_) {
+      // Repli : boutique fermée.
+    }
+    return CreditStore.closed;
+  }
+
+  @override
+  Future<CreditCheckout> startCreditPayment(String packCode) async {
+    final FunctionResponse response;
+    try {
+      response = await _db.functions.invoke(
+        'djomy-premium-payment',
+        body: {'product': 'credits', 'pack_code': packCode},
+      );
+    } on FunctionsFetchException {
+      throw const EventPaymentException('network');
+    } on FunctionException catch (error) {
+      throw EventPaymentException(_paymentErrorCode(error.details));
+    }
+    if (response.status < 200 || response.status >= 300 || response.data is! Map) {
+      throw const EventPaymentException('payment_provider_unavailable');
+    }
+    return CreditCheckout.fromRow(Map<String, dynamic>.from(response.data as Map));
+  }
+
+  @override
+  Future<CreditSpend> spendCredits(String use) async {
+    try {
+      final row = await _db.rpc('spend_credits', params: {'p_use': use});
+      return CreditSpend.fromRow(Map<String, dynamic>.from(row as Map));
+    } on PostgrestException catch (error) {
+      throw EventPaymentException(
+        RegExp(r'[A-Z][A-Z0-9_]{3,}').stringMatch(error.message) ?? 'payment_provider_unavailable',
+      );
+    }
+  }
+
+  @override
+  Future<DateTime?> activeBoostEndsAt() async {
+    try {
+      final row = await _db.rpc('my_boost_status');
+      if (row is Map && row['active'] == true && row['ends_at'] is String) {
+        return DateTime.tryParse(row['ends_at'] as String);
+      }
+    } catch (_) {
+      // Serveur sans 0122 ou hors connexion : aucun Boost affiché.
+    }
+    return null;
+  }
+
   /// Même principe que les billets : relecture serveur chez Djomy, sinon dernier statut connu en base.
+  /// Sert aussi au Boost (références ZB-) et aux crédits (ZC-).
   @override
   Future<String> premiumPaymentStatus(String reference) async {
     try {

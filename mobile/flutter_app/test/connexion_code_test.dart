@@ -61,7 +61,7 @@ void main() {
     expect(find.textContaining('pas identiques'), findsOneWidget);
     await enterPin(tester, '5829');
     await enterPin(tester, '5829');
-    expect(find.text('Messages'), findsWidgets, reason: 'retour dans l’application');
+    expect(find.text('Mariage'), findsWidgets, reason: 'retour dans l’application');
   });
 
   testWidgets('Reconnexion : numéro puis code, sans SMS ; code faux signalé avec les essais restants', (tester) async {
@@ -80,7 +80,7 @@ void main() {
     await enterPin(tester, '0000');
     expect(find.textContaining('Encore 4 essais'), findsOneWidget);
     await enterPin(tester, DemoRepository.demoPin);
-    expect(find.text('Messages'), findsWidgets);
+    expect(find.text('Mariage'), findsWidgets);
   });
 
   testWidgets('Numéro inconnu : proposition de créer son profil', (tester) async {
@@ -116,7 +116,7 @@ void main() {
     expect(find.text('Choisissez un nouveau code'), findsOneWidget);
     await enterPin(tester, '7391');
     await enterPin(tester, '7391');
-    expect(find.text('Messages'), findsWidgets);
+    expect(find.text('Mariage'), findsWidgets);
   });
 
   testWidgets('Réglages : changer son code (ancien code exigé)', (tester) async {

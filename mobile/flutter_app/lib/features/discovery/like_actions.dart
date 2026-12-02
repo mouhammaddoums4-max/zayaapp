@@ -1,10 +1,14 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app.dart';
+import '../../core/l10n/l10n.dart';
 import '../../core/motion.dart';
+import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/models.dart';
 import '../chat/chat_screen.dart';
+import '../premium/premium_screens.dart';
 import 'match_celebration.dart';
 import 'profile_detail_screen.dart';
 import 'swipe_limit_screen.dart';
@@ -95,6 +99,122 @@ Future<void> openProfileWithActions(BuildContext context, DiscoveryProfile profi
       session.feed.remove(profile.id);
     case 'blocked':
       session.feed.remove(profile.id);
+  }
+}
+
+/// Ouvre la fiche d'un membre croisé ailleurs que dans le fil Mariage (auteur d'une publication du Foyer, d'un
+/// commentaire…) avec Passer, Compliment et Aimer. Le profil complet est relu au moment d'agir : like, match et
+/// compliment restent décidés par le serveur (visibilité, blocages, quotas, Premium).
+Future<void> openMemberProfile(
+  BuildContext context, {
+  required String userId,
+  required String name,
+  String? heroTag,
+}) async {
+  final session = Session.read(context);
+  if (userId == session.me?.id) return;
+  final action = await Navigator.of(context).push<String>(
+    zRoute<String>(
+      ProfileDetailScreen(userId: userId, name: name, heroTag: heroTag, showActions: true, showCompliment: true),
+    ),
+  );
+  if (action == null || action == 'blocked' || !context.mounted) return;
+  DiscoveryProfile profile;
+  try {
+    profile = (await session.repo.profileDetail(userId, recordView: false)).base;
+  } catch (e) {
+    if (context.mounted) showZayaSnack(context, friendlyError(e), error: true);
+    return;
+  }
+  if (!context.mounted) return;
+  switch (action) {
+    case 'like':
+      await performLike(context, profile);
+    case 'compliment':
+      await sendFlowerCompliment(context, profile);
+    case 'pass':
+      session.repo.pass(profile.id).then((_) {}, onError: (_) {});
+      session.feed.remove(profile.id);
+  }
+}
+
+/// Compliment Fleur (0070/0073) envoyé hors de la carte Mariage. Premium, activation et limite du jour sont
+/// vérifiés par le serveur ; sans Premium, l'offre s'ouvre ; le texte est filtré par le serveur.
+Future<void> sendFlowerCompliment(BuildContext context, DiscoveryProfile profile) async {
+  if (!await requireVerifiedProfile(context) || !context.mounted) return;
+  final session = Session.read(context);
+  if (!(session.me?.isPremium ?? false)) {
+    await Navigator.of(context).push(zRoute<void>(const PremiumScreen()));
+    return;
+  }
+  if (session.publicConfigCache['flowers_enabled'] != true ||
+      session.publicConfigCache['flower_compliments_enabled'] != true) {
+    showZayaSnack(context, context.s.flowerComplimentUnavailable);
+    return;
+  }
+  final note = await composeFlowerCompliment(context);
+  if (note == null || !context.mounted) return;
+  HapticFeedback.mediumImpact();
+  LikeResult result;
+  try {
+    result = await session.repo.sendFlower(profile.id, note);
+  } catch (e) {
+    if (context.mounted) showZayaSnack(context, friendlyError(e), error: true);
+    return;
+  }
+  if (!context.mounted) return;
+  if (result.status == LikeStatus.blocked) {
+    showZayaSnack(context, context.s.flowerComplimentFiltered, error: true);
+    return;
+  }
+  if (result.status == LikeStatus.liked || result.status == LikeStatus.alreadyLiked) {
+    showZayaSnack(context, context.s.flowerComplimentSentTo(profile.displayName));
+  }
+  await applyLikeResult(context, profile, result);
+}
+
+/// Saisie du compliment (160 caractères). Toucher en dehors de la fenêtre l'annule : pas de bouton « Annuler ».
+Future<String?> composeFlowerCompliment(BuildContext context) async {
+  final controller = TextEditingController();
+  try {
+    return await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          icon: const Icon(Icons.local_florist_rounded, color: ZColors.premium),
+          title: Text(dialogContext.s.flowerComplimentTitle),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(dialogContext.s.flowerComplimentHint),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                autofocus: true,
+                minLines: 2,
+                maxLines: 4,
+                maxLength: 160,
+                textCapitalization: TextCapitalization.sentences,
+                onChanged: (_) => setDialogState(() {}),
+                decoration: const InputDecoration(border: OutlineInputBorder()),
+              ),
+            ],
+          ),
+          actions: [
+            FilledButton.icon(
+              onPressed: controller.text.trim().isEmpty
+                  ? null
+                  : () => Navigator.of(dialogContext).pop(controller.text.trim()),
+              icon: const Icon(Icons.local_florist_rounded),
+              label: Text(dialogContext.s.flowerComplimentAction),
+            ),
+          ],
+        ),
+      ),
+    );
+  } finally {
+    controller.dispose();
   }
 }
 

@@ -146,31 +146,34 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       context: context,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (comment.isMine) ...[
-            ListTile(
-              leading: const Icon(Icons.edit_outlined),
-              title: const Text('Modifier'),
-              onTap: () => Navigator.of(sheetContext).pop('edit'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.delete_outline, color: ZColors.danger),
-              title: const Text('Supprimer', style: TextStyle(color: ZColors.danger)),
-              onTap: () => Navigator.of(sheetContext).pop('delete'),
-            ),
-          ] else ...[
-            ListTile(
-              leading: const Icon(Icons.flag_outlined, color: ZColors.danger),
-              title: const Text('Signaler le commentaire'),
-              onTap: () => Navigator.of(sheetContext).pop('report'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.block, color: ZColors.danger),
-              title: Text('Bloquer ${comment.authorName}'),
-              onTap: () => Navigator.of(sheetContext).pop('block'),
-            ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (comment.isMine) ...[
+              ListTile(
+                leading: const Icon(Icons.edit_outlined),
+                title: const Text('Modifier'),
+                onTap: () => Navigator.of(sheetContext).pop('edit'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.delete_outline, color: ZColors.danger),
+                title: const Text('Supprimer', style: TextStyle(color: ZColors.danger)),
+                onTap: () => Navigator.of(sheetContext).pop('delete'),
+              ),
+            ] else ...[
+              ListTile(
+                leading: const Icon(Icons.flag_outlined, color: ZColors.danger),
+                title: const Text('Signaler le commentaire'),
+                onTap: () => Navigator.of(sheetContext).pop('report'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.block, color: ZColors.danger),
+                title: Text('Bloquer ${comment.authorName}'),
+                onTap: () => Navigator.of(sheetContext).pop('block'),
+              ),
+            ],
           ],
-        ]),
+        ),
       ),
     );
     if (action == null || !mounted) return;
@@ -212,141 +215,156 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Publication')),
       body: SafeArea(
-        child: Column(children: [
-          Expanded(
-            child: RefreshIndicator(
-              color: ZColors.primary,
-              onRefresh: _loadComments,
-              child: ListView(controller: _scroll, padding: const EdgeInsets.fromLTRB(16, 4, 16, 16), children: [
-                PostTile(post: _post, expanded: true, onChanged: _onPostChange),
-                const SizedBox(height: 14),
-                SectionTitle(comments == null ? 'Commentaires' : 'Commentaires (${comments.length})'),
-                if (_error != null)
-                  InfoBanner(tone: BannerTone.danger, icon: Icons.error_outline, text: _error!)
-                else if (comments == null)
-                  const Column(children: [
-                    Skeleton(height: 64),
-                    SizedBox(height: 10),
-                    Skeleton(height: 64),
-                  ])
-                else if (comments.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-                    child: Text(
-                      _post.commentsEnabled
-                          ? 'Aucun commentaire pour le moment. Partagez votre avis avec bienveillance.'
-                          : 'Aucun commentaire.',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  )
-                else
-                  for (var i = 0; i < comments.length; i++)
-                    FadeSlideIn(
-                      key: ValueKey<String>(comments[i].id),
-                      index: i,
-                      distance: 10,
-                      child: _CommentTile(comment: comments[i], onMenu: () => _commentMenu(comments[i])),
-                    ),
-              ]),
+        child: Column(
+          children: [
+            Expanded(
+              child: RefreshIndicator(
+                color: ZColors.primary,
+                onRefresh: _loadComments,
+                child: ListView(
+                  controller: _scroll,
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                  children: [
+                    PostTile(post: _post, expanded: true, onChanged: _onPostChange),
+                    const SizedBox(height: 14),
+                    SectionTitle(comments == null ? 'Commentaires' : 'Commentaires (${comments.length})'),
+                    if (_error != null)
+                      InfoBanner(tone: BannerTone.danger, icon: Icons.error_outline, text: _error!)
+                    else if (comments == null)
+                      const Column(children: [Skeleton(height: 64), SizedBox(height: 10), Skeleton(height: 64)])
+                    else if (comments.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                        child: Text(
+                          _post.commentsEnabled
+                              ? 'Aucun commentaire pour le moment. Partagez votre avis avec bienveillance.'
+                              : 'Aucun commentaire.',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      )
+                    else
+                      for (var i = 0; i < comments.length; i++)
+                        FadeSlideIn(
+                          key: ValueKey<String>(comments[i].id),
+                          index: i,
+                          distance: 10,
+                          child: _CommentTile(comment: comments[i], onMenu: () => _commentMenu(comments[i])),
+                        ),
+                  ],
+                ),
+              ),
             ),
-          ),
-          if (_post.commentsEnabled) ...[
-            if (me != null && !me.isVerified)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-                child: InfoBanner(
-                  tone: BannerTone.warning,
-                  icon: Icons.verified_outlined,
-                  text: 'Pour commenter, votre profil doit d’abord être vérifié.',
-                  action: TextButton(
-                    style: TextButton.styleFrom(
+            if (_post.commentsEnabled) ...[
+              if (me != null && !me.isVerified)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                  child: InfoBanner(
+                    tone: BannerTone.warning,
+                    icon: Icons.verified_outlined,
+                    text: 'Pour commenter, votre profil doit d’abord être vérifié.',
+                    action: TextButton(
+                      style: TextButton.styleFrom(
                         padding: EdgeInsets.zero,
                         minimumSize: const Size(0, 30),
-                        foregroundColor: ZColors.warning),
-                    onPressed: () => Navigator.of(context).push(zRoute<void>(const VerificationScreen())),
-                    child: const Text('Vérifier mon profil  →', style: TextStyle(fontWeight: FontWeight.w700)),
+                        foregroundColor: ZColors.warning,
+                      ),
+                      onPressed: () => Navigator.of(context).push(zRoute<void>(const VerificationScreen())),
+                      child: const Text('Vérifier mon profil  →', style: TextStyle(fontWeight: FontWeight.w700)),
+                    ),
                   ),
                 ),
-              ),
-            if (blocked != null)
+              if (blocked != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                  child: InfoBanner(
+                    tone: BannerTone.danger,
+                    icon: Icons.error_outline,
+                    text:
+                        'Votre commentaire n’a pas été publié : la charte ZAYA interdit '
+                        '${blockedCategoryLabels[blocked] ?? 'ce type de contenu'}. Modifiez-le avant de l’envoyer.',
+                  ),
+                ),
+              if (_sendError != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                  child: InfoBanner(tone: BannerTone.danger, icon: Icons.error_outline, text: _sendError!),
+                ),
+              if (_editing != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 4, 0),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.edit_outlined, size: 18, color: ZColors.primaryDark),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          'Modification du commentaire',
+                          style: TextStyle(fontWeight: FontWeight.w600, color: ZColors.primaryDark),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, size: 20),
+                        tooltip: 'Annuler la modification',
+                        onPressed: _cancelEditing,
+                      ),
+                    ],
+                  ),
+                ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _input,
+                        focusNode: _focus,
+                        minLines: 1,
+                        maxLines: 4,
+                        maxLength: 1000,
+                        textCapitalization: TextCapitalization.sentences,
+                        style: TextStyle(color: blocked != null ? ZColors.danger : ZColors.ink),
+                        decoration: const InputDecoration(hintText: 'Votre commentaire…', counterText: ''),
+                        onChanged: (_) {
+                          if (_blockedCategory != null || _sendError != null) {
+                            setState(() {
+                              _blockedCategory = null;
+                              _sendError = null;
+                            });
+                          }
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton(
+                      style: IconButton.styleFrom(
+                        backgroundColor: ZColors.brand,
+                        disabledBackgroundColor: ZColors.brand,
+                        minimumSize: const Size(52, 52),
+                      ),
+                      icon: _sending
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            )
+                          : Icon(_editing == null ? Icons.send : Icons.check, color: Colors.white),
+                      tooltip: _editing == null ? 'Publier le commentaire' : 'Enregistrer la modification',
+                      onPressed: _sending ? null : _send,
+                    ),
+                  ],
+                ),
+              ),
+            ] else
+              const Padding(
+                padding: EdgeInsets.fromLTRB(12, 0, 12, 12),
                 child: InfoBanner(
-                  tone: BannerTone.danger,
-                  icon: Icons.error_outline,
-                  text: 'Votre commentaire n’a pas été publié : la charte ZAYA interdit '
-                      '${blockedCategoryLabels[blocked] ?? 'ce type de contenu'}. Modifiez-le avant de l’envoyer.',
+                  icon: Icons.speaker_notes_off_outlined,
+                  text: 'Les commentaires sont désactivés par l’auteur de cette publication.',
                 ),
               ),
-            if (_sendError != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-                child: InfoBanner(tone: BannerTone.danger, icon: Icons.error_outline, text: _sendError!),
-              ),
-            if (_editing != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 4, 0),
-                child: Row(children: [
-                  const Icon(Icons.edit_outlined, size: 18, color: ZColors.primaryDark),
-                  const SizedBox(width: 8),
-                  const Expanded(
-                    child: Text('Modification du commentaire',
-                        style: TextStyle(fontWeight: FontWeight.w600, color: ZColors.primaryDark)),
-                  ),
-                  IconButton(
-                      icon: const Icon(Icons.close, size: 20),
-                      tooltip: 'Annuler la modification',
-                      onPressed: _cancelEditing),
-                ]),
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Expanded(
-                  child: TextField(
-                    controller: _input,
-                    focusNode: _focus,
-                    minLines: 1,
-                    maxLines: 4,
-                    maxLength: 1000,
-                    textCapitalization: TextCapitalization.sentences,
-                    style: TextStyle(color: blocked != null ? ZColors.danger : ZColors.ink),
-                    decoration: const InputDecoration(hintText: 'Votre commentaire…', counterText: ''),
-                    onChanged: (_) {
-                      if (_blockedCategory != null || _sendError != null) {
-                        setState(() {
-                          _blockedCategory = null;
-                          _sendError = null;
-                        });
-                      }
-                    },
-                  ),
-                ),
-                const SizedBox(width: 8),
-                IconButton(
-                  style: IconButton.styleFrom(
-                    backgroundColor: ZColors.brand,
-                    disabledBackgroundColor: ZColors.brand,
-                    minimumSize: const Size(52, 52),
-                  ),
-                  icon: _sending
-                      ? const SizedBox(
-                          width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                      : Icon(_editing == null ? Icons.send : Icons.check, color: Colors.white),
-                  tooltip: _editing == null ? 'Publier le commentaire' : 'Enregistrer la modification',
-                  onPressed: _sending ? null : _send,
-                ),
-              ]),
-            ),
-          ] else
-            const Padding(
-              padding: EdgeInsets.fromLTRB(12, 0, 12, 12),
-              child: InfoBanner(
-                icon: Icons.speaker_notes_off_outlined,
-                text: 'Les commentaires sont désactivés par l’auteur de cette publication.',
-              ),
-            ),
-        ]),
+          ],
+        ),
       ),
     );
   }
@@ -362,50 +380,72 @@ class _CommentTile extends StatelessWidget {
     final meta = '${formatRelative(comment.createdAt)}${comment.edited ? ' · modifié' : ''}';
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        ProfileAvatar(name: comment.authorName, size: 34),
-        const SizedBox(width: 10),
-        Expanded(
-          child: GestureDetector(
-            onLongPress: onMenu,
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
-              decoration: BoxDecoration(
-                color: comment.isMine ? ZColors.primarySoft : Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: comment.isMine ? ZColors.primarySoft : ZColors.line),
-              ),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Row(children: [
-                      Flexible(
-                        child: Text(comment.isMine ? 'Vous' : comment.authorName,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w700, color: ZColors.ink)),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AuthorTap(
+            userId: comment.authorId,
+            name: comment.authorName,
+            mine: comment.isMine,
+            child: ProfileAvatar(name: comment.authorName, size: 34),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: GestureDetector(
+              onLongPress: onMenu,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+                decoration: BoxDecoration(
+                  color: comment.isMine ? ZColors.primarySoft : ZColors.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: comment.isMine ? ZColors.primarySoft : ZColors.line),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  comment.isMine ? 'Vous' : comment.authorName,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.inter(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: ZColors.ink,
+                                  ),
+                                ),
+                              ),
+                              if (comment.authorVerified && !comment.isMine) ...[
+                                const SizedBox(width: 4),
+                                const VerifiedBadge(size: 14),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                          Text(comment.body, style: GoogleFonts.inter(fontSize: 14, color: ZColors.ink, height: 1.4)),
+                          const SizedBox(height: 4),
+                          Text(meta, style: GoogleFonts.inter(fontSize: 11.5, color: ZColors.muted)),
+                        ],
                       ),
-                      if (comment.authorVerified && !comment.isMine) ...[
-                        const SizedBox(width: 4),
-                        const VerifiedBadge(size: 14),
-                      ],
-                    ]),
-                    const SizedBox(height: 3),
-                    Text(comment.body, style: GoogleFonts.inter(fontSize: 14, color: ZColors.ink, height: 1.4)),
-                    const SizedBox(height: 4),
-                    Text(meta, style: GoogleFonts.inter(fontSize: 11.5, color: ZColors.muted)),
-                  ]),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.more_vert, size: 18, color: ZColors.muted),
+                      tooltip: 'Options du commentaire',
+                      onPressed: onMenu,
+                    ),
+                  ],
                 ),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.more_vert, size: 18, color: ZColors.muted),
-                  tooltip: 'Options du commentaire',
-                  onPressed: onMenu,
-                ),
-              ]),
+              ),
             ),
           ),
-        ),
-      ]),
+        ],
+      ),
     );
   }
 }

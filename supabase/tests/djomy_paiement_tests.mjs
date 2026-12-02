@@ -438,5 +438,106 @@ await test('vérification : propriétaire seul, fréquence limitée ; interrupte
   await setConfig('premium_payments_enabled', true);
 });
 
+console.log('\nAchat Boost (0122)');
+const boostOrder = (user) => svc('djomy_create_boost_order', [user]);
+const boosted = async (user) => (await db.query(`select is_boosted($1) as b`, [user])).rows[0].b;
+let B1;
+await test('un membre ne peut ni créer ni s’accorder un Boost lui-même', async () => {
+  await fails(member(U.aicha, `select djomy_create_boost_order($1)`, [U.aicha]), /permission denied/);
+  await fails(member(U.aicha, `select is_boosted($1)`, [U.aicha]), /permission denied/);
+  await fails(member(U.aicha, `insert into profile_boosts (user_id, transaction_id, starts_at, ends_at)
+                               values ($1, gen_random_uuid(), now(), now() + interval '1 hour')`, [U.aicha]), /permission denied/);
+});
+await test('prix lu dans app_config et durée figée sur la commande', async () => {
+  B1 = await boostOrder(U.aicha);
+  assert(B1.total_gnf === 5000 && B1.duration_minutes === 60 && /^ZB-[0-9A-F]{16}$/.test(B1.reference), JSON.stringify(B1));
+  const t = await db.query(`select service, amount::int as amount, order_ref from transactions where reference = $1`, [B1.reference]);
+  assert(t.rows[0].service === 'boost' && t.rows[0].amount === 5000 && t.rows[0].order_ref === 'boost:60', JSON.stringify(t.rows[0]));
+});
+await test('Boost activé seulement après confirmation Djomy de la bonne transaction', async () => {
+  assert((await settlePremium(B1.reference, 'tx-b1-000000001', 'SUCCESS', 5000, 'GNF')).reason === 'transaction_not_bound');
+  await bindPremium(B1.reference, 'tx-b1-000000001');
+  assert((await settlePremium(B1.reference, 'tx-b1-000000001', 'SUCCESS', 4000, 'GNF')).reason === 'amount_mismatch');
+  assert((await boosted(U.aicha)) === false);
+  // La durée de la commande reste celle de l'achat, même si le réglage change ensuite.
+  await setConfig('boost_duration_minutes', 30);
+  const r = await settlePremium(B1.reference, 'tx-b1-000000001', 'SUCCESS', 5000, 'GNF', 'webhook', 'evt-boost-1');
+  assert(r.status === 'paid', JSON.stringify(r));
+  assert((await boosted(U.aicha)) === true);
+  const b = await db.query(`select extract(epoch from ends_at - starts_at)::int as s from profile_boosts where user_id = $1`, [U.aicha]);
+  assert(b.rows.length === 1 && b.rows[0].s === 3600, JSON.stringify(b.rows));
+  assert((await settlePremium(B1.reference, 'tx-b1-000000001', 'SUCCESS', 5000, 'GNF', 'webhook', 'evt-boost-1')).duplicate === true);
+  await setConfig('boost_duration_minutes', 60);
+});
+await test('un profil boosté passe en tête de Découvrir, sans contourner les filtres', async () => {
+  // Moussa (homme) voit Aïcha et Fatou ; Aïcha boostée passe devant même si Fatou est plus récemment active.
+  await db.query(`update profiles set last_active_at = now() where id = $1`, [U.fatou]);
+  await db.query(`update profiles set last_active_at = now() - interval '3 days' where id = $1`, [U.aicha]);
+  const feed = await member(U.moussa, `select id from discovery_feed(50)`);
+  const ids = feed.rows.map((row) => row.id);
+  assert(ids.indexOf(U.aicha) === 0, `Aïcha devrait être en tête : ${JSON.stringify(ids)}`);
+  // Un blocage reste plus fort que le Boost.
+  await db.query(`insert into blocks (blocker, blocked) values ($1, $2)`, [U.aicha, U.moussa]);
+  const after = await member(U.moussa, `select id from discovery_feed(50)`);
+  assert(!after.rows.some((row) => row.id === U.aicha), 'un profil qui m’a bloqué n’apparaît jamais, même boosté');
+  await db.query(`delete from blocks where blocker = $1 and blocked = $2`, [U.aicha, U.moussa]);
+});
+await test('Boost : profil non publiable refusé, interrupteur, statut et remboursement', async () => {
+  await fails(boostOrder(U.admin), /PROFILE_NOT_READY/);
+  await setConfig('boost_payments_enabled', false);
+  await fails(boostOrder(U.moussa), /BOOST_PAYMENT_NOT_CONFIGURED/);
+  await setConfig('boost_payments_enabled', true);
+  const st = await member(U.aicha, `select my_boost_status() as r`);
+  assert(st.rows[0].r.active === true && st.rows[0].r.ends_at, JSON.stringify(st.rows[0].r));
+  const refund = await settlePremium(B1.reference, 'tx-b1-000000001', 'SUCCESS', 5000, 'GNF', 'webhook', 'evt-boost-refund', 'payment.refunded');
+  assert(refund.status === 'refunded' && (await boosted(U.aicha)) === false, JSON.stringify(refund));
+});
+
+console.log('\nCrédits (0124)');
+const creditOrder = (user, pack) => svc('djomy_create_credit_order', [user, pack]);
+const balance = async (user) => (await member(user, `select credit_store() as r`)).rows[0].r.balance;
+let C1;
+await test('boutique : packs administrables, solde et coût du Boost', async () => {
+  const s = (await member(U.moussa, `select credit_store() as r`)).rows[0].r;
+  assert(s.enabled === true && s.balance === 0, JSON.stringify(s));
+  assert(s.packs.length === 3 && s.packs[1].code === 'pack_5' && s.packs[1].featured === true
+    && s.packs[1].credits === 5 && s.packs[1].price_gnf === 22500 && s.packs[1].compare_at_gnf === 25000, JSON.stringify(s.packs));
+  assert(s.uses[0].code === 'boost' && s.uses[0].cost === 1, JSON.stringify(s.uses));
+  await fails(member(null, `select credit_store()`), /permission denied/);
+});
+await test('un membre ne peut ni créer une commande ni s’ajouter des crédits', async () => {
+  await fails(member(U.moussa, `select djomy_create_credit_order($1, 'pack_1')`, [U.moussa]), /permission denied/);
+  await fails(member(U.moussa, `insert into credit_ledger (user_id, delta, reason) values ($1, 100, 'admin')`, [U.moussa]), /permission denied/);
+  await fails(member(U.moussa, `select credit_balance($1)`, [U.moussa]), /permission denied/);
+});
+await test('crédits portés au registre seulement après confirmation Djomy, une seule fois', async () => {
+  C1 = await creditOrder(U.moussa, 'pack_5');
+  assert(C1.credits === 5 && C1.total_gnf === 22500 && /^ZC-[0-9A-F]{16}$/.test(C1.reference), JSON.stringify(C1));
+  await fails(creditOrder(U.moussa, 'pack_inconnu'), /CREDIT_PACK_NOT_FOUND/);
+  await bindPremium(C1.reference, 'tx-c1-000000001');
+  assert((await settlePremium(C1.reference, 'tx-c1-000000001', 'SUCCESS', 5000, 'GNF')).reason === 'amount_mismatch');
+  assert((await balance(U.moussa)) === 0);
+  assert((await settlePremium(C1.reference, 'tx-c1-000000001', 'SUCCESS', 22500, 'GNF', 'webhook', 'evt-cred-1')).status === 'paid');
+  assert((await balance(U.moussa)) === 5);
+  assert((await settlePremium(C1.reference, 'tx-c1-000000001', 'SUCCESS', 22500, 'GNF', 'member_check')).reason === 'already_paid');
+  assert((await balance(U.moussa)) === 5, 'pas de double crédit');
+  await fails(db.query(`update credit_ledger set delta = 500`), /.+/);
+});
+await test('dépenser 1 crédit lance un Boost ; sans crédit, refus', async () => {
+  const r = (await member(U.moussa, `select spend_credits('boost') as r`)).rows[0].r;
+  assert(r.balance === 4 && r.boost_ends_at, JSON.stringify(r));
+  assert((await boosted(U.moussa)) === true);
+  await fails(member(U.moussa, `select spend_credits('fleur')`), /CREDIT_USE_UNKNOWN/);
+  await fails(member(U.fatou, `select spend_credits('boost')`), /CREDIT_INSUFFICIENT/);
+});
+await test('remboursement : les crédits achetés sont retirés', async () => {
+  const r = await settlePremium(C1.reference, 'tx-c1-000000001', 'SUCCESS', 22500, 'GNF', 'webhook', 'evt-cred-refund', 'payment.refunded');
+  assert(r.status === 'refunded', JSON.stringify(r));
+  const n = await db.query(`select coalesce(sum(delta), 0)::int as s from credit_ledger where user_id = $1`, [U.moussa]);
+  assert(n.rows[0].s === -1, `solde réel ${n.rows[0].s} (5 achetés, 1 dépensé, 5 remboursés)`);
+  assert((await balance(U.moussa)) === 0, 'le solde affiché ne descend pas sous zéro');
+  await fails(member(U.moussa, `select spend_credits('boost')`), /CREDIT_INSUFFICIENT/);
+});
+
 console.log(`\n${passed} réussis, ${failed} échoués`);
 process.exit(failed ? 1 : 0);

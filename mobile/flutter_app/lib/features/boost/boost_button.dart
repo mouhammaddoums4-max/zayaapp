@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../app.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../../data/models.dart';
 import '../profile/verification_screen.dart';
 
 /// Bouton « Booster mon profil » de l'en-tête de Découvrir.
@@ -102,13 +104,17 @@ class _Flame extends StatelessWidget {
 }
 
 /// Fenêtre Boost (refonte du 02/12/2026) : flamme qui palpite au centre d'ondes lumineuses, ce que fait le Boost
-/// (sans promesse chiffrée), le tarif fixé côté serveur. L'achat reste fermé tant que le paiement Boost n'a pas de
-/// parcours serveur dédié ; le point d'entrée Djomy actuel est réservé aux billets et à Premium.
+/// (sans promesse chiffrée), le tarif fixé côté serveur. Achat par Djomy SANDBOX (migration 0122) : prix et durée
+/// sont fixés par le serveur, et le Boost ne démarre qu'après confirmation de Djomy.
 Future<void> showBoostSheet(BuildContext context) {
-  final verified = Session.read(context).me?.isVerified ?? false;
-  final config = Session.read(context).publicConfigCache;
+  final session = Session.read(context);
+  final verified = session.me?.isVerified ?? false;
+  final config = session.publicConfigCache;
   final boostEnabled = config['boost_offer_enabled'] == true;
   final boostPrice = (config['boost_offer_price_gnf'] as num?)?.toInt();
+  final paymentOpen =
+      boostEnabled && boostPrice != null && config['boost_payments_enabled'] == true && !session.repo.isDemo;
+  final priceLabel = boostPrice?.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ' ') ?? '';
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -172,8 +178,10 @@ Future<void> showBoostSheet(BuildContext context) {
                 ],
               ),
             ),
-            const SizedBox(height: 14),
-            InfoBanner(icon: Icons.schedule, text: sheetContext.s.boostPaymentsPaused),
+            if (!paymentOpen) ...[
+              const SizedBox(height: 14),
+              InfoBanner(icon: Icons.schedule, text: sheetContext.s.boostPaymentsPaused),
+            ],
             if (!verified) ...[
               const SizedBox(height: 8),
               const InfoBanner(
@@ -183,16 +191,163 @@ Future<void> showBoostSheet(BuildContext context) {
               ),
             ],
             const SizedBox(height: 18),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: ZColors.teal),
-              onPressed: () => Navigator.of(sheetContext).pop(),
-              child: const Text('Compris'),
-            ),
+            if (paymentOpen)
+              _BoostPayment(priceLabel: priceLabel, canPay: verified)
+            else
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: ZColors.teal),
+                onPressed: () => Navigator.of(sheetContext).pop(),
+                child: const Text('Compris'),
+              ),
           ],
         ),
       ),
     ),
   );
+}
+
+/// Bouton « Payer X FG » : ouvre le portail Djomy, puis vérifie le paiement au retour dans l'application
+/// (et avec « Vérifier le paiement »). Le Boost n'est jamais activé par le téléphone, seulement par le serveur.
+class _BoostPayment extends StatefulWidget {
+  const _BoostPayment({required this.priceLabel, required this.canPay});
+  final String priceLabel;
+  final bool canPay;
+
+  @override
+  State<_BoostPayment> createState() => _BoostPaymentState();
+}
+
+class _BoostPaymentState extends State<_BoostPayment> {
+  late final AppLifecycleListener _lifecycle = AppLifecycleListener(
+    onResume: () {
+      if (_reference != null) unawaited(_check());
+    },
+  );
+  bool _paying = false;
+  bool _checking = false;
+  String? _reference;
+  int _minutes = 0;
+  bool _confirmed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle; // Écoute le retour depuis le portail de paiement.
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pay() async {
+    if (_paying) return;
+    final repo = Session.read(context).repo;
+    setState(() => _paying = true);
+    try {
+      final checkout = await repo.startBoostPayment();
+      if (!mounted) return;
+      final uri = Uri.tryParse(checkout.checkoutUrl);
+      if (uri == null || uri.scheme != 'https') throw const EventPaymentException('payment_checkout_unavailable');
+      setState(() {
+        _reference = checkout.reference;
+        _minutes = checkout.durationMinutes;
+      });
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!mounted) return;
+      showZayaSnack(
+        context,
+        opened ? context.s.boostPaymentPending : context.s.eventPaymentError('payment_checkout_unavailable'),
+        error: !opened,
+      );
+    } on EventPaymentException catch (error) {
+      if (mounted) showZayaSnack(context, context.s.eventPaymentError(error.code), error: true);
+    } catch (_) {
+      if (mounted) showZayaSnack(context, context.s.eventPaymentError('payment_provider_unavailable'), error: true);
+    } finally {
+      if (mounted) setState(() => _paying = false);
+    }
+  }
+
+  Future<void> _check() async {
+    final reference = _reference;
+    if (reference == null || _checking) return;
+    final repo = Session.read(context).repo;
+    setState(() => _checking = true);
+    try {
+      final status = await repo.premiumPaymentStatus(reference);
+      if (!mounted) return;
+      if (status == 'paid') {
+        setState(() {
+          _confirmed = true;
+          _reference = null;
+        });
+      } else if (const {'failed', 'cancelled', 'refunded', 'expired'}.contains(status)) {
+        setState(() => _reference = null);
+        showZayaSnack(context, context.s.boostPaymentFailed, error: true);
+      }
+    } catch (_) {
+      // Statut vérifiable au prochain retour ou avec le bouton.
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_confirmed) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InfoBanner(
+            tone: BannerTone.success,
+            icon: Icons.local_fire_department_rounded,
+            text: context.s.boostPaymentConfirmed(_minutes),
+          ),
+          const SizedBox(height: 14),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: ZColors.teal),
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(context.s.close),
+          ),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_reference != null) ...[
+          OutlinedButton.icon(
+            onPressed: _checking ? null : _check,
+            icon: _checking
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.refresh_rounded),
+            label: Text(context.s.eventPaymentVerify),
+          ),
+          const SizedBox(height: 10),
+        ],
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: ZColors.teal),
+          onPressed: _paying || !widget.canPay ? null : _pay,
+          icon: _paying
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                )
+              : const Icon(Icons.local_fire_department_rounded),
+          label: Text(context.s.boostPayButton(widget.priceLabel)),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          context.s.premiumPaymentSandbox,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: ZColors.muted),
+        ),
+      ],
+    );
+  }
 }
 
 /// Flamme qui palpite au centre de trois ondes qui s'élargissent (boucle douce tant que la fenêtre est ouverte).
@@ -209,7 +364,7 @@ class _BoostHeroState extends State<_BoostHero> with SingleTickerProviderStateMi
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (ZMotion.reduced(context)) {
+    if (!ZMotion.ambient(context)) {
       _t.stop();
     } else if (!_t.isAnimating) {
       _t.repeat();

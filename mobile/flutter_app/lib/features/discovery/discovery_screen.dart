@@ -16,7 +16,7 @@ import 'profile_widgets.dart' show zayaPhoto;
 import '../ads/feed_ads.dart';
 import '../ads/google_ads.dart';
 import '../boost/boost_button.dart';
-import '../notifications/notifications_screen.dart';
+import '../home/top_actions.dart';
 import '../premium/premium_screens.dart';
 import '../profile/preferences_screen.dart';
 import '../profile/verification_screen.dart';
@@ -375,49 +375,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
     await applyLikeResult(context, profile, result);
   }
 
-  Future<String?> _composeFlowerCompliment() async {
-    final controller = TextEditingController();
-    try {
-      return await showDialog<String>(
-        context: context,
-        builder: (dialogContext) => StatefulBuilder(
-          builder: (dialogContext, setDialogState) => AlertDialog(
-            icon: const Icon(Icons.local_florist_rounded, color: ZColors.premium),
-            title: Text(dialogContext.s.flowerComplimentTitle),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(dialogContext.s.flowerComplimentHint),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: controller,
-                  autofocus: true,
-                  minLines: 2,
-                  maxLines: 4,
-                  maxLength: 160,
-                  textCapitalization: TextCapitalization.sentences,
-                  onChanged: (_) => setDialogState(() {}),
-                  decoration: const InputDecoration(border: OutlineInputBorder()),
-                ),
-              ],
-            ),
-            actions: [
-              FilledButton.icon(
-                onPressed: controller.text.trim().isEmpty
-                    ? null
-                    : () => Navigator.of(dialogContext).pop(controller.text.trim()),
-                icon: const Icon(Icons.local_florist_rounded),
-                label: Text(dialogContext.s.flowerComplimentAction),
-              ),
-            ],
-          ),
-        ),
-      );
-    } finally {
-      controller.dispose();
-    }
-  }
+  Future<String?> _composeFlowerCompliment() => composeFlowerCompliment(context);
 
   void _onDragEnd(DiscoveryProfile profile, DragEndDetails details) {
     final width = MediaQuery.of(context).size.width;
@@ -496,8 +454,8 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
   void _openPremium() => Navigator.of(context).push(zRoute<void>(const PremiumScreen()));
 
   Future<void> _openFilters() async {
-    final changed = await Navigator.of(context).push<bool>(zRoute<bool>(const PreferencesScreen()));
-    if (changed == true && mounted && _locationEnabled) Session.read(context).feed.load();
+    final changed = await showDiscoveryFilters(context);
+    if (changed && mounted && _locationEnabled) Session.read(context).feed.load();
     if (mounted) _refreshFiltersState();
   }
 
@@ -993,52 +951,20 @@ class _TopBar extends StatelessWidget {
                   // Titre de l'onglet, dans une pastille de verre fumé quand il est posé sur la photo.
                   AnimatedContainer(
                     duration: ZMotion.of(context, ZMotion.medium),
-                    padding: EdgeInsets.symmetric(horizontal: onPhoto ? 16 : 4, vertical: 7),
+                    padding: EdgeInsets.symmetric(horizontal: onPhoto ? 14 : 4, vertical: 5),
                     decoration: BoxDecoration(
                       color: onPhoto ? Colors.black.withValues(alpha: 0.32) : Colors.transparent,
                       borderRadius: BorderRadius.circular(99),
                     ),
-                    child: Text(
-                      'Mariage',
-                      style: GoogleFonts.sora(fontSize: onPhoto ? 14 : 16, fontWeight: FontWeight.w700, color: fg),
-                    ),
+                    child: Text('Mariage', style: zScreenTitle(fg)),
                   ),
                   const Spacer(),
                   IconTheme.merge(
                     data: IconThemeData(color: fg),
                     child: const BoostButton(),
                   ),
-                  IconButton(
-                    icon: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Icon(Icons.notifications_none_rounded, color: fg, shadows: onPhoto ? _iconShadow : null),
-                        if (Session.of(context).unreadNotificationsBadge > 0)
-                          Positioned(
-                            right: -8,
-                            top: -6,
-                            child: Container(
-                              constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
-                              padding: const EdgeInsets.symmetric(horizontal: 4),
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: ZColors.danger,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: Colors.white, width: 1.2),
-                              ),
-                              child: Text(
-                                Session.of(context).unreadNotificationsBadge > 99
-                                    ? '99+'
-                                    : '${Session.of(context).unreadNotificationsBadge}',
-                                style: GoogleFonts.inter(fontSize: 9, fontWeight: FontWeight.w700, color: Colors.white),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    tooltip: 'Notifications',
-                    onPressed: () => Navigator.of(context).push(zRoute<void>(const NotificationsScreen())),
-                  ),
+                  // Messages puis Notifications, chacun avec son compteur (cahier des charges, 02/12/2026).
+                  ZTopActions(color: fg, shadows: onPhoto ? _iconShadow : null),
                   const SizedBox(width: 4),
                 ],
               ),

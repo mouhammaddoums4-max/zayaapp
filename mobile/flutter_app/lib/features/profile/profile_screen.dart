@@ -16,7 +16,10 @@ import '../premium/premium_screens.dart';
 import '../safety/safety_sheets.dart';
 import '../settings/help_screen.dart';
 import '../settings/settings_screen.dart';
+import '../home/top_actions.dart';
 import '../zaya2/invitation_screen.dart';
+import '../zaya2/zaya_panels.dart';
+import 'marriage_intentions_screen.dart';
 import 'my_profile_screen.dart';
 import 'preferences_screen.dart';
 import 'privacy_center_screen.dart';
@@ -32,10 +35,10 @@ class ProfileScreen extends StatelessWidget {
 
   Future<void> _push(BuildContext context, Widget screen) => Navigator.of(context).push(zRoute<void>(screen));
 
-  Future<void> _openPreferences(BuildContext context) async {
+  Future<void> _openPreferences(BuildContext context, {bool more = false}) async {
     final feed = Session.read(context).feed;
-    final changed = await Navigator.of(context).push<bool>(zRoute<bool>(const PreferencesScreen()));
-    if (changed == true) feed.load();
+    final changed = await showDiscoveryFilters(context, openMore: more);
+    if (changed) feed.load();
   }
 
   void _boost(BuildContext context) {
@@ -58,12 +61,9 @@ class ProfileScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: 60,
-        title: Text(
-          s.profileTitle,
-          style: GoogleFonts.sora(fontSize: 24, fontWeight: FontWeight.w700, color: ZColors.ink),
-        ),
+        title: Text(s.profileTitle),
         actions: [
+          const ZTopActions(),
           IconButton(
             icon: const Icon(Icons.shield_outlined),
             tooltip: 'Confidentialité et sécurité',
@@ -123,6 +123,11 @@ class ProfileScreen extends StatelessWidget {
             ),
             const SizedBox(height: 12),
           ],
+          // « Votre parcours » (ancien Foyer) : les étapes restantes ; masqué une fois tout fait.
+          FadeSlideIn(
+            index: i++,
+            child: JourneyPanel(me: me, hideWhenDone: true, padding: const EdgeInsets.only(bottom: 12)),
+          ),
           if (!me.isVerified) ...[
             FadeSlideIn(
               index: i++,
@@ -221,6 +226,17 @@ class ProfileScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // Projet de mariage (ancienne rubrique du Foyer) : délais, place des familles, intention.
+                ZIllustratedCard(
+                  icon: Icons.diamond_outlined,
+                  color: ZColors.blush,
+                  art: ZArt.projetMariage,
+                  height: 120,
+                  title: 'Mon projet de mariage',
+                  body: 'Vos intentions, à votre rythme : délais, place des familles, ce qui compte pour vous.',
+                  onTap: () => _push(context, const MarriageIntentionsScreen()),
+                ),
+                const SizedBox(height: 10),
                 // Deux cartes bien distinctes (02/12/2026) : les préférences de base, pour tous, et les filtres
                 // détaillés, réservés à Premium (sans Premium : présentation de l'offre).
                 ZIllustratedCard(
@@ -238,14 +254,16 @@ class ProfileScreen extends StatelessWidget {
                   color: ZColors.lemon,
                   height: 120,
                   title: s.premiumAdvancedFiltersTitle,
-                  body: 'Affinez encore : langues, projet de mariage, situation, études, enfants.',
+                  body: 'Affinez encore : langues, projet de mariage, situation matrimoniale, enfants.',
                   badge: me.isPremium ? null : const PremiumBadge(),
                   action: ZPill(
                     label: me.isPremium ? 'Régler mes filtres' : 'Débloquer avec Premium',
                     color: ZColors.gold,
-                    onTap: () => me.isPremium ? _openPreferences(context) : _push(context, const PremiumScreen()),
+                    onTap: () =>
+                        me.isPremium ? _openPreferences(context, more: true) : _push(context, const PremiumScreen()),
                   ),
-                  onTap: () => me.isPremium ? _openPreferences(context) : _push(context, const PremiumScreen()),
+                  onTap: () =>
+                      me.isPremium ? _openPreferences(context, more: true) : _push(context, const PremiumScreen()),
                 ),
               ],
             ),
@@ -354,22 +372,26 @@ class _Header extends StatelessWidget {
                     ),
                   ),
                   RemoteAvatar(name: me.displayName, photoPath: me.mainPhotoPath, size: 82),
-                  // Petit rond au logo ZAYA, posé sur le bord de la photo.
+                  // Petit rond blanc au cœur ZAYA (logo couleur, l'autre est blanc sur transparent : invisible),
+                  // centré sur le bord de la photo à 45°, détaché par un liseré couleur de fond et une ombre douce.
                   Positioned(
-                    bottom: 0,
-                    right: 0,
+                    right: 6,
+                    bottom: 6,
                     child: Container(
-                      width: 32,
-                      height: 32,
-                      padding: const EdgeInsets.all(2.5),
-                      decoration: const BoxDecoration(color: ZColors.bg, shape: BoxShape.circle),
-                      child: ClipOval(
-                        child: Image.asset(
-                          'assets/brand/zaya_logo.png',
-                          fit: BoxFit.cover,
-                          cacheWidth: 96,
-                          excludeFromSemantics: true,
-                        ),
+                      width: 30,
+                      height: 30,
+                      padding: const EdgeInsets.fromLTRB(5, 6, 5, 4),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: ZColors.bg, width: 2),
+                        boxShadow: const [BoxShadow(color: Color(0x26000000), blurRadius: 6, offset: Offset(0, 2))],
+                      ),
+                      child: Image.asset(
+                        'assets/brand/zaya_logo_color.png',
+                        fit: BoxFit.contain,
+                        cacheWidth: 96,
+                        excludeFromSemantics: true,
                       ),
                     ),
                   ),

@@ -9,26 +9,27 @@ import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/models.dart';
+import '../discovery/like_actions.dart';
 import '../safety/safety_sheets.dart';
 import 'compose_post_screen.dart';
 
 IconData communityIcon(String key) => switch (key) {
-      'favorite' => Icons.favorite_border,
-      'forum' => Icons.forum_outlined,
-      'lightbulb' => Icons.lightbulb_outline,
-      'family' => Icons.family_restroom,
-      'school' => Icons.school_outlined,
-      'event' => Icons.event_outlined,
-      'help' => Icons.help_outline,
-      'translate' => Icons.translate,
-      _ => Icons.groups_outlined,
-    };
+  'favorite' => Icons.favorite_border,
+  'forum' => Icons.forum_outlined,
+  'lightbulb' => Icons.lightbulb_outline,
+  'family' => Icons.family_restroom,
+  'school' => Icons.school_outlined,
+  'event' => Icons.event_outlined,
+  'help' => Icons.help_outline,
+  'translate' => Icons.translate,
+  _ => Icons.groups_outlined,
+};
 
 IconData postKindIcon(String kind) => switch (kind) {
-      'advice' => Icons.lightbulb_outline,
-      'experience' => Icons.auto_stories_outlined,
-      _ => Icons.help_outline,
-    };
+  'advice' => Icons.lightbulb_outline,
+  'experience' => Icons.auto_stories_outlined,
+  _ => Icons.help_outline,
+};
 
 /// Modification d'une publication, renvoyée à la liste qui l'affiche pour qu'elle se mette à jour.
 class PostChange {
@@ -65,8 +66,8 @@ Future<void> showCommunityRules(BuildContext context) {
     (Icons.lock_outline, 'Vie privée', 'Pas de coordonnées, ni de photos ou de conversations d’autres personnes.'),
     (
       Icons.people_outline,
-      'Pas de recherche de partenaire',
-      'La communauté sert à échanger. Les rencontres se font dans Découvrir.',
+      'Rencontres respectueuses',
+      'Vous pouvez dire ce que vous cherchez. Les échanges privés commencent après un match, jamais en public.',
     ),
   ];
   return showModalBottomSheet<void>(
@@ -76,37 +77,49 @@ Future<void> showCommunityRules(BuildContext context) {
     builder: (sheetContext) => SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-          Text('Règles de la communauté', style: Theme.of(sheetContext).textTheme.titleLarge),
-          const SizedBox(height: 14),
-          for (final rule in rules)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(color: ZColors.primarySoft, borderRadius: BorderRadius.circular(12)),
-                  child: Icon(rule.$1, color: ZColors.primaryDark, size: 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Règles de la communauté', style: Theme.of(sheetContext).textTheme.titleLarge),
+            const SizedBox(height: 14),
+            for (final rule in rules)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(color: ZColors.primarySoft, borderRadius: BorderRadius.circular(12)),
+                      child: Icon(rule.$1, color: ZColors.primaryDark, size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(rule.$2, style: Theme.of(sheetContext).textTheme.titleMedium),
+                          const SizedBox(height: 2),
+                          Text(rule.$3, style: Theme.of(sheetContext).textTheme.bodyMedium),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(rule.$2, style: Theme.of(sheetContext).textTheme.titleMedium),
-                    const SizedBox(height: 2),
-                    Text(rule.$3, style: Theme.of(sheetContext).textTheme.bodyMedium),
-                  ]),
-                ),
-              ]),
+              ),
+            const InfoBanner(
+              icon: Icons.visibility_outlined,
+              text:
+                  'Les autres membres voient votre nom de profil et votre badge, jamais votre photo dans le fil. '
+                  'Toucher un nom ouvre la fiche, selon les règles de visibilité du profil. '
+                  'Les publications signalées sont examinées par l’équipe de modération.',
             ),
-          const InfoBanner(
-            icon: Icons.visibility_outlined,
-            text: 'Les autres membres voient votre nom de profil et votre badge, jamais votre photo. '
-                'Les publications signalées sont examinées par l’équipe de modération.',
-          ),
-          const SizedBox(height: 16),
-          FilledButton(onPressed: () => Navigator.of(sheetContext).pop(), child: const Text('J’ai compris')),
-        ]),
+            const SizedBox(height: 16),
+            FilledButton(onPressed: () => Navigator.of(sheetContext).pop(), child: const Text('J’ai compris')),
+          ],
+        ),
       ),
     ),
   );
@@ -127,12 +140,17 @@ class PostKindChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(99)),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(postKindIcon(kind), size: 14, color: foreground),
-        const SizedBox(width: 5),
-        Text(postKindLabels[kind] ?? kind,
-            style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700, color: foreground)),
-      ]),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(postKindIcon(kind), size: 14, color: foreground),
+          const SizedBox(width: 5),
+          Text(
+            postKindLabels[kind] ?? kind,
+            style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700, color: foreground),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -157,32 +175,44 @@ class ReactionButton extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            AnimatedSwitcher(
-              duration: duration,
-              transitionBuilder: (child, animation) => ScaleTransition(
-                scale: Tween<double>(begin: 0.5, end: 1).chain(CurveTween(curve: ZMotion.spring)).animate(animation),
-                child: child,
-              ),
-              child: Icon(reacted ? Icons.favorite : Icons.favorite_border,
-                  key: ValueKey<bool>(reacted), color: reacted ? ZColors.primary : ZColors.muted, size: 22),
-            ),
-            const SizedBox(width: 6),
-            AnimatedSwitcher(
-              duration: duration,
-              transitionBuilder: (child, animation) => FadeTransition(
-                opacity: animation,
-                child: SlideTransition(
-                  position: Tween<Offset>(begin: const Offset(0, 0.4), end: Offset.zero).animate(animation),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedSwitcher(
+                duration: duration,
+                transitionBuilder: (child, animation) => ScaleTransition(
+                  scale: Tween<double>(begin: 0.5, end: 1).chain(CurveTween(curve: ZMotion.spring)).animate(animation),
                   child: child,
                 ),
+                child: Icon(
+                  reacted ? Icons.favorite : Icons.favorite_border,
+                  key: ValueKey<bool>(reacted),
+                  color: reacted ? ZColors.primary : ZColors.muted,
+                  size: 22,
+                ),
               ),
-              child: Text('$count',
+              const SizedBox(width: 6),
+              AnimatedSwitcher(
+                duration: duration,
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(
+                    position: Tween<Offset>(begin: const Offset(0, 0.4), end: Offset.zero).animate(animation),
+                    child: child,
+                  ),
+                ),
+                child: Text(
+                  '$count',
                   key: ValueKey<int>(count),
                   style: GoogleFonts.inter(
-                      fontSize: 14, fontWeight: FontWeight.w600, color: reacted ? ZColors.primaryDark : ZColors.muted)),
-            ),
-          ]),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: reacted ? ZColors.primaryDark : ZColors.muted,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -244,92 +274,143 @@ class PostTile extends StatelessWidget {
     final commentLabel = post.commentCount == 0 ? 'Commenter' : '${post.commentCount}';
     return Material(
       color: ZColors.surface,
-      shape:
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: const BorderSide(color: ZColors.line)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: ZColors.line),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onOpen,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              ProfileAvatar(name: post.authorName, size: 40),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
-                    Flexible(
-                      child: Text(post.authorName,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w700, color: ZColors.ink)),
-                    ),
-                    if (post.authorVerified) ...[const SizedBox(width: 4), const VerifiedBadge(size: 16)],
-                  ]),
-                  const SizedBox(height: 1),
-                  Text(meta,
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyMedium),
-                ]),
-              ),
-              IconButton(
-                icon: const Icon(Icons.more_horiz, color: ZColors.muted),
-                tooltip: 'Options de la publication',
-                onPressed: () => _menu(context),
-              ),
-            ]),
-            const SizedBox(height: 10),
-            PostKindChip(kind: post.kind),
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Text(
-                post.body,
-                maxLines: expanded ? null : 6,
-                overflow: expanded ? null : TextOverflow.ellipsis,
-                style: GoogleFonts.inter(fontSize: 15, color: ZColors.ink, height: 1.45),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Transform.translate(
-              offset: const Offset(-10, 0),
-              child: Row(children: [
-                ReactionButton(reacted: post.reacted, count: post.reactionCount, onTap: () => _react(context)),
-                Semantics(
-                  button: true,
-                  label: post.commentCount == 0 ? 'Commenter' : '${post.commentCount} commentaires',
-                  excludeSemantics: true,
-                  onTap: onOpen,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(99),
-                    onTap: onOpen,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        const Icon(Icons.chat_bubble_outline, size: 20, color: ZColors.muted),
-                        const SizedBox(width: 6),
-                        Text(commentLabel,
-                            style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600, color: ZColors.muted)),
-                      ]),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: AuthorTap(
+                      userId: post.authorId,
+                      name: post.authorName,
+                      mine: post.isMine,
+                      heroTag: 'foyer-${post.id}',
+                      child: Row(
+                        children: [
+                          ProfileAvatar(name: post.authorName, size: 40),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        post.authorName,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: GoogleFonts.inter(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                          color: ZColors.ink,
+                                        ),
+                                      ),
+                                    ),
+                                    if (post.authorVerified) ...[
+                                      const SizedBox(width: 4),
+                                      const VerifiedBadge(size: 16),
+                                    ],
+                                  ],
+                                ),
+                                const SizedBox(height: 1),
+                                Text(
+                                  meta,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                if (!post.commentsEnabled)
-                  const Tooltip(
-                    message: 'Commentaires désactivés par l’auteur',
-                    child: Icon(Icons.speaker_notes_off_outlined, size: 18, color: ZColors.muted),
+                  IconButton(
+                    icon: const Icon(Icons.more_horiz, color: ZColors.muted),
+                    tooltip: 'Options de la publication',
+                    onPressed: () => _menu(context),
                   ),
-                const Spacer(),
-                IconButton(
-                  icon: AnimatedSwitcher(
-                    duration: ZMotion.of(context, ZMotion.fast),
-                    child: Icon(post.saved ? Icons.bookmark : Icons.bookmark_border,
-                        key: ValueKey<bool>(post.saved), color: post.saved ? ZColors.primary : ZColors.muted),
-                  ),
-                  tooltip: post.saved ? 'Retirer des enregistrements' : 'Enregistrer',
-                  onPressed: () => _save(context),
+                ],
+              ),
+              const SizedBox(height: 10),
+              PostKindChip(kind: post.kind),
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Text(
+                  post.body,
+                  maxLines: expanded ? null : 6,
+                  overflow: expanded ? null : TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(fontSize: 15, color: ZColors.ink, height: 1.45),
                 ),
-              ]),
-            ),
-          ]),
+              ),
+              const SizedBox(height: 4),
+              Transform.translate(
+                offset: const Offset(-10, 0),
+                child: Row(
+                  children: [
+                    ReactionButton(reacted: post.reacted, count: post.reactionCount, onTap: () => _react(context)),
+                    Semantics(
+                      button: true,
+                      label: post.commentCount == 0 ? 'Commenter' : '${post.commentCount} commentaires',
+                      excludeSemantics: true,
+                      onTap: onOpen,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(99),
+                        onTap: onOpen,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.chat_bubble_outline, size: 20, color: ZColors.muted),
+                              const SizedBox(width: 6),
+                              Text(
+                                commentLabel,
+                                style: GoogleFonts.inter(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: ZColors.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (!post.commentsEnabled)
+                      const Tooltip(
+                        message: 'Commentaires désactivés par l’auteur',
+                        child: Icon(Icons.speaker_notes_off_outlined, size: 18, color: ZColors.muted),
+                      ),
+                    const Spacer(),
+                    IconButton(
+                      icon: AnimatedSwitcher(
+                        duration: ZMotion.of(context, ZMotion.fast),
+                        child: Icon(
+                          post.saved ? Icons.bookmark : Icons.bookmark_border,
+                          key: ValueKey<bool>(post.saved),
+                          color: post.saved ? ZColors.primary : ZColors.muted,
+                        ),
+                      ),
+                      tooltip: post.saved ? 'Retirer des enregistrements' : 'Enregistrer',
+                      onPressed: () => _save(context),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -343,42 +424,45 @@ Future<PostChange?> showPostMenu(BuildContext context, CommunityPost post) async
     context: context,
     showDragHandle: true,
     builder: (sheetContext) => SafeArea(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        if (post.isMine) ...[
-          ListTile(
-            leading: const Icon(Icons.edit_outlined),
-            title: const Text('Modifier'),
-            onTap: () => Navigator.of(sheetContext).pop('edit'),
-          ),
-          ListTile(
-            leading: Icon(post.commentsEnabled ? Icons.speaker_notes_off_outlined : Icons.chat_bubble_outline),
-            title: Text(post.commentsEnabled ? 'Désactiver les commentaires' : 'Activer les commentaires'),
-            onTap: () => Navigator.of(sheetContext).pop('comments'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.delete_outline, color: ZColors.danger),
-            title: const Text('Supprimer', style: TextStyle(color: ZColors.danger)),
-            onTap: () => Navigator.of(sheetContext).pop('delete'),
-          ),
-        ] else ...[
-          ListTile(
-            leading: const Icon(Icons.visibility_off_outlined),
-            title: const Text('Masquer cette publication'),
-            subtitle: const Text('Elle disparaît de votre fil uniquement.'),
-            onTap: () => Navigator.of(sheetContext).pop('hide'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.flag_outlined, color: ZColors.danger),
-            title: const Text('Signaler la publication'),
-            onTap: () => Navigator.of(sheetContext).pop('report'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.block, color: ZColors.danger),
-            title: Text('Bloquer ${post.authorName}'),
-            onTap: () => Navigator.of(sheetContext).pop('block'),
-          ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (post.isMine) ...[
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('Modifier'),
+              onTap: () => Navigator.of(sheetContext).pop('edit'),
+            ),
+            ListTile(
+              leading: Icon(post.commentsEnabled ? Icons.speaker_notes_off_outlined : Icons.chat_bubble_outline),
+              title: Text(post.commentsEnabled ? 'Désactiver les commentaires' : 'Activer les commentaires'),
+              onTap: () => Navigator.of(sheetContext).pop('comments'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline, color: ZColors.danger),
+              title: const Text('Supprimer', style: TextStyle(color: ZColors.danger)),
+              onTap: () => Navigator.of(sheetContext).pop('delete'),
+            ),
+          ] else ...[
+            ListTile(
+              leading: const Icon(Icons.visibility_off_outlined),
+              title: const Text('Masquer cette publication'),
+              subtitle: const Text('Elle disparaît de votre fil uniquement.'),
+              onTap: () => Navigator.of(sheetContext).pop('hide'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.flag_outlined, color: ZColors.danger),
+              title: const Text('Signaler la publication'),
+              onTap: () => Navigator.of(sheetContext).pop('report'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.block, color: ZColors.danger),
+              title: Text('Bloquer ${post.authorName}'),
+              onTap: () => Navigator.of(sheetContext).pop('block'),
+            ),
+          ],
         ],
-      ]),
+      ),
     ),
   );
   if (action == null || !context.mounted) return null;
@@ -438,35 +522,75 @@ Future<PostChange?> showPostMenu(BuildContext context, CommunityPost post) async
 }
 
 /// Squelette d'une carte de publication pendant le chargement.
+/// Toucher un auteur (photo ou nom) ouvre sa fiche avec Passer, Compliment et Aimer : le Foyer est aussi un lieu
+/// de rencontre. Ma propre publication n'ouvre rien.
+class AuthorTap extends StatelessWidget {
+  const AuthorTap({
+    super.key,
+    required this.userId,
+    required this.name,
+    required this.child,
+    this.mine = false,
+    this.heroTag,
+  });
+  final String userId;
+  final String name;
+  final bool mine;
+  final String? heroTag;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (mine) return child;
+    return Semantics(
+      button: true,
+      label: 'Voir le profil de $name',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => openMemberProfile(context, userId: userId, name: name, heroTag: heroTag),
+        child: child,
+      ),
+    );
+  }
+}
+
 class PostSkeleton extends StatelessWidget {
   const PostSkeleton({super.key});
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: ZColors.surface,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: ZColors.line),
-        ),
-        child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: ZColors.surface,
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: ZColors.line),
+    ),
+    child: const Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
             Skeleton(width: 40, height: 40, radius: 20),
             SizedBox(width: 10),
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Skeleton(width: 120, height: 13, radius: 6),
-                SizedBox(height: 6),
-                Skeleton(width: 180, height: 11, radius: 6),
-              ]),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Skeleton(width: 120, height: 13, radius: 6),
+                  SizedBox(height: 6),
+                  Skeleton(width: 180, height: 11, radius: 6),
+                ],
+              ),
             ),
-          ]),
-          SizedBox(height: 14),
-          Skeleton(height: 12, radius: 6),
-          SizedBox(height: 8),
-          Skeleton(height: 12, radius: 6),
-          SizedBox(height: 8),
-          Skeleton(width: 200, height: 12, radius: 6),
-        ]),
-      );
+          ],
+        ),
+        SizedBox(height: 14),
+        Skeleton(height: 12, radius: 6),
+        SizedBox(height: 8),
+        Skeleton(height: 12, radius: 6),
+        SizedBox(height: 8),
+        Skeleton(width: 200, height: 12, radius: 6),
+      ],
+    ),
+  );
 }

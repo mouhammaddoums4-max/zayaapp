@@ -25,8 +25,11 @@ import 'ended_matches_screen.dart';
 /// reçus), demandes de re-match, puis les conversations sur une feuille blanche. La messagerie est réservée aux
 /// matchs réciproques.
 class ConversationsScreen extends StatefulWidget {
-  const ConversationsScreen({super.key, required this.onDiscover});
+  const ConversationsScreen({super.key, required this.onDiscover, this.showBack = false});
   final VoidCallback onDiscover;
+
+  /// Ouverte depuis l'icône Messages du haut (02/12/2026) : flèche de retour dans l'en-tête.
+  final bool showBack;
 
   @override
   State<ConversationsScreen> createState() => _ConversationsScreenState();
@@ -297,6 +300,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                     )
                   : _Header(
                       key: const ValueKey<String>('header'),
+                      onBack: widget.showBack ? () => Navigator.of(context).maybePop() : null,
                       onSafety: () => Navigator.of(context).push(zRoute<void>(const SafetyTipsScreen())),
                       onEnded: () async {
                         await Navigator.of(context).push(zRoute<void>(const EndedMatchesScreen()));
@@ -338,124 +342,131 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 if (m.lastAt != null && _matchesQuery(m.displayName)) m,
             ];
             final searching = _query.isNotEmpty;
-            return RefreshIndicator(
-              color: ZColors.primary,
-              onRefresh: () async => _reload(),
-              child: CustomScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                slivers: [
-                  SliverToBoxAdapter(child: header),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
-                      child: _SearchField(
-                        controller: _search,
-                        count: items.length,
-                        onChanged: (v) => setState(() => _query = v.trim()),
-                      ),
-                    ),
-                  ),
-                  SliverToBoxAdapter(
-                    child: _NewMatchesRow(
-                      likes: donnees.likesCount,
-                      receivedLikes: donnees.receivedLikes,
-                      receivedFlowers: donnees.receivedFlowers,
-                      fresh: fresh,
-                      online: donnees.online,
-                      onLikes: _openLikes,
-                      onOpenLike: _openReceivedLike,
-                      onOpenFlower: (profile) {
-                        final match = items.where((item) => item.userId == profile.id).firstOrNull;
-                        if (match != null) {
-                          unawaited(_open(match));
-                        } else {
-                          unawaited(_openReceivedLike(profile));
-                        }
-                      },
-                      onOpen: _open,
-                    ),
-                  ),
-                  if (!searching && donnees.demandes.isNotEmpty)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            const _SectionLabel('Demandes pour reprendre'),
-                            for (var i = 0; i < donnees.demandes.length; i++)
-                              FadeSlideIn(
-                                index: i,
-                                child: _RematchCard(
-                                  demande: donnees.demandes[i],
-                                  onAccept: () => _repondre(donnees.demandes[i], accepter: true),
-                                  onRefuse: () => _repondre(donnees.demandes[i], accepter: false),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: _ConversationsSheet(
-                      places: donnees.places,
-                      placesLibres: donnees.places == null ? null : _placesLibres(donnees.places!),
-                      children: [
-                        if (!searching && !_selecting) ...[
-                          _ZayaNewsConversationTile(onOpen: _openZayaNews),
-                          if (talks.isNotEmpty) const Divider(indent: 96, endIndent: 20, height: 1),
-                        ],
-                        for (var i = 0; i < talks.length; i++) ...[
-                          if (i > 0) const Divider(indent: 96, endIndent: 20, height: 1),
-                          FadeSlideIn(
-                            index: i,
-                            child: _ConversationTile(
-                              match: talks[i],
-                              preview: talks[i].lastMessage == null
-                                  ? 'Message retiré'
-                                  : _preview(talks[i].lastMessage!),
-                              retired: talks[i].lastMessage == null,
-                              when: _when(talks[i].lastAt),
-                              online: donnees.online.contains(talks[i].userId),
-                              selected: _selected.contains(talks[i].matchId),
-                              // Pendant une sélection, un appui coche ou décoche ; sinon il ouvre la conversation.
-                              onTap: () => _selecting ? _toggle(talks[i].matchId) : _open(talks[i]),
-                              // Plus de suppression de conversation (demande du propriétaire, 02/12/2026) : l'appui
-                              // long n'ouvre plus la sélection, dont la seule action était « Supprimer ».
-                              onLongPress: null,
+            // En-tête fixe (02/12/2026) : seule la liste défile, le titre et ses boutons restent en place.
+            return Column(
+              children: [
+                header,
+                Expanded(
+                  child: RefreshIndicator(
+                    color: ZColors.primary,
+                    onRefresh: () async => _reload(),
+                    child: CustomScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      slivers: [
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+                            child: _SearchField(
+                              controller: _search,
+                              count: items.length,
+                              onChanged: (v) => setState(() => _query = v.trim()),
                             ),
                           ),
-                        ],
-                        if (talks.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(28, 24, 28, 32),
-                            child: Column(
-                              children: [
-                                if (searching)
-                                  Icon(
-                                    Icons.search_off_rounded,
-                                    size: 34,
-                                    color: ZColors.primary.withValues(alpha: 0.7),
-                                  )
-                                else
-                                  const ZIllustration(ZArt.messagerie, height: 170),
-                                const SizedBox(height: 10),
-                                Text(
-                                  searching
-                                      ? 'Aucun match ne correspond à « $_query ».'
-                                      : 'Dites bonjour à vos nouveaux matchs : un premier message simple et sincère est souvent le meilleur.',
-                                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 14),
-                                  textAlign: TextAlign.center,
+                        ),
+                        SliverToBoxAdapter(
+                          child: _NewMatchesRow(
+                            likes: donnees.likesCount,
+                            receivedLikes: donnees.receivedLikes,
+                            receivedFlowers: donnees.receivedFlowers,
+                            fresh: fresh,
+                            online: donnees.online,
+                            onLikes: _openLikes,
+                            onOpenLike: _openReceivedLike,
+                            onOpenFlower: (profile) {
+                              final match = items.where((item) => item.userId == profile.id).firstOrNull;
+                              if (match != null) {
+                                unawaited(_open(match));
+                              } else {
+                                unawaited(_openReceivedLike(profile));
+                              }
+                            },
+                            onOpen: _open,
+                          ),
+                        ),
+                        if (!searching && donnees.demandes.isNotEmpty)
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const _SectionLabel('Demandes pour reprendre'),
+                                  for (var i = 0; i < donnees.demandes.length; i++)
+                                    FadeSlideIn(
+                                      index: i,
+                                      child: _RematchCard(
+                                        demande: donnees.demandes[i],
+                                        onAccept: () => _repondre(donnees.demandes[i], accepter: true),
+                                        onRefuse: () => _repondre(donnees.demandes[i], accepter: false),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: _ConversationsSheet(
+                            places: donnees.places,
+                            placesLibres: donnees.places == null ? null : _placesLibres(donnees.places!),
+                            children: [
+                              if (!searching && !_selecting) ...[
+                                _ZayaNewsConversationTile(onOpen: _openZayaNews),
+                                if (talks.isNotEmpty) const Divider(indent: 96, endIndent: 20, height: 1),
+                              ],
+                              for (var i = 0; i < talks.length; i++) ...[
+                                if (i > 0) const Divider(indent: 96, endIndent: 20, height: 1),
+                                FadeSlideIn(
+                                  index: i,
+                                  child: _ConversationTile(
+                                    match: talks[i],
+                                    preview: talks[i].lastMessage == null
+                                        ? 'Message retiré'
+                                        : _preview(talks[i].lastMessage!),
+                                    retired: talks[i].lastMessage == null,
+                                    when: _when(talks[i].lastAt),
+                                    online: donnees.online.contains(talks[i].userId),
+                                    selected: _selected.contains(talks[i].matchId),
+                                    // Pendant une sélection, un appui coche ou décoche ; sinon il ouvre la conversation.
+                                    onTap: () => _selecting ? _toggle(talks[i].matchId) : _open(talks[i]),
+                                    // Plus de suppression de conversation (demande du propriétaire, 02/12/2026) : l'appui
+                                    // long n'ouvre plus la sélection, dont la seule action était « Supprimer ».
+                                    onLongPress: null,
+                                  ),
                                 ),
                               ],
-                            ),
+                              if (talks.isEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(28, 24, 28, 32),
+                                  child: Column(
+                                    children: [
+                                      if (searching)
+                                        Icon(
+                                          Icons.search_off_rounded,
+                                          size: 34,
+                                          color: ZColors.primary.withValues(alpha: 0.7),
+                                        )
+                                      else
+                                        const ZIllustration(ZArt.messagerie, height: 170),
+                                      const SizedBox(height: 10),
+                                      Text(
+                                        searching
+                                            ? 'Aucun match ne correspond à « $_query ».'
+                                            : 'Dites bonjour à vos nouveaux matchs : un premier message simple et sincère est souvent le meilleur.',
+                                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 14),
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                            ],
                           ),
+                        ),
                       ],
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             );
           },
         ),
@@ -466,34 +477,34 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
 /// Grand titre de l'onglet, avec les conseils de sécurité et les matchs terminés.
 class _Header extends StatelessWidget {
-  const _Header({super.key, required this.onSafety, required this.onEnded});
+  const _Header({super.key, required this.onSafety, required this.onEnded, this.onBack});
   final VoidCallback onSafety;
   final VoidCallback onEnded;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(20, 10, 8, 8),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            'Messages',
-            style: GoogleFonts.sora(fontSize: 30, fontWeight: FontWeight.w700, color: ZColors.ink, height: 1.1),
+    padding: EdgeInsets.fromLTRB(onBack == null ? 16 : 4, 0, 8, 0),
+    child: SizedBox(
+      height: kToolbarHeight,
+      child: Row(
+        children: [
+          if (onBack != null) IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'Retour', onPressed: onBack),
+          Expanded(child: Text('Messages', style: zScreenTitle())),
+          IconButton(
+            icon: const Icon(Icons.shield_outlined, size: 27),
+            color: ZColors.ink,
+            tooltip: 'Conseils de sécurité',
+            onPressed: onSafety,
           ),
-        ),
-        IconButton(
-          icon: const Icon(Icons.shield_outlined, size: 27),
-          color: ZColors.ink,
-          tooltip: 'Conseils de sécurité',
-          onPressed: onSafety,
-        ),
-        IconButton(
-          icon: const Icon(Icons.heart_broken_outlined, size: 26),
-          color: ZColors.ink,
-          tooltip: context.s.endedMatchesTitle,
-          onPressed: onEnded,
-        ),
-      ],
+          IconButton(
+            icon: const Icon(Icons.heart_broken_outlined, size: 26),
+            color: ZColors.ink,
+            tooltip: context.s.endedMatchesTitle,
+            onPressed: onEnded,
+          ),
+        ],
+      ),
     ),
   );
 }
@@ -1445,12 +1456,7 @@ class _SelectionBar extends StatelessWidget {
           onPressed: onClose,
         ),
         const SizedBox(width: 4),
-        Expanded(
-          child: Text(
-            count == 1 ? '1 sélectionnée' : '$count sélectionnées',
-            style: GoogleFonts.sora(fontSize: 22, fontWeight: FontWeight.w700, color: ZColors.ink),
-          ),
-        ),
+        Expanded(child: Text(count == 1 ? '1 sélectionnée' : '$count sélectionnées', style: zScreenTitle())),
         if (!allSelected) TextButton(onPressed: onSelectAll, child: const Text('Tout sélectionner')),
       ],
     ),
