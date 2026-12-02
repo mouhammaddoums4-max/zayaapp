@@ -403,7 +403,6 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
               ],
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(dialogContext.s.cancel)),
               FilledButton.icon(
                 onPressed: controller.text.trim().isEmpty
                     ? null
@@ -722,6 +721,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
       );
     }
     return EmptyState(
+      art: ZArt.rechercheVide,
       icon: Icons.search,
       title: 'Plus de profils pour le moment',
       message: 'De nouveaux membres rejoignent ZAYA chaque jour. Élargissez vos préférences ou revenez plus tard.',

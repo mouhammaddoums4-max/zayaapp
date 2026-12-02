@@ -425,6 +425,7 @@ class ProfileInfoSections extends StatelessWidget {
         _InfoBox(
           icon: Icons.format_quote_rounded,
           title: 'À propos de moi',
+          dashed: true,
           child: Text(
             base.bio!.trim(),
             style: GoogleFonts.inter(fontSize: 17, fontWeight: FontWeight.w500, color: ZColors.ink, height: 1.45),
@@ -593,97 +594,106 @@ class MarriageIntentTimeline extends StatelessWidget {
       ),
     );
 
+    // Bloc projet de mariage (02/12/2026) : dégradé de marque, bulles de cœurs qui montent à l'infini derrière le
+    // contenu (immobiles si le téléphone réduit les animations).
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
-      decoration: BoxDecoration(
-        gradient: ZColors.brandGradient,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: const [BoxShadow(color: Color(0x22E63572), blurRadius: 14, offset: Offset(0, 5))],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(gradient: ZColors.brandGradient, borderRadius: BorderRadius.circular(22)),
+      child: Stack(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '${context.s.marriageIntentTitle} · $displayName',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.inter(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                    height: 1.2,
-                  ),
-                ),
-              ),
-              if (onEdit != null) ...[
-                const SizedBox(width: 4),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-                  padding: EdgeInsets.zero,
-                  tooltip: context.s.marriageIntentEdit,
-                  onPressed: onEdit,
-                  icon: const Icon(Icons.edit_outlined, color: Colors.white, size: 19),
-                ),
-              ],
-            ],
+          const Positioned.fill(child: ZHeartBubbles()),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
+            child: _timelineContent(context, timing, detailChip),
           ),
-          if (getToKnowTiming != null || familyInvolvement != null) ...[
-            const SizedBox(height: 3),
-            Wrap(
-              spacing: 6,
-              runSpacing: 5,
-              children: [
-                if (getToKnowTiming != null)
-                  detailChip(
-                    Icons.forum_outlined,
-                    '${context.s.marriageIntentGetToKnowLabel} · ${context.s.marriageIntentOption('know', getToKnowTiming!)}',
-                  ),
-                if (familyInvolvement != null)
-                  detailChip(
-                    Icons.groups_2_outlined,
-                    '${context.s.marriageIntentFamilyLabel} · ${context.s.marriageIntentOption('family', familyInvolvement!)}',
-                  ),
-              ],
-            ),
-          ],
-          const SizedBox(height: 5),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              _IntentMilestone(icon: Icons.favorite_rounded, label: context.s.marriageIntentMatch),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 15),
-                  child: Container(height: 2.5, color: Colors.white.withValues(alpha: 0.8)),
-                ),
-              ),
-              _IntentMilestone(icon: Icons.diamond_outlined, label: context.s.marriageIntentMarriage),
-            ],
-          ),
-          if (timing != null)
-            Align(
-              alignment: Alignment.centerRight,
-              child: Text(
-                timing,
-                style: GoogleFonts.inter(fontSize: 12.5, fontWeight: FontWeight.w700, color: Colors.white),
-              ),
-            ),
-          if ((note ?? '').trim().isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(
-              note!.trim(),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.inter(fontSize: 12, height: 1.25, color: Colors.white.withValues(alpha: 0.96)),
-            ),
-          ],
         ],
       ),
+    );
+  }
+
+  Widget _timelineContent(
+    BuildContext context,
+    String? timing,
+    Widget Function(IconData icon, String text) detailChip,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '${context.s.marriageIntentTitle} · $displayName',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.inter(fontSize: 15.5, fontWeight: FontWeight.w700, color: Colors.white, height: 1.2),
+              ),
+            ),
+            if (onEdit != null) ...[
+              const SizedBox(width: 4),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+                padding: EdgeInsets.zero,
+                tooltip: context.s.marriageIntentEdit,
+                onPressed: onEdit,
+                icon: const Icon(Icons.edit_outlined, color: Colors.white, size: 19),
+              ),
+            ],
+          ],
+        ),
+        if (getToKnowTiming != null || familyInvolvement != null) ...[
+          const SizedBox(height: 3),
+          Wrap(
+            spacing: 6,
+            runSpacing: 5,
+            children: [
+              if (getToKnowTiming != null)
+                detailChip(
+                  Icons.forum_outlined,
+                  '${context.s.marriageIntentGetToKnowLabel} · ${context.s.marriageIntentOption('know', getToKnowTiming!)}',
+                ),
+              if (familyInvolvement != null)
+                detailChip(
+                  Icons.groups_2_outlined,
+                  '${context.s.marriageIntentFamilyLabel} · ${context.s.marriageIntentOption('family', familyInvolvement!)}',
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 5),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            _IntentMilestone(icon: Icons.favorite_rounded, label: context.s.marriageIntentMatch),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 15),
+                child: Container(height: 2.5, color: Colors.white.withValues(alpha: 0.8)),
+              ),
+            ),
+            _IntentMilestone(icon: Icons.diamond_outlined, label: context.s.marriageIntentMarriage),
+          ],
+        ),
+        if (timing != null)
+          Align(
+            alignment: Alignment.centerRight,
+            child: Text(
+              timing,
+              style: GoogleFonts.inter(fontSize: 12.5, fontWeight: FontWeight.w700, color: Colors.white),
+            ),
+          ),
+        if ((note ?? '').trim().isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            note!.trim(),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.inter(fontSize: 12, height: 1.25, color: Colors.white.withValues(alpha: 0.96)),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -715,23 +725,18 @@ class _IntentMilestone extends StatelessWidget {
 }
 
 /// Encadré d'informations : une petite icône et un intitulé discret, puis le contenu, en grand.
+/// Bloc d'information du profil (refonte plate du 02/12/2026) : aplat sable sans contour ni ombre, comme les blocs
+/// de « Pour toi » ; [dashed] : contour pointillé sans fond, comme la carte « Offre Gratuit » (« À propos de moi »).
 class _InfoBox extends StatelessWidget {
-  const _InfoBox({required this.title, required this.child, required this.icon});
+  const _InfoBox({required this.title, required this.child, required this.icon, this.dashed = false});
   final String title;
   final Widget child;
   final IconData icon;
+  final bool dashed;
 
   @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.only(bottom: 12),
-    padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-    decoration: BoxDecoration(
-      color: ZColors.surface,
-      borderRadius: BorderRadius.circular(24),
-      border: Border.all(color: ZColors.line),
-      boxShadow: const [BoxShadow(color: Color(0x0A1B1020), blurRadius: 14, offset: Offset(0, 4))],
-    ),
-    child: Column(
+  Widget build(BuildContext context) {
+    final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
@@ -749,8 +754,23 @@ class _InfoBox extends StatelessWidget {
         const SizedBox(height: 12),
         child,
       ],
-    ),
-  );
+    );
+    if (dashed) {
+      return ZDashedBox(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+        radius: 24,
+        child: SizedBox(width: double.infinity, child: content),
+      );
+    }
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+      decoration: BoxDecoration(color: ZColors.sand, borderRadius: BorderRadius.circular(24)),
+      child: content,
+    );
+  }
 }
 
 /// Ligne « icône + texte » d'un encadré (l'essentiel, vérifications).

@@ -23,6 +23,7 @@ import '../../data/models.dart';
 import 'chat_bubble.dart' show SwipeToReply;
 import 'chat_panel.dart';
 import 'chat_stickers.dart';
+import 'emoji_rain.dart';
 import 'chat_voice.dart' show VoiceNotePlayer, formatVoiceDuration;
 import '../discovery/profile_detail_screen.dart';
 import '../discovery/profile_widgets.dart';
@@ -928,6 +929,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _stopTyping();
         unawaited(_persistDraft(draftAfterEdit));
         if (editing == null) _scrollToLatest();
+        // Un cœur ou une fleur dans le message : pluie du même emoji sur l'écran (02/12/2026).
+        final rain = editing == null ? rainEmojiFor(text) : null;
+        if (rain != null && mounted) showEmojiRain(context, rain);
       }
     } catch (e) {
       if (mounted) showZayaSnack(context, friendlyError(e), error: true);
@@ -1419,6 +1423,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       );
                     }
                     return EmptyState(
+                      art: ZArt.messagerie,
                       icon: Icons.waving_hand_outlined,
                       title: 'Dites bonjour à ${match.displayName}',
                       message: 'Un premier message simple et sincère est souvent le meilleur.',

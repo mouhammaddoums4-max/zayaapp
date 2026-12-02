@@ -101,8 +101,9 @@ class _Flame extends StatelessWidget {
   );
 }
 
-/// Présente le tarif Boost configuré côté serveur. L'achat reste fermé tant que le paiement Boost
-/// n'a pas de parcours serveur dédié ; le point d'entrée Djomy actuel est réservé aux billets.
+/// Fenêtre Boost (refonte du 02/12/2026) : flamme qui palpite au centre d'ondes lumineuses, ce que fait le Boost
+/// (sans promesse chiffrée), le tarif fixé côté serveur. L'achat reste fermé tant que le paiement Boost n'a pas de
+/// parcours serveur dédié ; le point d'entrée Djomy actuel est réservé aux billets et à Premium.
 Future<void> showBoostSheet(BuildContext context) {
   final verified = Session.read(context).me?.isVerified ?? false;
   final config = Session.read(context).publicConfigCache;
@@ -114,38 +115,64 @@ Future<void> showBoostSheet(BuildContext context) {
     isScrollControlled: true,
     builder: (sheetContext) => SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Container(
-                width: 72,
-                height: 72,
-                decoration: const BoxDecoration(color: ZColors.primarySoft, shape: BoxShape.circle),
-                child: const Center(child: _Flame(size: 38)),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text('Booster mon profil', textAlign: TextAlign.center, style: Theme.of(sheetContext).textTheme.titleLarge),
-            if (boostEnabled && boostPrice != null) ...[
-              const SizedBox(height: 6),
-              Text(
-                '${boostPrice.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ' ')} FG',
-                textAlign: TextAlign.center,
-                style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(color: ZColors.brandDark),
-              ),
-            ],
+            const Center(child: _BoostHero()),
             const SizedBox(height: 8),
             Text(
-              'Pendant une durée limitée, votre profil gagne en visibilité auprès des membres qui correspondent '
-              'à vos préférences. Le Boost ne contourne jamais leurs filtres, leurs blocages ni leurs réglages '
-              'de confidentialité.',
+              'Booster mon profil',
               textAlign: TextAlign.center,
-              style: Theme.of(sheetContext).textTheme.bodyLarge,
+              style: Theme.of(sheetContext).textTheme.headlineMedium,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 6),
+            Text(
+              'Pendant une durée limitée, votre profil passe devant les membres qui correspondent à vos préférences.',
+              textAlign: TextAlign.center,
+              style: Theme.of(sheetContext).textTheme.bodyLarge?.copyWith(color: ZColors.muted),
+            ),
+            if (boostEnabled && boostPrice != null) ...[
+              const SizedBox(height: 14),
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: ZColors.teal.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(
+                    '${boostPrice.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ' ')} FG',
+                    style: Theme.of(sheetContext).textTheme.titleLarge?.copyWith(color: ZColors.teal),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 18),
+            ZPanel(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+              child: Column(
+                children: const [
+                  _BoostPerk(
+                    icon: Icons.trending_up_rounded,
+                    title: 'En tête de Mariage',
+                    body: 'Votre profil est proposé en premier aux membres compatibles.',
+                  ),
+                  _BoostPerk(
+                    icon: Icons.visibility_rounded,
+                    title: 'Plus de visites',
+                    body: 'Davantage de personnes découvrent votre profil pendant le Boost.',
+                  ),
+                  _BoostPerk(
+                    icon: Icons.shield_moon_outlined,
+                    title: 'Vos règles respectées',
+                    body: 'Le Boost ne contourne jamais les filtres, les blocages ni la confidentialité.',
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
             InfoBanner(icon: Icons.schedule, text: sheetContext.s.boostPaymentsPaused),
             if (!verified) ...[
               const SizedBox(height: 8),
@@ -155,11 +182,126 @@ Future<void> showBoostSheet(BuildContext context) {
                 text: 'Votre profil doit d’abord être vérifié pour apparaître dans Découvrir.',
               ),
             ],
-            const SizedBox(height: 20),
-            FilledButton(onPressed: () => Navigator.of(sheetContext).pop(), child: const Text('Compris')),
+            const SizedBox(height: 18),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: ZColors.teal),
+              onPressed: () => Navigator.of(sheetContext).pop(),
+              child: const Text('Compris'),
+            ),
           ],
         ),
       ),
+    ),
+  );
+}
+
+/// Flamme qui palpite au centre de trois ondes qui s'élargissent (boucle douce tant que la fenêtre est ouverte).
+class _BoostHero extends StatefulWidget {
+  const _BoostHero();
+
+  @override
+  State<_BoostHero> createState() => _BoostHeroState();
+}
+
+class _BoostHeroState extends State<_BoostHero> with SingleTickerProviderStateMixin {
+  late final AnimationController _t = AnimationController(vsync: this, duration: const Duration(milliseconds: 2400));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (ZMotion.reduced(context)) {
+      _t.stop();
+    } else if (!_t.isAnimating) {
+      _t.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _t.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 150,
+    height: 150,
+    child: AnimatedBuilder(
+      animation: _t,
+      builder: (context, _) {
+        final v = _t.value;
+        final pulse = 1 + 0.08 * math.sin(2 * math.pi * v);
+        return Stack(
+          alignment: Alignment.center,
+          children: [
+            for (var k = 0; k < 3; k++)
+              Builder(
+                builder: (context) {
+                  final p = (v + k / 3) % 1;
+                  return Container(
+                    width: 70 + 80 * p,
+                    height: 70 + 80 * p,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: ZColors.teal.withValues(alpha: 0.45 * (1 - p)), width: 2),
+                    ),
+                  );
+                },
+              ),
+            Transform.scale(
+              scale: pulse,
+              child: Container(
+                width: 76,
+                height: 76,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF34D8B9), Color(0xFF0B8F79)],
+                  ),
+                  boxShadow: [BoxShadow(color: ZColors.teal.withValues(alpha: 0.45), blurRadius: 26)],
+                ),
+                child: const Icon(Icons.local_fire_department_rounded, color: Colors.white, size: 40),
+              ),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+class _BoostPerk extends StatelessWidget {
+  const _BoostPerk({required this.icon, required this.title, required this.body});
+  final IconData icon;
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(color: ZColors.teal.withValues(alpha: 0.14), shape: BoxShape.circle),
+          child: Icon(icon, size: 20, color: ZColors.teal),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: Theme.of(context).textTheme.titleSmall),
+              const SizedBox(height: 2),
+              Text(body, style: Theme.of(context).textTheme.bodyMedium),
+            ],
+          ),
+        ),
+      ],
     ),
   );
 }
