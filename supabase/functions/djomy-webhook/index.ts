@@ -32,29 +32,44 @@ function hexToBase64(hexValue: string): string {
   return btoa(String.fromCharCode(...bytes));
 }
 
-/** Seule la signature HMAC-SHA256 du corps brut avec le secret marchand est acceptée ; on tolère seulement son
- *  écriture (hexadécimal ou base64, préfixe « v1: », « v1= » ou « sha256= »), ce qui ne change pas la sécurité. */
+const matches = (expectedHex: string, presented: string) =>
+  constantTimeEqual(expectedHex, presented.toLowerCase()) || constantTimeEqual(hexToBase64(expectedHex), presented);
+
+/** Seule une HMAC-SHA256 calculée avec un secret (secret de webhook, sinon secret marchand) sur TOUT le contenu
+ *  signé est acceptée : corps brut, ou corps précédé de l'horodatage. On tolère son écriture (hexadécimal ou base64)
+ *  et un préfixe de version (« v1: », « v2: », « sha256= »…), ce qui ne change pas la sécurité. */
 async function checkSignature(rawBody: string, headers: Headers): Promise<{ ok: boolean; diagnostic: string }> {
   const headerName = SIGNATURE_HEADERS.find((name) => headers.get(name));
   const value = (headerName ? headers.get(headerName) ?? '' : '').trim();
-  const presented = value.replace(/^(v1[:=]|sha256=)/i, '');
-  // Clé de signature : le secret de webhook s'il est fourni par Djomy, sinon le secret marchand.
-  let matchedKey = 'aucune';
-  for (const [label, key] of [['webhook', WEBHOOK_SECRET], ['client', DJOMY_CLIENT_SECRET]] as const) {
+  const presented = value.replace(/^(v\d{1,2}[:=]|sha256[:=])/i, '');
+  let timestamp = '';
+  try {
+    const parsed = JSON.parse(rawBody);
+    if (parsed && typeof parsed.timestamp === 'string') timestamp = parsed.timestamp;
+  } catch {
+    // Corps illisible : seule la forme brute est essayée.
+  }
+  const messages: Array<[string, string]> = [['corps', rawBody]];
+  if (timestamp) messages.push(['horodatage.corps', `${timestamp}.${rawBody}`], ['horodatage+corps', `${timestamp}${rawBody}`]);
+  let matched = 'aucune';
+  search: for (const [keyLabel, key] of [['webhook', WEBHOOK_SECRET], ['client', DJOMY_CLIENT_SECRET]] as const) {
     if (!key || key.length < 16 || !presented) continue;
-    const expectedHex = await hmacSha256Hex(key, rawBody);
-    if (constantTimeEqual(expectedHex, presented.toLowerCase()) || constantTimeEqual(hexToBase64(expectedHex), presented)) {
-      matchedKey = label;
-      break;
+    for (const [messageLabel, message] of messages) {
+      if (matches(await hmacSha256Hex(key, message), presented)) {
+        matched = `${keyLabel}/${messageLabel}`;
+        break search;
+      }
     }
   }
-  const ok = matchedKey !== 'aucune';
-  // Diagnostic sans aucune valeur secrète : noms d'en-têtes, préfixe et forme de la signature reçue.
+  const ok = matched !== 'aucune';
+  // Diagnostic sans aucune valeur secrète : en-tête, préfixe de version, forme et longueur de la signature reçue.
   const shape = /^[0-9a-f]+$/i.test(presented) ? 'hex' : /^[A-Za-z0-9+/=_-]+$/.test(presented) ? 'base64?' : 'autre';
   const prefix = value.slice(0, value.length - presented.length) || 'aucun';
+  const firstChars = ok ? '' : ` debut=${value.slice(0, 3).replace(/[0-9a-f]/gi, (c) => (/\d/.test(c) ? c : 'x'))}`;
   const names = [...headers.keys()].filter((name) => !/^(cf-|x-forwarded|x-real-ip|accept|connection|host|content-length|user-agent|baggage|sb-|traceparent)/.test(name));
-  const diagnostic = `entete=${headerName ?? 'absent'} prefixe=${prefix} forme=${shape} longueur=${presented.length} ` +
-    `cle=${matchedKey} secret_webhook=${WEBHOOK_SECRET ? 'present' : 'absent'} entetes_recus=${names.join(',')}`;
+  const diagnostic = `entete=${headerName ?? 'absent'} prefixe=${prefix}${firstChars} forme=${shape} longueur=${presented.length} ` +
+    `cle=${matched} horodatage=${timestamp ? 'present' : 'absent'} secret_webhook=${WEBHOOK_SECRET ? 'present' : 'absent'} ` +
+    `entetes_recus=${names.join(',')}`;
   return { ok, diagnostic };
 }
 
