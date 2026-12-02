@@ -30,6 +30,7 @@ import { codeConnexionTests } from './code_connexion_tests.mjs';
 import { systemNotificationsTests } from './system_notifications_tests.mjs';
 import { adminConsoleTests } from './admin_console_tests.mjs';
 import { appelsNotificationsTests } from './appels_notifications_tests.mjs';
+import { donneesCompteTests } from './donnees_compte_tests.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const db = new PGlite();
@@ -801,6 +802,7 @@ await lot2Tests({ db, test, assert, as, rpc, fails, U, seedMember });
 await fleurConversationsTests({ db, test, assert, as, rpc, fails, U, seedMember });
 await codeConnexionTests({ db, test, assert, as, rpc, fails, seedMember });
 await systemNotificationsTests({ db, test, assert, as, rpc, fails, U });
+await donneesCompteTests({ db, test, assert, as, rpc, fails, U, seedMember });
 
 console.log('\nFichier d’installation Supabase');
 await test('le fichier d’installation est à jour (régénéré à partir des migrations et du seed)', async () => {

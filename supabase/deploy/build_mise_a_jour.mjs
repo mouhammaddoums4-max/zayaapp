@@ -90,6 +90,8 @@ const marqueurs = {
   '0116_tarifs_boost_premium': "(select count(*) from public.premium_plans where (code = 'week' and price_gnf = 6250) or (code = 'month' and price_gnf = 25000) or (code = 'quarter' and price_gnf = 75000)) = 3 and exists (select 1 from public.app_config where key = 'boost_offer_price_gnf' and value = '5000'::jsonb) and exists (select 1 from public.app_config where key = 'boost_offer_enabled' and value = 'true'::jsonb) and exists (select 1 from public.app_config where key = 'premium_offers_enabled' and value = 'true'::jsonb)",
   '0117_djomy_paiement_securise': "to_regclass('public.event_payment_verifications') is not null and to_regprocedure('public.djomy_settle_event_payment(text,text,text,bigint,text,text,text,text)') is not null",
   '0119_djomy_premium_sandbox': "to_regprocedure('public.djomy_settle_premium_payment(text,text,text,bigint,text,text,text,text)') is not null",
+  '0120_correctifs_presence_langues': "position('new.presence_checked_at := old.presence_checked_at' in pg_get_functiondef('public.profiles_guard()'::regprocedure)) > 0 and not exists (select 1 from public.app_config c cross join lateral jsonb_array_elements_text(c.value) as e(item) where c.key = 'active_languages' and jsonb_typeof(c.value) = 'array' group by e.item having count(*) > 1)",
+  '0121_donnees_compte_email_deces': "to_regclass('public.member_contacts') is not null and to_regprocedure('public.purge_due_account_deletions(integer)') is not null and to_regprocedure('public.admin_close_deceased_account(uuid,text)') is not null",
 };
 
 const lots = [
@@ -457,6 +459,25 @@ const lots = [
         "La mise a jour 0112-0117 (paiement Djomy des billets) doit d'abord etre appliquee."],
     ],
     migrations: ['0119_djomy_premium_sandbox'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0120_0120.sql',
+    titre: 'migration 0120 (contrôle de présence protégé, langues sans doublon)',
+    prealable: [
+      ["not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = 'presence_checked_at')", "La migration 0099 (contrôle de présence) doit d'abord être appliquée."],
+    ],
+    migrations: ['0120_correctifs_presence_langues'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0121_0121.sql',
+    titre: 'migration 0121 (e-mail facultatif, effacement réel des comptes supprimés, décès)',
+    prealable: [
+      ["to_regclass('public.account_deletion_requests') is null or to_regprocedure('public.export_my_data()') is null", "Le socle ZAYA (suppression de compte et export) doit d'abord être installé."],
+      ["to_regprocedure('public.export_my_data_0008()') is not null and to_regclass('public.member_contacts') is null", "État inattendu : export_my_data_0008 existe déjà sans la table member_contacts."],
+    ],
+    migrations: ['0121_donnees_compte_email_deces'],
     apres: [],
   },
 ];
