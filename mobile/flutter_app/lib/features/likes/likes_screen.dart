@@ -300,6 +300,7 @@ class _SentLikesState extends State<SentLikesTab> {
         }
         if (profiles.isEmpty) {
           return EmptyState(
+            art: ZArt.likes,
             icon: Icons.favorite_border,
             title: 'Aucun like en attente',
             message: 'Les profils que vous aimez apparaissent ici jusqu’à leur réponse.',

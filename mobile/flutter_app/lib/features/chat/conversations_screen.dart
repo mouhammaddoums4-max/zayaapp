@@ -421,9 +421,9 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                               selected: _selected.contains(talks[i].matchId),
                               // Pendant une sélection, un appui coche ou décoche ; sinon il ouvre la conversation.
                               onTap: () => _selecting ? _toggle(talks[i].matchId) : _open(talks[i]),
-                              onLongPress: Session.read(context).publicConfigCache.containsKey('flowers_enabled')
-                                  ? () => _toggle(talks[i].matchId)
-                                  : null,
+                              // Plus de suppression de conversation (demande du propriétaire, 02/12/2026) : l'appui
+                              // long n'ouvre plus la sélection, dont la seule action était « Supprimer ».
+                              onLongPress: null,
                             ),
                           ),
                         ],
@@ -432,11 +432,14 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                             padding: const EdgeInsets.fromLTRB(28, 24, 28, 32),
                             child: Column(
                               children: [
-                                Icon(
-                                  searching ? Icons.search_off_rounded : Icons.waving_hand_outlined,
-                                  size: 34,
-                                  color: ZColors.primary.withValues(alpha: 0.7),
-                                ),
+                                if (searching)
+                                  Icon(
+                                    Icons.search_off_rounded,
+                                    size: 34,
+                                    color: ZColors.primary.withValues(alpha: 0.7),
+                                  )
+                                else
+                                  const ZIllustration(ZArt.messagerie, height: 170),
                                 const SizedBox(height: 10),
                                 Text(
                                   searching
@@ -1315,7 +1318,11 @@ class _ConversationTile extends StatelessWidget {
                             child: Text(
                               match.unread > 9 ? '9+' : '${match.unread}',
                               textAlign: TextAlign.center,
-                              style: const TextStyle(color: ZColors.onInverse, fontSize: 11.5, fontWeight: FontWeight.w700),
+                              style: const TextStyle(
+                                color: ZColors.onInverse,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                         ),
@@ -1445,12 +1452,6 @@ class _SelectionBar extends StatelessWidget {
           ),
         ),
         if (!allSelected) TextButton(onPressed: onSelectAll, child: const Text('Tout sélectionner')),
-        IconButton(
-          icon: const Icon(Icons.delete_outline_rounded, size: 27),
-          color: ZColors.danger,
-          tooltip: 'Supprimer pour moi',
-          onPressed: onDelete,
-        ),
       ],
     ),
   );

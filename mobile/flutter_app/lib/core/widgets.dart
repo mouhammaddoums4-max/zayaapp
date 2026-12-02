@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -515,12 +517,59 @@ class InfoBanner extends StatelessWidget {
 
 enum BannerTone { info, warning, danger, success }
 
+/// Illustrations ZAYA fournies par le propriétaire (01/12/2026), fond transparent, dans `assets/illustrations/`.
+enum ZArt { filtres, match, projetMariage, messagerie, rechercheVide, likes }
+
+/// Illustration ZAYA posée sans fond ; un léger flottement l'anime à l'arrivée (coupé si animations réduites).
+class ZIllustration extends StatelessWidget {
+  const ZIllustration(this.art, {super.key, this.height = 170});
+  final ZArt art;
+  final double height;
+
+  static String path(ZArt art) => switch (art) {
+    ZArt.filtres => 'assets/illustrations/filtres.png',
+    ZArt.match => 'assets/illustrations/match.png',
+    ZArt.projetMariage => 'assets/illustrations/projet_mariage.png',
+    ZArt.messagerie => 'assets/illustrations/messagerie.png',
+    ZArt.rechercheVide => 'assets/illustrations/recherche_vide.png',
+    ZArt.likes => 'assets/illustrations/likes.png',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final ratio = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2;
+    final image = Image.asset(
+      path(art),
+      height: height,
+      fit: BoxFit.contain,
+      cacheHeight: (height * ratio).round(),
+      excludeFromSemantics: true,
+      gaplessPlayback: true,
+      errorBuilder: (_, __, ___) => SizedBox(height: height),
+    );
+    if (ZMotion.reduced(context)) return image;
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 700),
+      curve: Curves.easeOutBack,
+      builder: (context, t, child) => Opacity(
+        opacity: t.clamp(0.0, 1.0),
+        child: Transform.translate(offset: Offset(0, 12 * (1 - t)), child: child),
+      ),
+      child: image,
+    );
+  }
+}
+
 class EmptyState extends StatelessWidget {
-  const EmptyState({super.key, required this.icon, required this.title, required this.message, this.action});
+  const EmptyState({super.key, required this.icon, required this.title, required this.message, this.action, this.art});
   final IconData icon;
   final String title;
   final String message;
   final Widget? action;
+
+  /// Illustration ZAYA à la place de l'icône.
+  final ZArt? art;
 
   @override
   Widget build(BuildContext context) => Center(
@@ -530,41 +579,44 @@ class EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Illustration plate : bulle sable, icône sur pastille rose poudré, deux touches décoratives.
-            SizedBox(
-              width: 132,
-              height: 116,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Container(
-                    width: 112,
-                    height: 112,
-                    decoration: const BoxDecoration(color: ZColors.sand, shape: BoxShape.circle),
-                  ),
-                  Container(
-                    width: 64,
-                    height: 64,
-                    decoration: BoxDecoration(color: ZColors.blushSoft, borderRadius: BorderRadius.circular(22)),
-                    child: Icon(icon, size: 30, color: ZColors.ink),
-                  ),
-                  Positioned(
-                    top: 10,
-                    right: 14,
-                    child: Icon(Icons.favorite_rounded, size: 18, color: ZColors.brand.withValues(alpha: 0.85)),
-                  ),
-                  Positioned(
-                    bottom: 14,
-                    left: 16,
-                    child: Container(
-                      width: 10,
-                      height: 10,
-                      decoration: const BoxDecoration(color: ZColors.mint, shape: BoxShape.circle),
+            if (art != null)
+              ZIllustration(art!, height: 190)
+            else
+              // Illustration plate : bulle sable, icône sur pastille rose poudré, deux touches décoratives.
+              SizedBox(
+                width: 132,
+                height: 116,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Container(
+                      width: 112,
+                      height: 112,
+                      decoration: const BoxDecoration(color: ZColors.sand, shape: BoxShape.circle),
                     ),
-                  ),
-                ],
+                    Container(
+                      width: 64,
+                      height: 64,
+                      decoration: BoxDecoration(color: ZColors.blushSoft, borderRadius: BorderRadius.circular(22)),
+                      child: Icon(icon, size: 30, color: ZColors.ink),
+                    ),
+                    Positioned(
+                      top: 10,
+                      right: 14,
+                      child: Icon(Icons.favorite_rounded, size: 18, color: ZColors.brand.withValues(alpha: 0.85)),
+                    ),
+                    Positioned(
+                      bottom: 14,
+                      left: 16,
+                      child: Container(
+                        width: 10,
+                        height: 10,
+                        decoration: const BoxDecoration(color: ZColors.mint, shape: BoxShape.circle),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
             const SizedBox(height: 16),
             Text(title, style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
             if (message.isNotEmpty) ...[
@@ -864,6 +916,7 @@ class ZIllustratedCard extends StatelessWidget {
     this.badge,
     this.height = 118,
     this.width,
+    this.art,
   });
   final IconData icon;
   final Color color;
@@ -874,6 +927,9 @@ class ZIllustratedCard extends StatelessWidget {
   final Widget? badge;
   final double height;
   final double? width;
+
+  /// Illustration ZAYA à la place de l'icône sur l'aplat coloré.
+  final ZArt? art;
 
   @override
   Widget build(BuildContext context) => PressScale(
@@ -890,11 +946,12 @@ class ZIllustratedCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Container(
-              width: 96,
+              width: art == null ? 96 : 116,
               constraints: BoxConstraints(minHeight: height),
               color: color,
               alignment: Alignment.center,
-              child: ZFlatIllustration(icon: icon, size: 52),
+              padding: art == null ? null : const EdgeInsets.all(6),
+              child: art == null ? ZFlatIllustration(icon: icon, size: 52) : ZIllustration(art!, height: height - 16),
             ),
             Expanded(
               child: Padding(
@@ -978,4 +1035,142 @@ class ZStatCard extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// Bloc au contour pointillé, sans fond (style de la carte « Offre Gratuit ») : « À propos de moi », sécurité…
+class ZDashedBox extends StatelessWidget {
+  const ZDashedBox({
+    super.key,
+    required this.child,
+    this.color = const ZColor.pair(0xFFBDB6AC, 0xFF5A554E),
+    this.radius = 22,
+    this.padding = const EdgeInsets.fromLTRB(18, 16, 16, 16),
+    this.margin = EdgeInsets.zero,
+  });
+  final Widget child;
+  final Color color;
+  final double radius;
+  final EdgeInsetsGeometry padding;
+  final EdgeInsetsGeometry margin;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: margin,
+    child: CustomPaint(
+      painter: _DashedRRectPainter(color: color, radius: radius),
+      child: Padding(padding: padding, child: child),
+    ),
+  );
+}
+
+class _DashedRRectPainter extends CustomPainter {
+  _DashedRRectPainter({required this.color, required this.radius});
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4;
+    final path = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)).deflate(0.7));
+    for (final metric in path.computeMetrics()) {
+      var d = 0.0;
+      while (d < metric.length) {
+        canvas.drawPath(metric.extractPath(d, d + 7), paint);
+        d += 12;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedRRectPainter old) => old.color != color || old.radius != radius;
+}
+
+/// Bulles de cœurs qui montent à l'infini, en transparence, derrière un contenu (bloc projet de mariage).
+/// Positions et vitesses fixes, dessin léger ; immobile si le téléphone réduit les animations.
+class ZHeartBubbles extends StatefulWidget {
+  const ZHeartBubbles({super.key, this.count = 12, this.color = Colors.white});
+  final int count;
+  final Color color;
+
+  @override
+  State<ZHeartBubbles> createState() => _ZHeartBubblesState();
+}
+
+class _ZHeartBubblesState extends State<ZHeartBubbles> with SingleTickerProviderStateMixin {
+  late final AnimationController _t = AnimationController(vsync: this, duration: const Duration(seconds: 9));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (ZMotion.reduced(context)) {
+      _t.stop();
+    } else if (!_t.isAnimating) {
+      _t.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _t.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _t,
+        builder: (context, _) => CustomPaint(
+          size: Size.infinite,
+          painter: _HeartBubblesPainter(progress: _t.value, count: widget.count, color: widget.color),
+        ),
+      ),
+    ),
+  );
+}
+
+class _HeartBubblesPainter extends CustomPainter {
+  _HeartBubblesPainter({required this.progress, required this.count, required this.color});
+  final double progress;
+  final int count;
+  final Color color;
+
+  static Path _heart(double w) => Path()
+    ..moveTo(0, w * 0.35)
+    ..cubicTo(-w * 0.55, -w * 0.05, -w * 0.3, -w * 0.55, 0, -w * 0.2)
+    ..cubicTo(w * 0.3, -w * 0.55, w * 0.55, -w * 0.05, 0, w * 0.35)
+    ..close();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (var i = 0; i < count; i++) {
+      // Chaque bulle a sa colonne, sa taille et son décalage ; elle monte du bas vers le haut puis recommence.
+      final speed = 0.6 + (i % 4) * 0.18;
+      final t = (progress * speed + i / count) % 1;
+      final r = 7.0 + (i * 7 % 11);
+      final baseX = size.width * ((i * 37 + 11) % 100) / 100;
+      final x = baseX + 10 * math.sin(2 * math.pi * (t * 1.5 + i * 0.3));
+      final y = size.height + r - t * (size.height + 2 * r);
+      final fade = t < 0.15 ? t / 0.15 : (t > 0.8 ? (1 - t) / 0.2 : 1.0);
+      canvas.drawCircle(Offset(x, y), r, Paint()..color = color.withValues(alpha: 0.13 * fade));
+      canvas.drawCircle(
+        Offset(x, y),
+        r,
+        Paint()
+          ..color = color.withValues(alpha: 0.22 * fade)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1,
+      );
+      canvas.save();
+      canvas.translate(x, y + r * 0.05);
+      canvas.drawPath(_heart(r * 0.9), Paint()..color = color.withValues(alpha: 0.5 * fade));
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_HeartBubblesPainter old) => old.progress != progress;
 }

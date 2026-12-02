@@ -221,23 +221,31 @@ class ProfileScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // Deux cartes bien distinctes (02/12/2026) : les préférences de base, pour tous, et les filtres
+                // détaillés, réservés à Premium (sans Premium : présentation de l'offre).
                 ZIllustratedCard(
                   icon: Icons.tune_rounded,
                   color: ZColors.mint,
-                  height: 104,
-                  title: 'Préférences de découverte',
-                  body: 'Âge, ville ou commune, confession.',
+                  art: ZArt.filtres,
+                  height: 120,
+                  title: 'Mes préférences',
+                  body: 'Âge, ville ou commune, confession : qui vous est proposé dans Mariage.',
                   onTap: () => _openPreferences(context),
                 ),
                 const SizedBox(height: 10),
                 ZIllustratedCard(
-                  icon: Icons.manage_search_rounded,
-                  color: ZColors.blush,
-                  height: 104,
+                  icon: Icons.workspace_premium_rounded,
+                  color: ZColors.lemon,
+                  height: 120,
                   title: s.premiumAdvancedFiltersTitle,
-                  body: 'Langues, projet de mariage, situation, études, enfants.',
+                  body: 'Affinez encore : langues, projet de mariage, situation, études, enfants.',
                   badge: me.isPremium ? null : const PremiumBadge(),
-                  onTap: () => _openPreferences(context),
+                  action: ZPill(
+                    label: me.isPremium ? 'Régler mes filtres' : 'Débloquer avec Premium',
+                    color: ZColors.gold,
+                    onTap: () => me.isPremium ? _openPreferences(context) : _push(context, const PremiumScreen()),
+                  ),
+                  onTap: () => me.isPremium ? _openPreferences(context) : _push(context, const PremiumScreen()),
                 ),
               ],
             ),
@@ -301,7 +309,8 @@ class ProfileScreen extends StatelessWidget {
   };
 }
 
-/// En-tête : avatar dans un anneau de complétude qui se remplit à l'ouverture, nom, ville, et deux boutons
+/// En-tête (02/12/2026) : photo dans un anneau de complétude qui se remplit (marge suffisante : l'anneau n'est plus
+/// coupé), petit rond au logo ZAYA sur la photo, nom, ville, complétude, et deux boutons ronds à icône seule
 /// (modifier, voir mon profil comme les autres).
 class _Header extends StatelessWidget {
   const _Header({required this.me, required this.onEdit, required this.onPreview});
@@ -312,26 +321,26 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final percent = (me.completeness * 100).round();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            GestureDetector(
-              onTap: onEdit,
-              child: SizedBox(
-                width: 96,
-                height: 96,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    TweenAnimationBuilder<double>(
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        children: [
+          GestureDetector(
+            onTap: onEdit,
+            child: SizedBox(
+              width: 104,
+              height: 104,
+              child: Stack(
+                alignment: Alignment.center,
+                clipBehavior: Clip.none,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(3),
+                    child: TweenAnimationBuilder<double>(
                       tween: Tween<double>(begin: 0, end: me.completeness),
                       duration: ZMotion.of(context, const Duration(milliseconds: 900)),
                       curve: ZMotion.emphasized,
-                      builder: (context, value, _) => SizedBox(
-                        width: 96,
-                        height: 96,
+                      builder: (context, value, _) => SizedBox.expand(
                         child: CircularProgressIndicator(
                           value: value,
                           strokeWidth: 4,
@@ -343,117 +352,122 @@ class _Header extends StatelessWidget {
                         ),
                       ),
                     ),
-                    RemoteAvatar(name: me.displayName, photoPath: me.mainPhotoPath, size: 80),
-                    if (me.isPremium)
-                      const Positioned(
-                        bottom: 2,
-                        right: 2,
-                        child: CircleAvatar(
-                          radius: 13,
-                          backgroundColor: ZColors.surface,
-                          child: Icon(Icons.workspace_premium_rounded, size: 18, color: ZColors.gold),
+                  ),
+                  RemoteAvatar(name: me.displayName, photoPath: me.mainPhotoPath, size: 82),
+                  // Petit rond au logo ZAYA, posé sur le bord de la photo.
+                  Positioned(
+                    bottom: 0,
+                    right: 0,
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      padding: const EdgeInsets.all(2.5),
+                      decoration: const BoxDecoration(color: ZColors.bg, shape: BoxShape.circle),
+                      child: ClipOval(
+                        child: Image.asset(
+                          'assets/brand/zaya_logo.png',
+                          fit: BoxFit.cover,
+                          cacheWidth: 96,
+                          excludeFromSemantics: true,
                         ),
                       ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          me.age == null ? me.displayName : '${me.displayName}, ${me.age}',
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.sora(fontSize: 22, fontWeight: FontWeight.w700, color: ZColors.ink),
-                        ),
+                    ),
+                  ),
+                  if (me.isPremium)
+                    const Positioned(
+                      top: 0,
+                      right: 2,
+                      child: CircleAvatar(
+                        radius: 12,
+                        backgroundColor: ZColors.surface,
+                        child: Icon(Icons.workspace_premium_rounded, size: 16, color: ZColors.gold),
                       ),
-                      if (me.isVerified) ...[const SizedBox(width: 6), const VerifiedBadge(size: 20)],
-                    ],
-                  ),
-                  if (me.city != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      me.city!,
-                      style: GoogleFonts.inter(fontSize: 14, color: ZColors.muted),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
-                  ],
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: percent >= 100 ? ZColors.mint : ZColors.blushSoft,
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                    child: Text(
-                      'Profil complété à $percent %',
-                      style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700, color: ZColors.ink),
-                    ),
-                  ),
                 ],
               ),
             ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        Row(
-          children: [
-            Expanded(
-              child: _OutlinePill(
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        me.age == null ? me.displayName : '${me.displayName}, ${me.age}',
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.sora(fontSize: 22, fontWeight: FontWeight.w700, color: ZColors.ink),
+                      ),
+                    ),
+                    if (me.isVerified) ...[const SizedBox(width: 6), const VerifiedBadge(size: 20)],
+                  ],
+                ),
+                if (me.city != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    me.city!,
+                    style: GoogleFonts.inter(fontSize: 14, color: ZColors.muted),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: percent >= 100 ? ZColors.mint : ZColors.blushSoft,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(
+                    'Profil complété à $percent %',
+                    style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700, color: ZColors.ink),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _RoundIcon(
                 icon: Icons.edit_outlined,
-                label: percent < 100 ? 'Compléter' : 'Modifier',
+                tooltip: percent < 100 ? 'Compléter mon profil' : 'Modifier mon profil',
                 onTap: onEdit,
               ),
-            ),
-            const SizedBox(width: 10),
-            _OutlinePill(icon: Icons.visibility_outlined, label: 'Aperçu', onTap: onPreview),
-          ],
-        ),
-      ],
+              const SizedBox(height: 8),
+              _RoundIcon(icon: Icons.visibility_outlined, tooltip: 'Aperçu de mon profil', onTap: onPreview),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
 
-class _OutlinePill extends StatelessWidget {
-  const _OutlinePill({required this.icon, required this.label, required this.onTap});
+/// Bouton rond à icône seule (modifier, aperçu), avec une info-bulle pour l'accessibilité.
+class _RoundIcon extends StatelessWidget {
+  const _RoundIcon({required this.icon, required this.tooltip, required this.onTap});
   final IconData icon;
-  final String label;
+  final String tooltip;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    child: PressScale(
-      onTap: onTap,
-      pressedScale: 0.96,
-      child: Container(
-        height: 42,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(99),
-          border: Border.all(color: const ZColor(0xFFD6D0C8), width: 1.2),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 17, color: ZColors.ink),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.inter(fontSize: 13.5, fontWeight: FontWeight.w600, color: ZColors.ink),
-              ),
-            ),
-          ],
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    child: Semantics(
+      button: true,
+      label: tooltip,
+      child: PressScale(
+        onTap: onTap,
+        pressedScale: 0.9,
+        child: Container(
+          width: 40,
+          height: 40,
+          decoration: const BoxDecoration(color: ZColors.sand, shape: BoxShape.circle),
+          child: Icon(icon, size: 20, color: ZColors.ink),
         ),
       ),
     ),

@@ -252,7 +252,6 @@ class _ForYouTabState extends State<ForYouTab> {
               ],
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(dialogContext.s.cancel)),
               FilledButton.icon(
                 onPressed: controller.text.trim().isEmpty
                     ? null
