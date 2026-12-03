@@ -13,6 +13,8 @@ import '../../data/models.dart';
 import '../discovery/like_actions.dart';
 import '../profile/profile_menu_widgets.dart' show playStoreUrl;
 import '../safety/safety_sheets.dart';
+import 'community_media.dart';
+import 'post_media_view.dart';
 import 'compose_post_screen.dart';
 
 IconData communityIcon(String key) => switch (key) {
@@ -224,11 +226,21 @@ class ReactionButton extends StatelessWidget {
 /// Carte d'une publication, avec ses actions (réagir, commenter, enregistrer, options).
 /// Les changements remontent par [onChanged] : la liste parente reste la seule source de vérité.
 class PostTile extends StatelessWidget {
-  const PostTile({super.key, required this.post, required this.onChanged, this.onOpen, this.expanded = false});
+  const PostTile({
+    super.key,
+    required this.post,
+    required this.onChanged,
+    this.onOpen,
+    this.expanded = false,
+    this.media = const <PostMedia>[],
+  });
 
   final CommunityPost post;
   final ValueChanged<PostChange> onChanged;
   final VoidCallback? onOpen;
+
+  /// Photos et vidéos de la publication (0135), sous le texte.
+  final List<PostMedia> media;
 
   /// Texte complet (écran de détail) au lieu d'un aperçu de 6 lignes.
   final bool expanded;
@@ -356,6 +368,13 @@ class PostTile extends StatelessWidget {
                   style: GoogleFonts.inter(fontSize: 15, color: ZColors.ink, height: 1.45),
                 ),
               ),
+              if (media.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: PostMediaGrid(media: media),
+                ),
+              ],
               const SizedBox(height: 4),
               Transform.translate(
                 offset: const Offset(-10, 0),

@@ -8,6 +8,7 @@ import '../../core/widgets.dart';
 import '../../data/models.dart';
 import '../profile/verification_screen.dart';
 import '../safety/safety_sheets.dart';
+import 'community_media.dart';
 import 'community_widgets.dart';
 
 /// Une publication et ses commentaires. Se ferme en renvoyant un [PostChange] quand la publication
@@ -33,11 +34,21 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   /// Erreur d'envoi affichée au-dessus du champ (un message en bas d'écran masquerait le bouton d'envoi).
   String? _sendError;
   bool _sending = false;
+  List<PostMedia> _media = const <PostMedia>[];
 
   @override
   void initState() {
     super.initState();
     _loadComments();
+    _loadMedia();
+  }
+
+  /// Photos et vidéos de la publication (0135) ; un échec n'empêche pas la lecture du texte.
+  Future<void> _loadMedia() async {
+    try {
+      final found = await CommunityMediaService.forRepository(Session.read(context).repo).mediaFor([_post.id]);
+      if (mounted) setState(() => _media = found[_post.id] ?? const <PostMedia>[]);
+    } catch (_) {}
   }
 
   @override
@@ -225,7 +236,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                   controller: _scroll,
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                   children: [
-                    PostTile(post: _post, expanded: true, onChanged: _onPostChange),
+                    PostTile(post: _post, expanded: true, media: _media, onChanged: _onPostChange),
                     const SizedBox(height: 14),
                     SectionTitle(comments == null ? 'Commentaires' : 'Commentaires (${comments.length})'),
                     if (_error != null)

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,6 +14,7 @@ import '../ads/feed_ads.dart';
 import '../discovery/profile_widgets.dart';
 import '../home/top_actions.dart';
 import 'communities_screen.dart';
+import 'community_media.dart';
 import 'community_widgets.dart';
 import 'compose_post_screen.dart';
 import 'post_detail_screen.dart';
@@ -46,6 +49,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
   bool _showRules = false;
   String? _error;
   int _generation = 0;
+
+  /// Photos et vidéos des publications chargées (0135), par identifiant de publication.
+  Map<String, List<PostMedia>> _media = const {};
 
   /// Cartes publicitaires du fil (campagnes directes, sinon Google), au rythme fixé par le serveur.
   FeedAds? _ads;
@@ -98,10 +104,12 @@ class _CommunityScreenState extends State<CommunityScreen> {
       setState(() {
         _communities = communities;
         _posts = posts;
+        _media = const {};
         _hasMore = posts.length >= _pageSize;
         _loading = false;
         _disabled = false;
       });
+      unawaited(_loadMedia(posts));
     } catch (e) {
       if (!mounted || generation != _generation) return;
       final disabled = e.toString().contains('COMMUNITY_DISABLED');
@@ -110,6 +118,19 @@ class _CommunityScreenState extends State<CommunityScreen> {
         _disabled = disabled;
         _error = disabled ? null : friendlyError(e);
       });
+    }
+  }
+
+  /// Médias des publications affichées : chargés à part, sans retarder le texte ; un échec n'empêche rien.
+  Future<void> _loadMedia(List<CommunityPost> posts) async {
+    if (posts.isEmpty) return;
+    try {
+      final found = await CommunityMediaService.forRepository(
+        Session.read(context).repo,
+      ).mediaFor([for (final p in posts) p.id]);
+      if (mounted && found.isNotEmpty) setState(() => _media = {..._media, ...found});
+    } catch (_) {
+      // Serveur sans 0135 ou réseau coupé : les publications restent lisibles, sans médias.
     }
   }
 
@@ -124,6 +145,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
         _posts = [..._posts, ...more];
         _hasMore = more.length >= _pageSize;
       });
+      unawaited(_loadMedia(more));
     } catch (e) {
       if (mounted) showZayaSnack(context, friendlyError(e), error: true);
     } finally {
@@ -371,7 +393,12 @@ class _CommunityScreenState extends State<CommunityScreen> {
               padding: const EdgeInsets.only(bottom: 12),
               child: FadeSlideIn(
                 index: i,
-                child: PostTile(post: post, onChanged: (change) => _apply(post, change), onOpen: () => _open(post)),
+                child: PostTile(
+                  post: post,
+                  media: _media[post.id] ?? const <PostMedia>[],
+                  onChanged: (change) => _apply(post, change),
+                  onOpen: () => _open(post),
+                ),
               ),
             );
             final ads = _ads;
