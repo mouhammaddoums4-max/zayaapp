@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zaya/data/demo_repository.dart';
 import 'package:zaya/data/models.dart';
+import 'package:zaya/features/chat/conversations_screen.dart' show loadMatchesWithRetry;
 
 /// Mode démo : mêmes règles que le serveur pour les conversations actives et le re-match (migration 0040).
-Future<DemoRepository> inscrit() async {
-  final repo = DemoRepository();
+Future<T> _inscrire<T extends DemoRepository>(T repo) async {
   await repo.verifyOtp('+224622112233', DemoRepository.demoOtp);
   await repo.saveOnboarding(OnboardingDraft()
     ..displayName = 'Awa'
@@ -15,6 +15,21 @@ Future<DemoRepository> inscrit() async {
     ..ageMin = 18
     ..ageMax = 60);
   return repo;
+}
+
+Future<DemoRepository> inscrit() => _inscrire(DemoRepository());
+
+class _TransientMatchErrorRepository extends DemoRepository {
+  int failuresRemaining = 0;
+
+  @override
+  Future<List<MatchSummary>> matches() async {
+    if (failuresRemaining > 0) {
+      failuresRemaining--;
+      throw StateError('temporary network error');
+    }
+    return super.matches();
+  }
 }
 
 void main() {
@@ -39,5 +54,19 @@ void main() {
     const r = SendResult.activeLimit(5);
     expect(r.isActiveLimit && !r.isBlocked, isTrue);
     expect(r.activeLimit, 5);
+  });
+
+  test('retente une erreur réseau transitoire avant de charger les matchs', () async {
+    final repo = await _inscrire(_TransientMatchErrorRepository());
+    repo.failuresRemaining = 1;
+    expect(await loadMatchesWithRetry(repo), isNotEmpty);
+    expect(repo.failuresRemaining, 0);
+  });
+
+  test('propage une erreur persistante après une nouvelle tentative', () async {
+    final repo = await _inscrire(_TransientMatchErrorRepository());
+    repo.failuresRemaining = 2;
+    await expectLater(loadMatchesWithRetry(repo), throwsA(isA<StateError>()));
+    expect(repo.failuresRemaining, 0);
   });
 }

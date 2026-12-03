@@ -612,19 +612,19 @@ profil.
 • Les statistiques détaillées peuvent être un avantage Premium, mais le total agrégé peut être offert gratuitement selon la
 stratégie commerciale.
 
-22.8 Vérification obligatoire du profil et badge bleu
-• La vérification est une étape obligatoire avant la publication du profil dans la découverte.
-• Exiger au minimum trois photos de profil conformes, puis une vérification de présence/visage par selfie guidé ou procédure
-équivalente.
-• La vérification compare le selfie de contrôle aux photos du profil à l'aide d'un prestataire évalué et/ou d'une revue humaine en
-cas d'échec. Le contrôle doit fonctionner équitablement sur différentes carnations et conditions d'éclairage.
-• Après validation, attribuer un badge bleu « Profil vérifié » et envoyer un e-mail de confirmation si une adresse e-mail a été
-fournie et vérifiée. Une notification dans l'application confirme aussi le résultat.
+22.8 Vérification du profil et badge bleu
+• Le badge « Profil vérifié » n'est pas une condition d'apparition dans la découverte : un profil actif avec au moins
+`app_config.min_profile_photos` photo publique peut apparaître sans badge (valeur par défaut : une photo).
+• La vérification de présence par caméra reste disponible avec consentement explicite. Elle est traitée sur le téléphone et ne
+transmet ni vidéo, ni mesure faciale, ni selfie. Elle peut attribuer le badge sans certifier l'identité civile.
+• Les photos sont visibles dès leur envoi. La modération intervient après publication ; une photo refusée ou retirée disparaît
+immédiatement de la découverte, avec motif et procédure de recours.
+• Après validation du contrôle de présence, attribuer un badge bleu « Profil vérifié » et envoyer un e-mail de confirmation si une
+adresse e-mail a été fournie et vérifiée. Une notification dans l'application confirme aussi le résultat.
 • Le badge certifie uniquement que le contrôle défini a été passé ; il ne garantit ni l'identité civile complète, ni l'honnêteté, ni la
 sécurité d'une personne.
-• Si le membre supprime des photos et passe sous le minimum requis de trois photos, retirer automatiquement le badge et
-suspendre temporairement l'apparition du profil dans la découverte jusqu'au rétablissement du minimum et, si nécessaire, à une
-nouvelle vérification.
+• Si le membre supprime des photos et passe sous le minimum configuré, retirer automatiquement le badge et suspendre
+temporairement l'apparition du profil dans la découverte jusqu'au rétablissement du minimum.
 • Prévenir l'utilisateur avant la suppression de la dernière photo nécessaire et expliquer les conséquences.
 • Si une photo est retirée par modération, appliquer la même règle et proposer une procédure de recours.
 • Prévoir une vérification manuelle de secours, un statut « en attente », « validé », « refusé » ou « à refaire », et un historique des
@@ -665,10 +665,13 @@ d'invitation et rappel accepté par les deux personnes.
 une invitation avec date, créneau, ville/lieu public et confirmation mutuelle. Ne pas créer ou envoyer automatiquement un
 rendez-vous.
 • Proposer le partage facultatif du rendez-vous à une personne de confiance et un rappel de sécurité avant/après la rencontre.
-• Les images envoyées doivent être contrôlées contre la nudité, le contenu sexuel, la violence et les contenus interdits. Prévoir
-blocage ou floutage, avertissement, signalement et recours humain.
+• Les photos et vidéos de conversation sont visibles immédiatement après les contrôles serveur de format, taille, match actif,
+blocage et débit ; l’envoi ne dépend pas du badge de vérification du profil. Conserver le signalement, le blocage et le traitement
+des contenus signalés. Aucun partage de position n’est proposé dans la messagerie.
 • La modération doit respecter la vie privée : minimiser l'analyse, expliquer les contrôles et ne pas utiliser le contenu des
 conversations pour la publicité.
+• Proposer une rubrique d’anniversaires partagée uniquement avec consentement explicite (désactivé par défaut), limitée aux
+matchs actifs. Les notifications restent génériques et la date de naissance exacte, notamment l’année, n’est jamais révélée.
 
 22.11 Appels audio, vidéo et messages vocaux
 • Intégrer, dans une phase ultérieure, des appels audio et vidéo directement depuis une conversation, avec une connexion rapide
@@ -677,6 +680,10 @@ et une qualité adaptative.
 réseau et coût.
 • Prévoir autorisation micro/caméra, acceptation de l'appel, refus, raccrochage, blocage et signalement.
 • Optimiser pour les connexions faibles : adaptation de résolution, reprise réseau et bascule audio si la vidéo devient instable.
+• Débloquer l'appel après un nombre configurable d'échanges de messages de chaque côté ; annoncer clairement ce déblocage dans la conversation.
+• Garder l'appel visible en mini-fenêtre PiP lors du passage à l'accueil, et inscrire son résultat dans le fil de conversation.
+• Lors d'une interruption téléphonique système, suspendre les pistes locales puis reprendre celles qui étaient actives lorsque l'interruption se termine.
+• Afficher l'état de reconnexion et une explication compréhensible en cas d'échec ; ne pas effacer l'historique déjà synchronisé.
 • Ajouter l'envoi et la lecture de notes vocales, avec durée maximale, indicateur d'enregistrement et possibilité de supprimer son
 propre message selon les règles.
 • Aucun appel ne doit être imposé ou déclenché automatiquement.

@@ -241,7 +241,7 @@ class _LikesScreenState extends State<LikesScreen> {
                                 overflow: TextOverflow.ellipsis,
                                 style: Theme.of(context).textTheme.titleSmall),
                           ),
-                          const Icon(Icons.local_florist_rounded, color: ZColors.premium, size: 20),
+                          const Icon(Icons.volunteer_activism_rounded, color: ZColors.premium, size: 20),
                         ]),
                         const SizedBox(height: 4),
                         Text(p.flowerNote ?? context.s.flowerReceivedFallback,

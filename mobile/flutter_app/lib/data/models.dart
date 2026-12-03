@@ -286,7 +286,7 @@ class MyProfile {
       maritalStatus != null,
       languages.isNotEmpty,
       interests.isNotEmpty,
-      photoCount >= 3,
+      photoCount > 0,
       isVerified,
     ];
     return checks.where((ok) => ok).length / checks.length;
@@ -928,6 +928,20 @@ class MatchSummary {
   );
 }
 
+class BirthdayMatch {
+  const BirthdayMatch({required this.matchId, required this.userId, required this.displayName});
+
+  factory BirthdayMatch.fromRow(Map<String, dynamic> row) => BirthdayMatch(
+    matchId: row['match_id'] as String,
+    userId: row['user_id'] as String,
+    displayName: row['display_name'] as String,
+  );
+
+  final String matchId;
+  final String userId;
+  final String displayName;
+}
+
 /// Match terminé (CDC §32) : plus de nouveaux messages, historique relisible, signalement possible.
 /// Ni photo ni profil ; nom absent si le compte est fermé.
 class EndedMatch {
@@ -1069,6 +1083,9 @@ class ChatMessage {
     this.deliveredAt,
     this.replyToId,
     this.scamCategory,
+    this.callType,
+    this.callStatus,
+    this.callDurationSeconds,
   });
 
   /// Détection anti-arnaque faite par le serveur (demande d'argent, Mobile Money…) : avertit les deux personnes.
@@ -1080,6 +1097,9 @@ class ChatMessage {
   /// Message cité (réponse) ; la citation est relue dans la même conversation.
   final String? replyToId;
   final DateTime createdAt;
+  final String? callType;
+  final String? callStatus;
+  final int? callDurationSeconds;
   final bool edited;
   final bool unsent;
   final String kind;

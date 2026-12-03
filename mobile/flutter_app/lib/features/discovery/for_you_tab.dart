@@ -30,7 +30,8 @@ class ForYouTab extends StatefulWidget {
   State<ForYouTab> createState() => _ForYouTabState();
 }
 
-class _ForYouTabState extends State<ForYouTab> {
+class _ForYouTabState extends State<ForYouTab> with AutomaticKeepAliveClientMixin<ForYouTab> {
+  final ScrollController _feedScrollController = ScrollController();
   late Future<_ActivitySectionData> _visited;
   late Future<_ActivitySectionData> _liked;
   late Future<_ActivitySectionData> _newMembers;
@@ -39,6 +40,9 @@ class _ForYouTabState extends State<ForYouTab> {
   late Future<_ActivitySectionData> _onlineNow;
   StreamSubscription<String>? _signals;
   bool _sendingFlower = false;
+
+  @override
+  bool get wantKeepAlive => true;
 
   /// Relance le match du jour, la surprise et les défis quand le membre tire pour actualiser.
   int _panelsReload = 0;
@@ -55,6 +59,7 @@ class _ForYouTabState extends State<ForYouTab> {
   @override
   void dispose() {
     _signals?.cancel();
+    _feedScrollController.dispose();
     super.dispose();
   }
 
@@ -139,6 +144,7 @@ class _ForYouTabState extends State<ForYouTab> {
   }
 
   Future<void> _reload() async {
+    if (!mounted) return;
     setState(() {
       _loadSections();
       _panelsReload++;
@@ -183,9 +189,11 @@ class _ForYouTabState extends State<ForYouTab> {
   Future<void> _sendFlower(DiscoveryProfile profile) async {
     if (_sendingFlower) return;
     if (!await requireVerifiedProfile(context)) return;
+    if (!mounted) return;
     final session = Session.read(context);
     if (!(session.me?.isPremium ?? false)) {
       await Navigator.of(context).push(zRoute<void>(const PremiumScreen()));
+      if (!mounted) return;
       return;
     }
     if (session.publicConfigCache['flowers_enabled'] != true) {
@@ -234,39 +242,46 @@ class _ForYouTabState extends State<ForYouTab> {
   Future<String?> _composeFlowerCompliment() => composeFlowerCompliment(context);
 
   @override
-  Widget build(BuildContext context) => RefreshIndicator(
-    color: ZColors.brand,
-    onRefresh: _reload,
-    child: ListView(
-      key: const PageStorageKey<String>('explore-for-you-feed'),
-      primary: true,
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      physics: const ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-      padding: EdgeInsets.fromLTRB(16, 14, 16, 24 + MediaQuery.paddingOf(context).bottom),
-      children: [
-        _onlineNowBlock(),
-        // Rubriques venues de l'ancien Foyer (02/12/2026) : le match du jour, puis surprise et défis.
-        DailyMatchPanel(reloadToken: _panelsReload, padding: const EdgeInsets.only(bottom: 20)),
-        _recentProfilesBlock(),
-        _activityRow(
-          title: context.s.exploreNewMembersTitle,
-          description: context.s.exploreNewMembersSubtitle,
-          future: _newMembers,
-          onSeeMore: () =>
-              _newMembers.then((data) => _showAllActivityProfiles(context.s.exploreNewMembersTitle, data.profiles)),
-        ),
-        DailyRitualsPanel(reloadToken: _panelsReload, padding: const EdgeInsets.only(bottom: 20)),
-        _visibilityCard(),
-        _premiumTeaser(),
-        _activityRow(
-          title: context.s.exploreComplimentSuggestionsTitle,
-          description: context.s.exploreComplimentBannerBody,
-          future: _complimentCandidates,
-          onCompliment: _sendFlower,
-        ),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    super.build(context);
+    return RefreshIndicator(
+      color: ZColors.brand,
+      onRefresh: _reload,
+      child: ListView(
+        key: const PageStorageKey<String>('explore-for-you-feed'),
+        controller: _feedScrollController,
+        primary: false,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        physics: const ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+        padding: EdgeInsets.fromLTRB(16, 14, 16, 24 + MediaQuery.paddingOf(context).bottom),
+        children: [
+          _onlineNowBlock(),
+          // Rubriques venues de l'ancien Foyer (02/12/2026) : le match du jour, puis surprise et défis.
+          DailyMatchPanel(reloadToken: _panelsReload, padding: const EdgeInsets.only(bottom: 20)),
+          _recentProfilesBlock(),
+          _activityRow(
+            title: context.s.exploreNewMembersTitle,
+            description: context.s.exploreNewMembersSubtitle,
+            future: _newMembers,
+            onSeeMore: () async {
+              final data = await _newMembers;
+              if (!context.mounted) return;
+              _showAllActivityProfiles(context.s.exploreNewMembersTitle, data.profiles);
+            },
+          ),
+          DailyRitualsPanel(reloadToken: _panelsReload, padding: const EdgeInsets.only(bottom: 20)),
+          _visibilityCard(),
+          _premiumTeaser(),
+          _activityRow(
+            title: context.s.exploreComplimentSuggestionsTitle,
+            description: context.s.exploreComplimentBannerBody,
+            future: _complimentCandidates,
+            onCompliment: _sendFlower,
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _recentProfilesBlock() => Padding(
     padding: const EdgeInsets.only(bottom: 20),
@@ -293,7 +308,7 @@ class _ForYouTabState extends State<ForYouTab> {
                 key: const PageStorageKey<String>('for-you-recent-profiles'),
                 scrollDirection: Axis.horizontal,
                 itemCount: profiles.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 10),
+                separatorBuilder: (_, _) => const SizedBox(width: 10),
                 itemBuilder: (context, index) => _RecentProfileTile(
                   profile: profiles[index],
                   onTap: () => _openProfile(profiles[index], heroTag: 'pour-toi-recent-${profiles[index].id}'),
@@ -580,8 +595,8 @@ class _ForYouTabState extends State<ForYouTab> {
                     scrollDirection: Axis.horizontal,
                     padding: EdgeInsets.zero,
                     itemCount: 3,
-                    separatorBuilder: (_, __) => const SizedBox(width: 10),
-                    itemBuilder: (_, __) => const Skeleton(width: 142, height: 202, radius: 18),
+                    separatorBuilder: (_, _) => const SizedBox(width: 10),
+                    itemBuilder: (_, _) => const Skeleton(width: 142, height: 202, radius: 18),
                   ),
                 )
               else if (requiresPremium && !(Session.of(context).me?.isPremium ?? false))
@@ -655,7 +670,7 @@ class _ForYouTabState extends State<ForYouTab> {
                                       dimension: 16,
                                       child: CircularProgressIndicator(strokeWidth: 2),
                                     )
-                                  : const Icon(Icons.local_florist_rounded, size: 17),
+                                  : const Icon(Icons.volunteer_activism_rounded, size: 17),
                               label: Text(context.s.exploreComplimentAction),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: ZColors.brandDark,
@@ -732,7 +747,7 @@ class _ForYouTabState extends State<ForYouTab> {
                                                   dimension: 17,
                                                   child: CircularProgressIndicator(strokeWidth: 2),
                                                 )
-                                              : const Icon(Icons.local_florist_rounded, size: 20),
+                                              : const Icon(Icons.volunteer_activism_rounded, size: 20),
                                           style: IconButton.styleFrom(foregroundColor: ZColors.brandDark),
                                         ),
                                       ],
@@ -751,7 +766,7 @@ class _ForYouTabState extends State<ForYouTab> {
                         key: PageStorageKey<String>('for-you-profiles-$title'),
                         scrollDirection: Axis.horizontal,
                         itemCount: profiles.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 10),
+                        separatorBuilder: (_, _) => const SizedBox(width: 10),
                         itemBuilder: (context, index) => SizedBox(width: 142, child: profileCard(index)),
                       ),
                     );
@@ -761,35 +776,6 @@ class _ForYouTabState extends State<ForYouTab> {
           ),
         );
       },
-    ),
-  );
-
-  Widget _complimentIllustrationBanner() => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
-    child: Container(
-      height: 102,
-      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-      decoration: BoxDecoration(color: const ZColor(0xFFFFEFF3), borderRadius: BorderRadius.circular(18)),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              context.s.exploreComplimentBannerBody,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.inter(fontSize: 14, height: 1.35, color: ZColors.ink2),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Image.asset(
-            'assets/for_you/couple_roses_compliment.png',
-            width: 92,
-            height: 84,
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.medium,
-          ),
-        ],
-      ),
     ),
   );
 }
@@ -816,71 +802,6 @@ class _AllActivityProfilesScreen extends StatelessWidget {
         final profile = profiles[index];
         return ProfileTile(profile: profile, heroTag: 'pour-toi-all-${profile.id}', onTap: () => onOpen(profile));
       },
-    ),
-  );
-}
-
-class _BoostInfoCard extends StatelessWidget {
-  const _BoostInfoCard({required this.onTap});
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(10),
-    decoration: BoxDecoration(color: const ZColor(0xFFF5F2EB), borderRadius: BorderRadius.circular(24)),
-    child: Material(
-      color: ZColors.surface,
-      borderRadius: BorderRadius.circular(20),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: SizedBox(
-          height: 112,
-          child: Row(
-            children: [
-              Container(
-                width: 82,
-                height: double.infinity,
-                color: const ZColor(0xFFFFDDE6),
-                child: const Icon(Icons.local_fire_department_rounded, color: ZColors.brandDark, size: 34),
-              ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 8, 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        context.s.exploreBoostTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w700, color: ZColors.ink),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        context.s.exploreBoostBody,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.inter(fontSize: 12, height: 1.25, color: ZColors.ink2),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        context.s.exploreBoostAction,
-                        style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700, color: ZColors.brandDark),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const Padding(
-                padding: EdgeInsets.only(right: 10),
-                child: Icon(Icons.chevron_right_rounded, color: ZColors.ink),
-              ),
-            ],
-          ),
-        ),
-      ),
     ),
   );
 }
@@ -950,57 +871,6 @@ class _PremiumFeatureCard extends StatelessWidget {
           ],
         ),
       ),
-    ),
-  );
-}
-
-class _ForYouDecorationCard extends StatelessWidget {
-  const _ForYouDecorationCard();
-
-  @override
-  Widget build(BuildContext context) => Container(
-    height: 158,
-    padding: const EdgeInsets.all(10),
-    decoration: BoxDecoration(color: const ZColor(0xFFF5F2EB), borderRadius: BorderRadius.circular(24)),
-    child: Row(
-      children: [
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  context.s.exploreForYouDecorTitle,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.inter(fontSize: 17, height: 1.2, fontWeight: FontWeight.w700, color: ZColors.ink),
-                ),
-                const SizedBox(height: 7),
-                Text(
-                  context.s.exploreForYouDecorBody,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.inter(fontSize: 12, height: 1.3, color: ZColors.ink2),
-                ),
-              ],
-            ),
-          ),
-        ),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(18),
-          child: SizedBox(
-            width: 112,
-            height: double.infinity,
-            child: Image.asset(
-              'assets/for_you/couple_romantique.png',
-              fit: BoxFit.contain,
-              filterQuality: FilterQuality.medium,
-            ),
-          ),
-        ),
-      ],
     ),
   );
 }

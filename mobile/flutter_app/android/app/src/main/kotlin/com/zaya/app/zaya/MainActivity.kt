@@ -1,11 +1,17 @@
 package com.zaya.app.zaya
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.pm.ApplicationInfo
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Rational
 import android.view.WindowManager
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -18,6 +24,22 @@ class MainActivity : FlutterFragmentActivity() {
     private var pendingCall: Map<String, String>? = null
     private var bubbleChannel: MethodChannel? = null
     private var callsChannel: MethodChannel? = null
+    private var callAudioFocusRequest: AudioFocusRequest? = null
+    private var callAudioFocusActive = false
+    private val callAudioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        when (change) {
+            AudioManager.AUDIOFOCUS_GAIN -> callsChannel?.invokeMethod(
+                "audioInterruption",
+                mapOf("interrupted" to false)
+            )
+            AudioManager.AUDIOFOCUS_LOSS,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> callsChannel?.invokeMethod(
+                "audioInterruption",
+                mapOf("interrupted" to true)
+            )
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         if (intent?.getBooleanExtra(EXTRA_FROM_BUBBLE, false) == true) {
@@ -67,6 +89,10 @@ class MainActivity : FlutterFragmentActivity() {
                         (call.argument<String>("call_id"))?.let { ZayaCallNotifications.cancel(this, it) }
                         result.success(null)
                     }
+                    "setCallAudioFocus" -> {
+                        result.success(setCallAudioFocus(call.argument<Boolean>("active") == true))
+                    }
+                    "enterPictureInPicture" -> result.success(enterCallPictureInPicture())
                     else -> result.notImplemented()
                 }
             }
@@ -93,8 +119,73 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onDestroy() {
+        setCallAudioFocus(false)
         if (liveCallsChannel === callsChannel) liveCallsChannel = null
         super.onDestroy()
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (callAudioFocusActive) enterCallPictureInPicture()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        callsChannel?.invokeMethod("pipModeChanged", mapOf("in_pip" to isInPictureInPictureMode))
+    }
+
+    private fun enterCallPictureInPicture(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            !packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        ) return false
+        val params = android.app.PictureInPictureParams.Builder()
+            .setAspectRatio(Rational(16, 9))
+            .build()
+        return enterPictureInPictureMode(params)
+    }
+
+    /**
+     * VoIP focus loss marks a system-call/audio interruption without requesting READ_PHONE_STATE.
+     * Flutter suspends local tracks and restores their previous state when focus returns.
+     */
+    private fun setCallAudioFocus(active: Boolean): Boolean {
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        if (active == callAudioFocusActive) return true
+        if (!active) {
+            callAudioFocusActive = false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                callAudioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+                callAudioFocusRequest = null
+            } else {
+                @Suppress("DEPRECATION")
+                audioManager.abandonAudioFocus(callAudioFocusListener)
+            }
+            return true
+        }
+
+        val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                .setOnAudioFocusChangeListener(callAudioFocusListener, Handler(Looper.getMainLooper()))
+                .setWillPauseWhenDucked(true)
+                .build()
+            callAudioFocusRequest = request
+            audioManager.requestAudioFocus(request)
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.requestAudioFocus(
+                callAudioFocusListener,
+                AudioManager.STREAM_VOICE_CALL,
+                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+            )
+        }
+        callAudioFocusActive = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        return callAudioFocusActive
     }
 
     private fun notificationPayload(intent: Intent?): Map<String, String>? {

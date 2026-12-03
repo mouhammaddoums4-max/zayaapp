@@ -62,7 +62,10 @@ class IncomingCalls {
 
   bool get _ready {
     final session = _session;
-    return session != null && !session.loading && session.me != null && session.me!.status != 'draft' &&
+    return session != null &&
+        !session.loading &&
+        session.me != null &&
+        session.me!.status != 'draft' &&
         !session.repo.isDemo;
   }
 
@@ -98,6 +101,12 @@ class IncomingCalls {
       case 'declineCall':
         final callId = args['call_id'];
         if (callId is String && _ready) await _decline(callId);
+      case 'audioInterruption':
+        final interrupted = args['interrupted'];
+        if (interrupted is bool) CallAudioFocus.reportInterruption(interrupted);
+      case 'pipModeChanged':
+        final inPip = args['in_pip'];
+        if (inPip is bool) CallAudioFocus.reportPipMode(inPip);
     }
     return null;
   }
@@ -150,12 +159,14 @@ class IncomingCalls {
     final previous = _incomingRoute;
     if (previous != null && previous.isActive) navigator.removeRoute(previous);
     final current = invite;
-    final route = zRoute<void>(IncomingCallScreen(
-      invite: current,
-      updates: updates,
-      onAccept: () => _accept(current.callId),
-      onDecline: () => _decline(current.callId),
-    ));
+    final route = zRoute<void>(
+      IncomingCallScreen(
+        invite: current,
+        updates: updates,
+        onAccept: () => _accept(current.callId),
+        onDecline: () => _decline(current.callId),
+      ),
+    );
     _incomingRoute = route;
     _incomingCallId = current.callId;
     ZMotion.markScreenChange();
@@ -184,9 +195,9 @@ class IncomingCalls {
       final invite = await _service.answer(callId);
       _closeIncoming(callId);
       if (navigator == null || !navigator.mounted) return;
-      await navigator.push(zRoute<void>(
-        LiveKitCallScreen(match: invite.toMatch(), video: invite.video, callId: invite.callId),
-      ));
+      await navigator.push(
+        liveCallRoute(LiveKitCallScreen(match: invite.toMatch(), video: invite.video, callId: invite.callId)),
+      );
     } catch (_) {
       _closeIncoming(callId);
       final context = _navigator?.currentContext;

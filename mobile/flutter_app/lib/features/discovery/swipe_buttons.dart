@@ -27,6 +27,7 @@ class SwipeActionButton extends StatefulWidget {
     required this.action,
     required this.label,
     required this.onTap,
+    this.iconOverride,
     this.highlight = 0,
     this.dim = 0,
   });
@@ -34,6 +35,7 @@ class SwipeActionButton extends StatefulWidget {
   final SwipeAction action;
   final String label;
   final VoidCallback onTap;
+  final IconData? iconOverride;
   final double highlight;
   final double dim;
 
@@ -201,13 +203,13 @@ class _SwipeActionButtonState extends State<SwipeActionButton> with SingleTicker
       case SwipeAction.like:
         return _onFill(h, Icons.favorite_rounded, size, rest: _BrandIcon(Icons.favorite_rounded, size: size));
       case SwipeAction.flower:
+        final icon = widget.iconOverride ?? Icons.local_florist_rounded;
         final bloom = animating ? math.sin(math.pi * t) : 0.0;
         return Transform.scale(
           scale: 1 + 0.18 * bloom,
           child: Transform.rotate(
             angle: animating ? 0.12 * math.sin(2 * math.pi * t) : 0,
-            child: _onFill(h, Icons.local_florist_rounded, size,
-                rest: _BrandIcon(Icons.local_florist_rounded, size: size)),
+            child: _onFill(h, icon, size, rest: _BrandIcon(icon, size: size)),
           ),
         );
       case SwipeAction.pass:

@@ -45,6 +45,22 @@ export async function appelsNotificationsTests({ db, test, assert, as, rpc, fail
     await db.query(`update profiles set verification_status = 'approved' where id = $1`, [B]);
   });
 
+  await test('les appels restent verrouillés tant que chaque membre n’a pas échangé le nombre requis de messages', async () => {
+    await db.query(`insert into app_config (key, value) values ('calls_unlock_messages_per_member', '2'::jsonb)
+                    on conflict (key) do update set value = excluded.value`);
+    const addMessage = (user, body) => db.transaction(async (tx) => {
+      await tx.query(`select set_config('zaya.internal', '1', true)`);
+      await tx.query(`insert into messages (match_id, sender_id, body) values ($1, $2, $3)`, [matchId, user, body]);
+    });
+    await fails(rpc(A, 'start_call', [matchId, false]), /CALL_NOT_UNLOCKED/);
+    await addMessage(A, 'Bonjour Bakary');
+    await addMessage(A, 'Comment se passe ta journée ?');
+    await fails(rpc(A, 'start_call', [matchId, false]), /CALL_NOT_UNLOCKED/);
+    await addMessage(B, 'Bonjour Awa');
+    await fails(rpc(A, 'start_call', [matchId, false]), /CALL_NOT_UNLOCKED/);
+    await addMessage(B, 'Ma journée se passe bien');
+  });
+
   let callId;
   await test('appel vidéo : le téléphone de l’autre sonne (signal « call ») et le détail montre qui appelle', async () => {
     const before = await signals(B, 'call');
@@ -58,6 +74,9 @@ export async function appelsNotificationsTests({ db, test, assert, as, rpc, fail
     const line = (await rpc(B, 'my_notifications', [50])).find((n) => n.kind === 'call' && n.entity_id === callId);
     assert(line && line.source_name === 'Awa' && line.source_photo_path === mainPhoto(A)
       && line.call_type === 'video' && line.call_status === 'ringing' && line.read === false, JSON.stringify(line));
+    assert((await db.query(`select can_join_call($1, $2, $3) as allowed`, [matchId, callId, A])).rows[0].allowed);
+    assert(!(await db.query(`select can_join_call($1, $2, $3) as allowed`, [matchId, callId, B])).rows[0].allowed,
+      'le destinataire ne peut pas rejoindre avant d’accepter');
   });
 
   await test('un tiers ne voit ni ne décroche l’appel ; l’appelante ne peut pas répondre à sa place', async () => {
@@ -79,8 +98,19 @@ export async function appelsNotificationsTests({ db, test, assert, as, rpc, fail
     const line = (await rpc(B, 'my_notifications', [50])).find((n) => n.entity_id === callId);
     assert(line.read === true && line.call_status === 'accepted', JSON.stringify(line));
     await fails(rpc(B, 'answer_call', [callId]), /CALL_NOT_AVAILABLE/);
+    await rpc(A, 'enable_call_video', [callId]);
+    assert((await rpc(A, 'call_details', [callId])).call_type === 'video', 'passage audio → vidéo non enregistré');
     assert((await rpc(A, 'end_call', [callId])) === 'ended');
     assert((await rpc(B, 'end_call', [callId])) === 'ended', 'raccrocher deux fois ne change rien');
+  });
+
+  await test('un appel commencé en audio peut passer en vidéo après acceptation', async () => {
+    const audioCall = (await rpc(A, 'start_call', [matchId, false])).call_id;
+    await rpc(B, 'answer_call', [audioCall]);
+    assert((await rpc(A, 'call_details', [audioCall])).call_type === 'audio');
+    await rpc(B, 'enable_call_video', [audioCall]);
+    assert((await rpc(A, 'call_details', [audioCall])).call_type === 'video');
+    await rpc(A, 'end_call', [audioCall]);
   });
 
   await test('annulation par l’appelante : appel manqué non lu ; refus par l’appelé : ligne lue', async () => {

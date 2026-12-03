@@ -723,6 +723,20 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   }
 
   @override
+  Future<bool> birthdaySharingEnabled() async =>
+      await _db.rpc('my_birthday_sharing') as bool? ?? false;
+
+  @override
+  Future<void> setBirthdaySharingEnabled(bool enabled) async =>
+      _db.rpc('set_my_birthday_sharing', params: {'p_enabled': enabled});
+
+  @override
+  Future<List<BirthdayMatch>> birthdaysToday() async {
+    final rows = await _db.rpc('my_birthday_matches') as List;
+    return [for (final row in rows) BirthdayMatch.fromRow(Map<String, dynamic>.from(row as Map))];
+  }
+
+  @override
   Future<void> unmatch(String matchId) async {
     await _db.rpc('unmatch', params: {'p_match': matchId});
   }
@@ -801,36 +815,87 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   @override
   Stream<List<ChatMessage>> watchMessages(String matchId) {
     _fireAndForget('mark_conversation_read', {'p_match': matchId});
-    return _db
-        .from('messages')
-        .stream(primaryKey: ['id'])
-        .eq('match_id', matchId)
-        .order('created_at')
-        .map(
-          (rows) => [
-            for (final r in rows)
-              ChatMessage(
-                id: r['id'] as String,
-                senderId: r['sender_id'] as String,
-                body: (r['body'] as String?) ?? '',
-                createdAt: DateTime.parse(r['created_at'] as String),
-                edited: r['edited_at'] != null,
-                unsent: r['unsent_at'] != null,
-                kind: (r['message_kind'] as String?) ?? 'text',
-                mediaPath: r['media_path'] as String?,
-                mediaDurationSeconds: (r['media_duration_seconds'] as num?)?.toInt(),
-                mediaMimeType: r['media_mime_type'] as String?,
-                mediaFileName: r['media_file_name'] as String?,
-                locationLatitude: (r['location_latitude'] as num?)?.toDouble(),
-                locationLongitude: (r['location_longitude'] as num?)?.toDouble(),
-                stickerId: r['sticker_id'] as String?,
-                readAt: r['read_at'] == null ? null : DateTime.parse(r['read_at'] as String),
-                deliveredAt: r['delivered_at'] == null ? null : DateTime.parse(r['delivered_at'] as String),
-                replyToId: r['reply_to_id'] as String?,
-                scamCategory: r['scam_category'] as String?,
-              ),
-          ],
+    return Stream<List<ChatMessage>>.multi((controller) {
+      var messages = <ChatMessage>[];
+      var calls = <ChatMessage>[];
+
+      ChatMessage callMessage(Map<String, dynamic> row) {
+        final answeredAt = row['answered_at'] as String?;
+        final endedAt = row['ended_at'] as String?;
+        final duration = answeredAt == null || endedAt == null
+            ? null
+            : DateTime.parse(endedAt).difference(DateTime.parse(answeredAt)).inSeconds.clamp(0, 86400);
+        return ChatMessage(
+          id: 'call:${row['id']}',
+          senderId: row['caller_id'] as String,
+          body: '',
+          createdAt: DateTime.parse((endedAt ?? row['created_at']) as String),
+          kind: 'call',
+          callType: row['call_type'] as String?,
+          callStatus: row['status'] as String?,
+          callDurationSeconds: duration,
         );
+      }
+
+      void emit() {
+        final combined = [...messages, ...calls]
+          ..sort((a, b) {
+            final time = a.createdAt.compareTo(b.createdAt);
+            return time != 0 ? time : a.id.compareTo(b.id);
+          });
+        controller.add(combined);
+      }
+
+      final messageSubscription = _db
+          .from('messages')
+          .stream(primaryKey: ['id'])
+          .eq('match_id', matchId)
+          .order('created_at')
+          .map(
+            (rows) => [
+              for (final r in rows)
+                ChatMessage(
+                  id: r['id'] as String,
+                  senderId: r['sender_id'] as String,
+                  body: (r['body'] as String?) ?? '',
+                  createdAt: DateTime.parse(r['created_at'] as String),
+                  edited: r['edited_at'] != null,
+                  unsent: r['unsent_at'] != null,
+                  kind: (r['message_kind'] as String?) ?? 'text',
+                  mediaPath: r['media_path'] as String?,
+                  mediaDurationSeconds: (r['media_duration_seconds'] as num?)?.toInt(),
+                  mediaMimeType: r['media_mime_type'] as String?,
+                  mediaFileName: r['media_file_name'] as String?,
+                  locationLatitude: (r['location_latitude'] as num?)?.toDouble(),
+                  locationLongitude: (r['location_longitude'] as num?)?.toDouble(),
+                  stickerId: r['sticker_id'] as String?,
+                  readAt: r['read_at'] == null ? null : DateTime.parse(r['read_at'] as String),
+                  deliveredAt: r['delivered_at'] == null ? null : DateTime.parse(r['delivered_at'] as String),
+                  replyToId: r['reply_to_id'] as String?,
+                  scamCategory: r['scam_category'] as String?,
+                ),
+            ],
+          )
+          .listen((rows) {
+            messages = rows;
+            emit();
+          }, onError: controller.addError);
+      final callSubscription = _db
+          .from('call_invites')
+          .stream(primaryKey: ['id'])
+          .eq('match_id', matchId)
+          .order('created_at')
+          .listen((rows) {
+            calls = [
+              for (final r in rows)
+                if (const {'ended', 'declined', 'cancelled', 'missed'}.contains(r['status'])) callMessage(r),
+            ];
+            emit();
+          }, onError: controller.addError);
+      controller.onCancel = () async {
+        await Future.wait([messageSubscription.cancel(), callSubscription.cancel()]);
+      };
+    });
   }
 
   @override
@@ -1033,7 +1098,7 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
     final path = '$matchId/$_uid/${DateTime.now().microsecondsSinceEpoch}.$safeExtension';
     await _db.storage
         .from('chat-media')
-        .uploadBinary(path, await file.readAsBytes(), fileOptions: FileOptions(contentType: mimeType, upsert: false));
+        .upload(path, file, fileOptions: FileOptions(contentType: mimeType, upsert: false));
     try {
       final result = Map<String, dynamic>.from(
         await _db.rpc(
@@ -1051,20 +1116,6 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
       await _db.storage.from('chat-media').remove([path]);
       rethrow;
     }
-  }
-
-  @override
-  Future<SendResult> sendChatLocation(String matchId, double latitude, double longitude) async {
-    final result = Map<String, dynamic>.from(
-      await _db.rpc(
-            'send_chat_location',
-            params: {'p_match': matchId, 'p_latitude': latitude, 'p_longitude': longitude},
-          )
-          as Map,
-    );
-    return result['status'] == 'active_limit'
-        ? SendResult.activeLimit((result['limit'] as num).toInt())
-        : const SendResult.sent();
   }
 
   @override
@@ -1150,10 +1201,10 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   }
 
   @override
-  Future<LiveKitCallCredentials> liveKitCallToken(String matchId, {required bool video}) async {
+  Future<LiveKitCallCredentials> liveKitCallToken(String matchId, {required String callId, required bool video}) async {
     final response = await _db.functions.invoke(
       'livekit-token',
-      body: {'match_id': matchId, 'call_type': video ? 'video' : 'audio'},
+      body: {'match_id': matchId, 'call_id': callId, 'call_type': video ? 'video' : 'audio'},
     );
     if (response.status < 200 || response.status >= 300 || response.data is! Map) {
       throw Exception('CALL_SETUP_FAILED');

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -10,7 +12,44 @@ import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/models.dart';
+import '../../data/repository.dart';
 import '../profile/verification_screen.dart';
+import 'credits_screen.dart';
+
+/// Boost en cours, lu sur le serveur (`my_boost_status`, 0122) : fin du Boost, ou null s'il n'y en a pas. Partagé
+/// par le bouton de Mariage, la fenêtre Boost et le Profil, pour un signe visible tant que le Boost dure.
+class BoostStatus {
+  BoostStatus._();
+  static final ValueNotifier<DateTime?> endsAt = ValueNotifier<DateTime?>(null);
+
+  /// Minutes restantes (au moins 1), ou null sans Boost actif.
+  static int? minutesLeft([DateTime? now]) {
+    final end = endsAt.value;
+    final at = now ?? DateTime.now();
+    if (end == null || !end.isAfter(at)) return null;
+    return end.difference(at).inMinutes + 1;
+  }
+
+  static Future<void> refresh(ZayaRepository repo) async {
+    try {
+      endsAt.value = await repo.activeBoostEndsAt();
+    } catch (_) {
+      // Serveur injoignable : l'état affiché reste le dernier connu.
+    }
+  }
+
+  /// « 12 min », « 1 h 05 ».
+  static String label(int minutes) {
+    if (minutes < 60) return '$minutes min';
+    final m = minutes % 60;
+    return '${minutes ~/ 60} h${m == 0 ? '' : ' ${m.toString().padLeft(2, '0')}'}';
+  }
+
+  static String until(DateTime end) {
+    final t = end.toLocal();
+    return '${t.hour.toString().padLeft(2, '0')} h ${t.minute.toString().padLeft(2, '0')}';
+  }
+}
 
 /// Bouton « Booster mon profil » de l'en-tête de Découvrir.
 ///
@@ -32,7 +71,34 @@ class _BoostButtonState extends State<BoostButton> with SingleTickerProviderStat
 
   late final AnimationController _flame = AnimationController(vsync: this, duration: _burn);
   Timer? _timer;
+  Timer? _tick;
   bool _reduced = false;
+
+  @override
+  void initState() {
+    super.initState();
+    BoostStatus.endsAt.addListener(_onBoost);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) BoostStatus.refresh(Session.read(context).repo);
+    });
+  }
+
+  /// Tant qu'un Boost dure, le temps restant est remis à jour toutes les 30 secondes ; à la fin, le bouton s'éteint.
+  void _onBoost() {
+    if (!mounted) return;
+    setState(() {});
+    _tick?.cancel();
+    _tick = null;
+    if (BoostStatus.minutesLeft() == null) return;
+    _tick = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!mounted) return;
+      if (BoostStatus.minutesLeft() == null) {
+        BoostStatus.endsAt.value = null;
+      } else {
+        setState(() {});
+      }
+    });
+  }
 
   @override
   void didChangeDependencies() {
@@ -56,6 +122,8 @@ class _BoostButtonState extends State<BoostButton> with SingleTickerProviderStat
 
   @override
   void dispose() {
+    BoostStatus.endsAt.removeListener(_onBoost);
+    _tick?.cancel();
     _timer?.cancel();
     _flame.dispose();
     super.dispose();
@@ -63,8 +131,9 @@ class _BoostButtonState extends State<BoostButton> with SingleTickerProviderStat
 
   @override
   Widget build(BuildContext context) {
+    final minutes = BoostStatus.minutesLeft();
     return IconButton(
-      tooltip: 'Booster mon profil',
+      tooltip: minutes == null ? 'Booster mon profil' : 'Boost actif, encore ${BoostStatus.label(minutes)}',
       onPressed: () {
         if (Session.read(context).me?.isVerified != true) {
           unawaited(requireVerifiedProfile(context));
@@ -72,22 +141,209 @@ class _BoostButtonState extends State<BoostButton> with SingleTickerProviderStat
         }
         showBoostSheet(context);
       },
-      icon: AnimatedBuilder(
-        animation: _flame,
-        builder: (context, child) {
-          final t = _flame.value;
-          // La flamme gonfle puis revient, avec un vacillement qui s'amortit.
-          final scale = 1 + 0.2 * math.sin(math.pi * t);
-          final angle = 0.12 * math.sin(4 * math.pi * t) * (1 - t);
-          return Transform.rotate(
-            angle: angle,
-            child: Transform.scale(scale: scale, alignment: Alignment.bottomCenter, child: child),
-          );
-        },
-        child: const _Flame(size: 26),
-      ),
+      icon: minutes != null
+          ? _ActiveBoostIcon(minutes: minutes)
+          : AnimatedBuilder(
+              animation: _flame,
+              builder: (context, child) {
+                final t = _flame.value;
+                // La flamme gonfle puis revient, avec un vacillement qui s'amortit.
+                final scale = 1 + 0.2 * math.sin(math.pi * t);
+                final angle = 0.12 * math.sin(4 * math.pi * t) * (1 - t);
+                return Transform.rotate(
+                  angle: angle,
+                  child: Transform.scale(scale: scale, alignment: Alignment.bottomCenter, child: child),
+                );
+              },
+              child: const _Flame(size: 26),
+            ),
     );
   }
+}
+
+/// Signe du Boost actif : rond turquoise lumineux avec la flamme blanche, et le temps restant dessous.
+class _ActiveBoostIcon extends StatelessWidget {
+  const _ActiveBoostIcon({required this.minutes});
+  final int minutes;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 40,
+    height: 40,
+    child: Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.topCenter,
+      children: [
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF2BD4BD), Color(0xFF0E9C8A)],
+            ),
+            boxShadow: [BoxShadow(color: const Color(0xFF14B8A6).withValues(alpha: 0.55), blurRadius: 12)],
+          ),
+          child: const Icon(Icons.local_fire_department_rounded, size: 20, color: Colors.white),
+        ),
+        Positioned(
+          bottom: -2,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+            decoration: BoxDecoration(color: ZColors.inverse, borderRadius: BorderRadius.circular(99)),
+            child: Text(
+              BoostStatus.label(minutes),
+              style: GoogleFonts.inter(
+                fontSize: 9.5,
+                fontWeight: FontWeight.w700,
+                color: ZColors.onInverse,
+                height: 1.2,
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Bandeau de la fenêtre Boost pendant un Boost : jusqu'à quand le profil reste en tête.
+class _BoostActiveBanner extends StatelessWidget {
+  const _BoostActiveBanner();
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<DateTime?>(
+    valueListenable: BoostStatus.endsAt,
+    builder: (context, end, _) {
+      final minutes = BoostStatus.minutesLeft();
+      if (end == null || minutes == null) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: InfoBanner(
+          tone: BannerTone.success,
+          icon: Icons.local_fire_department_rounded,
+          text:
+              'Boost actif : votre profil est en tête jusqu’à ${BoostStatus.until(end)} '
+              '(encore ${BoostStatus.label(minutes)}).',
+        ),
+      );
+    },
+  );
+}
+
+/// Boost payé en crédits (0124) : solde, « Booster avec 1 crédit », ou l'achat de crédits si le solde ne suffit pas.
+/// Le serveur débite et lance le Boost (sans découvert) ; sans boutique de crédits ouverte, [fallback] s'affiche.
+class _BoostWithCredits extends StatefulWidget {
+  const _BoostWithCredits({required this.canPay, required this.fallback});
+  final bool canPay;
+  final Widget fallback;
+
+  @override
+  State<_BoostWithCredits> createState() => _BoostWithCreditsState();
+}
+
+class _BoostWithCreditsState extends State<_BoostWithCredits> {
+  late Future<CreditStore> _store = Session.read(context).repo.creditStore();
+  bool _spending = false;
+
+  Future<void> _spend() async {
+    if (_spending) return;
+    final repo = Session.read(context).repo;
+    final navigator = Navigator.of(context);
+    setState(() => _spending = true);
+    try {
+      final spend = await repo.spendCredits('boost');
+      if (spend.boostEndsAt != null) {
+        BoostStatus.endsAt.value = spend.boostEndsAt;
+      } else {
+        await BoostStatus.refresh(repo);
+      }
+      HapticFeedback.mediumImpact();
+      if (!mounted) return;
+      final end = BoostStatus.endsAt.value;
+      showZayaSnack(
+        context,
+        end == null
+            ? 'Boost lancé : votre profil passe en tête de Mariage.'
+            : 'Boost lancé : votre profil est en tête jusqu’à ${BoostStatus.until(end)}.',
+      );
+      navigator.pop();
+    } on EventPaymentException catch (error) {
+      if (mounted) showZayaSnack(context, context.s.eventPaymentError(error.code), error: true);
+    } catch (e) {
+      if (mounted) showZayaSnack(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _spending = false);
+    }
+  }
+
+  Future<void> _buy() async {
+    await Navigator.of(context).push(zRoute<void>(const CreditsScreen()));
+    if (mounted) setState(() => _store = Session.read(context).repo.creditStore());
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<CreditStore>(
+    future: _store,
+    builder: (context, snap) {
+      if (snap.connectionState != ConnectionState.done && snap.data == null) {
+        return const SizedBox(height: 56, child: Center(child: CircularProgressIndicator(strokeWidth: 2.4)));
+      }
+      final store = snap.data ?? CreditStore.closed;
+      if (!store.enabled) return widget.fallback;
+      final cost = store.uses['boost'] ?? 1;
+      final enough = store.balance >= cost;
+      final costLabel = cost <= 1 ? '1 crédit' : '$cost crédits';
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+              decoration: BoxDecoration(color: ZColors.sand, borderRadius: BorderRadius.circular(99)),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.toll_rounded, size: 18, color: ZColors.ink2),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Mes crédits : ${store.balance}',
+                    style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w700, color: ZColors.ink2),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: ZColors.teal),
+            onPressed: !widget.canPay || _spending ? null : (enough ? _spend : _buy),
+            icon: _spending
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  )
+                : Icon(enough ? Icons.local_fire_department_rounded : Icons.add_card_rounded),
+            label: Text(enough ? 'Booster avec $costLabel' : 'Acheter des crédits'),
+          ),
+          if (enough)
+            TextButton(onPressed: _buy, child: const Text('Recharger mes crédits'))
+          else
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                '1 Boost = $costLabel. Choisissez un pack, puis revenez lancer votre Boost.',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: ZColors.muted),
+              ),
+            ),
+        ],
+      );
+    },
+  );
 }
 
 /// Icône de flamme aux couleurs du dégradé de marque.
@@ -139,22 +395,7 @@ Future<void> showBoostSheet(BuildContext context) {
               textAlign: TextAlign.center,
               style: Theme.of(sheetContext).textTheme.bodyLarge?.copyWith(color: ZColors.muted),
             ),
-            if (boostEnabled && boostPrice != null) ...[
-              const SizedBox(height: 14),
-              Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: ZColors.teal.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                  child: Text(
-                    '${boostPrice.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ' ')} FG',
-                    style: Theme.of(sheetContext).textTheme.titleLarge?.copyWith(color: ZColors.teal),
-                  ),
-                ),
-              ),
-            ],
+            const _BoostActiveBanner(),
             const SizedBox(height: 18),
             ZPanel(
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
@@ -178,10 +419,6 @@ Future<void> showBoostSheet(BuildContext context) {
                 ],
               ),
             ),
-            if (!paymentOpen) ...[
-              const SizedBox(height: 14),
-              InfoBanner(icon: Icons.schedule, text: sheetContext.s.boostPaymentsPaused),
-            ],
             if (!verified) ...[
               const SizedBox(height: 8),
               const InfoBanner(
@@ -191,14 +428,43 @@ Future<void> showBoostSheet(BuildContext context) {
               ),
             ],
             const SizedBox(height: 18),
-            if (paymentOpen)
-              _BoostPayment(priceLabel: priceLabel, canPay: verified)
-            else
-              FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: ZColors.teal),
-                onPressed: () => Navigator.of(sheetContext).pop(),
-                child: const Text('Compris'),
+            _BoostWithCredits(
+              canPay: verified,
+              // Boutique de crédits fermée : prix en FG et paiement direct par Djomy (0122), comme avant.
+              fallback: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (boostEnabled && boostPrice != null) ...[
+                    Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: ZColors.teal.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                        child: Text(
+                          '${boostPrice.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ' ')} FG',
+                          style: Theme.of(sheetContext).textTheme.titleLarge?.copyWith(color: ZColors.teal),
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (!paymentOpen) ...[
+                    const SizedBox(height: 14),
+                    InfoBanner(icon: Icons.schedule, text: sheetContext.s.boostPaymentsPaused),
+                  ],
+                  const SizedBox(height: 14),
+                  if (paymentOpen)
+                    _BoostPayment(priceLabel: priceLabel, canPay: verified)
+                  else
+                    FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: ZColors.teal),
+                      onPressed: () => Navigator.of(sheetContext).pop(),
+                      child: const Text('Compris'),
+                    ),
+                ],
               ),
+            ),
           ],
         ),
       ),
@@ -279,6 +545,7 @@ class _BoostPaymentState extends State<_BoostPayment> {
       final status = await repo.premiumPaymentStatus(reference);
       if (!mounted) return;
       if (status == 'paid') {
+        unawaited(BoostStatus.refresh(repo));
         setState(() {
           _confirmed = true;
           _reference = null;

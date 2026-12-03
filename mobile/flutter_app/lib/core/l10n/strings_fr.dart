@@ -98,9 +98,23 @@ class ZStringsFr extends ZStrings {
   @override
   String get profileVerificationBenefitsTitle => 'Pourquoi faire vérifier mon profil ?';
   @override
-  String get profileVerificationBenefitsBody =>
+  String profileVerificationBenefitsBody(int minimumPhotos) =>
       'Le contrôle caméra confirme votre présence pendant un test en direct, sans confirmer votre identité civile. '
-      'Votre profil est proposé dans Mariage dès que vous avez au moins trois photos.';
+      'Un profil actif peut apparaître dans Mariage avec au moins $minimumPhotos photo${minimumPhotos > 1 ? 's' : ''}, sans attendre le badge. '
+      'Les photos sont visibles dès leur envoi et peuvent être modérées après publication.';
+  @override
+  String get verificationProfileVerified => 'Profil vérifié';
+  @override
+  String get verificationProfileNotVerified => 'Profil non vérifié';
+  @override
+  String get verificationProfileBadgeTooltip =>
+      'Badge attribué après le contrôle caméra. Les photos sont visibles dès leur envoi et peuvent être modérées ensuite. '
+      'Ce badge ne vérifie pas l’identité civile.';
+  @override
+  String get verificationPresenceCheckComplete =>
+      'Contrôle caméra terminé. Vos photos sont visibles dès leur envoi et peuvent être modérées après publication.';
+  @override
+  String get verificationProfileApproved => 'Profil vérifié. Vos photos sont visibles dès leur envoi.';
   @override
   String get verificationCameraTitle => 'Vérification de présence';
   @override
@@ -121,7 +135,7 @@ class ZStringsFr extends ZStrings {
   @override
   String get verificationCameraTurnHead => 'Tournez doucement la tête, puis revenez face à l’écran.';
   @override
-  String get verificationCameraReady => 'Présence confirmée. Vous pouvez prendre le selfie.';
+  String get verificationCameraReady => 'Contrôle réussi. Vous pouvez prendre le selfie.';
   @override
   String get verificationCameraAnalyzing => 'Analyse en cours…';
   @override
@@ -373,7 +387,8 @@ class ZStringsFr extends ZStrings {
   @override
   String get profilePhotoRejectReason => 'Motif du refus';
   @override
-  String get profilePhotoSubmitted => 'Photo ajoutée à votre profil.';
+  String get profilePhotoSubmitted =>
+      'Photo reçue et visible dès maintenant. Elle pourra être modérée après publication.';
   @override
   String profileVisitorViewedAt(String date) => 'A visité votre profil · $date';
   @override
@@ -444,7 +459,8 @@ class ZStringsFr extends ZStrings {
   String get premiumPaymentPending =>
       'Paiement en cours. Premium s’active dès que Djomy confirme le paiement, à ton retour dans ZAYA.';
   @override
-  String get premiumPaymentFailed => 'Le paiement n’a pas été confirmé. Premium n’a pas été activé ; tu peux réessayer.';
+  String get premiumPaymentFailed =>
+      'Le paiement n’a pas été confirmé. Premium n’a pas été activé ; tu peux réessayer.';
   @override
   String get premiumPaymentConfirmedTitle => 'Bienvenue dans Premium';
   @override
@@ -793,14 +809,7 @@ class ZStringsFr extends ZStrings {
   String languageName(AppLanguage language) => switch (language) {
     AppLanguage.fr => 'Français',
     AppLanguage.en => 'Anglais',
-    AppLanguage.pular => 'Poular',
-    AppLanguage.maninka => 'Malinké',
-    AppLanguage.soso => 'Soussou',
   };
-  @override
-  String get languageComingSoon => 'Bientôt disponible';
-  @override
-  String get languageInPreparation => 'Bientôt disponible : traduction en préparation, puis relue par des locuteurs';
   @override
   String get languageChanged => 'Langue modifiée.';
   @override
@@ -910,9 +919,9 @@ class ZStringsFr extends ZStrings {
   String get signupDoneTitle => 'Une dernière étape obligatoire';
   @override
   String get signupDoneBody =>
-      'Ajoutez au moins trois photos, puis confirmez votre présence en direct avec la caméra. '
+      'Ajoutez vos photos de profil, puis confirmez votre présence en direct avec la caméra. '
       'Le contrôle est traité sur votre téléphone : aucune vidéo, mesure du visage ni photo de selfie n’est envoyée. '
-      'Vos photos sont publiées dès l’envoi.';
+      'Les photos sont visibles dès leur envoi et peuvent être modérées après publication. Le badge « Profil vérifié » est facultatif pour apparaître.';
   @override
   List<String> get photoTips => const [
     'Votre visage bien visible, sans lunettes de soleil',
@@ -930,6 +939,8 @@ class ZStringsFr extends ZStrings {
   String get otpResent => 'Nouveau code envoyé.';
 
   // ── Matchs terminés
+  @override
+  String get conversationsMatchesTitle => 'Vos matchs';
   @override
   String get endedMatchesTitle => 'Matchs terminés';
   @override
@@ -961,8 +972,7 @@ class ZStringsFr extends ZStrings {
   @override
   String get chatMediaPreview => 'Prêt à envoyer';
   @override
-  String get chatMediaPending =>
-      'Fichier envoyé pour vérification. Il apparaîtra dans la conversation après validation.';
+  String get chatMediaSent => 'Photo ou vidéo envoyée.';
   @override
   String get chatMediaTooLarge => 'Ce fichier dépasse la taille autorisée pour la messagerie.';
   @override
@@ -978,18 +988,8 @@ class ZStringsFr extends ZStrings {
   @override
   String get chatEmojiPicker => 'Ouvrir la bibliothèque d’émojis';
   @override
-  String get chatLocationAction => 'Partager ma position';
-  @override
-  String get chatLocationConsentTitle => 'Partager votre position ?';
-  @override
-  String chatLocationConsentBody(String name) =>
-      'Votre position actuelle sera envoyée une seule fois à $name et restera visible dans cette conversation.';
   @override
   String get chatLocationOpen => 'Voir la position';
-  @override
-  String get chatLocationShared => 'Position envoyée';
-  @override
-  String get chatLocationPermissionRequired => 'Autorisez la localisation pour partager votre position.';
   @override
   String get chatLocationUnavailable => 'La position est indisponible. Réessayez dans un instant.';
   @override
@@ -1082,6 +1082,50 @@ class ZStringsFr extends ZStrings {
   @override
   String get callCamera => 'Activer ou couper la caméra';
   @override
+  String get callMinimize => 'Réduire l’écran d’appel';
+  @override
+  String get callReconnecting => 'Réseau instable : reconnexion automatique…';
+  @override
+  String get callPhoneInterruption =>
+      'Appel ZAYA suspendu pendant l’interruption. Reprise automatique à la fin de l’autre appel.';
+  @override
+  String get birthdaysTitle => 'Anniversaires';
+  @override
+  String get birthdaysEmptyTitle => 'Aucun anniversaire aujourd’hui';
+  @override
+  String get birthdaysEmptyBody => 'Les anniversaires des matchs qui choisissent de les partager apparaîtront ici.';
+  @override
+  String birthdayToday(String name) => '$name fête son anniversaire aujourd’hui.';
+  @override
+  String get birthdayShareTitle => 'Partager mon anniversaire';
+  @override
+  String get birthdayShareDescription =>
+      'Tes matchs actifs pourront voir ton anniversaire le jour J et recevoir une notification. Ton année de naissance reste privée.';
+  @override
+  String get birthdayGreetingAction => 'Joyeux anniversaire';
+  @override
+  String birthdayGreetingTitle(String name) => 'Envoyer un message à $name';
+  @override
+  String birthdayGreetingDefault(String name) =>
+      'Joyeux anniversaire, $name 🎂🎉 ! Je te souhaite une journée pleine de joie. Profite bien !';
+  @override
+  String get birthdayGreetingSent => 'Ton message d’anniversaire a été envoyé.';
+  @override
+  String get notifCategoryBirthdays => 'Anniversaires';
+  @override
+  String notifBirthday(int count) =>
+      count == 1 ? 'Un match fête son anniversaire aujourd’hui' : '$count matchs fêtent leur anniversaire aujourd’hui';
+  @override
+  String get callVideoUnavailable => 'La vidéo n’a pas pu être activée. Vérifie l’autorisation caméra et réessaie.';
+  @override
+  String get callMicrophoneUnavailable => 'Le micro n’a pas pu être modifié. Vérifie son autorisation et réessaie.';
+  @override
+  String get callUnlockRequired => 'Les appels seront disponibles après quelques échanges dans cette conversation.';
+  @override
+  String get callEndNetworkError => 'La fin de l’appel n’a pas pu être confirmée. Reste connecté et réessaie.';
+  @override
+  String get callEndRetry => 'Réessayer';
+  @override
   String get callEnd => 'Terminer l’appel';
   @override
   String get callWaiting => 'En attente de l’autre personne';
@@ -1105,6 +1149,22 @@ class ZStringsFr extends ZStrings {
   String get callUnavailable => 'Cet appel n’est plus disponible.';
   @override
   String get callRateLimited => 'Trop d’appels en peu de temps. Réessayez dans quelques minutes.';
+  @override
+  String get callHistoryAudio => 'Appel audio';
+  @override
+  String get callHistoryVideo => 'Appel vidéo';
+  @override
+  String get callHistoryCompleted => 'terminé';
+  @override
+  String get callHistoryMissed => 'manqué';
+  @override
+  String get callHistoryDeclined => 'refusé';
+  @override
+  String get callHistoryCancelled => 'annulé';
+  @override
+  String callHistoryDuration(String duration) => duration;
+  @override
+  String get chatCallsUnlocked => 'Les appels audio et vidéo sont maintenant disponibles.';
   @override
   String notifCall(String? name, {required bool video, required bool missed}) {
     if (missed) return name == null ? 'Appel manqué' : 'Appel manqué de $name';
@@ -1429,8 +1489,9 @@ class ZStringsFr extends ZStrings {
   String get eventPaymentSandbox => 'Mode essai Djomy (sandbox) : aucun montant réel n’est débité.';
   @override
   String eventPaymentError(String code) => switch (code) {
-    'payment_not_configured' || 'EVENT_PAYMENT_NOT_CONFIGURED' || 'PREMIUM_PAYMENT_NOT_CONFIGURED' =>
-      'Le paiement n’est pas encore activé. Réessaie plus tard.',
+    'payment_not_configured' ||
+    'EVENT_PAYMENT_NOT_CONFIGURED' ||
+    'PREMIUM_PAYMENT_NOT_CONFIGURED' => 'Le paiement n’est pas encore activé. Réessaie plus tard.',
     'verified_phone_required' => 'Un numéro de téléphone vérifié est nécessaire pour payer.',
     'PROFILE_NOT_READY' => 'Ton profil doit être complet et validé avant de payer.',
     'PREMIUM_PLAN_NOT_FOUND' => 'Cette formule n’est plus disponible.',

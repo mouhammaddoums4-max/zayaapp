@@ -106,7 +106,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> with SingleTickerProv
     final repo = Session.read(context).repo;
     if (action == 'delete') {
       final min = Session.read(context).publicConfigCache['min_profile_photos'];
-      final minPhotos = min is num ? min.toInt() : 3;
+      final minPhotos = min is num ? min.toInt() : 1;
       final ok = await showDialog<bool>(
         context: context,
         builder: (d) => AlertDialog(
@@ -671,7 +671,7 @@ class _PreviewState extends State<_Preview> {
                               const Icon(Icons.verified, size: 16, color: Colors.white),
                               const SizedBox(width: 6),
                               Text(
-                                'Présence confirmée',
+                                context.s.verificationProfileVerified,
                                 style: GoogleFonts.inter(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,

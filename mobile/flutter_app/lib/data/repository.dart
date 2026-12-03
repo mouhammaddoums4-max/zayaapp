@@ -144,6 +144,9 @@ abstract class ZayaRepository {
   /// Derniers profils traités dans Mariage, limités aux profils encore visibles par le membre.
   Future<List<ExploreHistoryEntry>> explorationHistory();
   Future<List<MatchSummary>> matches();
+  Future<bool> birthdaySharingEnabled();
+  Future<void> setBirthdaySharingEnabled(bool enabled);
+  Future<List<BirthdayMatch>> birthdaysToday();
   Future<void> unmatch(String matchId);
 
   /// Matchs terminés, des deux côtés (rien après un blocage).
@@ -189,7 +192,6 @@ abstract class ZayaRepository {
   Future<void> reactToMessage(String messageId, String emoji);
   Future<SendResult> sendVoiceMessage(String matchId, String localFilePath, int durationSeconds);
   Future<SendResult> sendChatMedia(String matchId, String localFilePath, String fileName, String mimeType);
-  Future<SendResult> sendChatLocation(String matchId, double latitude, double longitude);
   Future<SendResult> sendAnimatedSticker(String matchId, String stickerId);
   Future<String?> voiceMessageUrl(String storagePath);
   Future<String?> chatMediaUrl(String storagePath);
@@ -215,7 +217,7 @@ abstract class ZayaRepository {
   Future<void> hideMessage(String messageId);
 
   /// Jeton LiveKit court, émis côté serveur seulement pour les deux membres d'un match actif et vérifié.
-  Future<LiveKitCallCredentials> liveKitCallToken(String matchId, {required bool video});
+  Future<LiveKitCallCredentials> liveKitCallToken(String matchId, {required String callId, required bool video});
 
   // ── Sécurité
   Future<void> block(String userId);

@@ -98,9 +98,23 @@ class ZStringsEn extends ZStrings {
   @override
   String get profileVerificationBenefitsTitle => 'Why verify my profile?';
   @override
-  String get profileVerificationBenefitsBody =>
+  String profileVerificationBenefitsBody(int minimumPhotos) =>
       'The camera check confirms your presence during a live test, but does not verify your civil identity. '
-      'Your profile appears in Marriage as soon as you have at least three photos.';
+      'An active profile can appear in Marriage with at least $minimumPhotos photo${minimumPhotos == 1 ? '' : 's'}, without waiting for the badge. '
+      'Photos are visible as soon as they are uploaded and may be moderated afterwards.';
+  @override
+  String get verificationProfileVerified => 'Verified profile';
+  @override
+  String get verificationProfileNotVerified => 'Unverified profile';
+  @override
+  String get verificationProfileBadgeTooltip =>
+      'Badge awarded after the camera check. Photos are visible as soon as they are uploaded and may be moderated afterwards. '
+      'This badge does not verify civil identity.';
+  @override
+  String get verificationPresenceCheckComplete =>
+      'Camera check complete. Your photos are visible as soon as they are uploaded and may be moderated afterwards.';
+  @override
+  String get verificationProfileApproved => 'Profile verified. Your photos are visible as soon as they are uploaded.';
   @override
   String get verificationCameraTitle => 'Live presence check';
   @override
@@ -120,7 +134,7 @@ class ZStringsEn extends ZStrings {
   @override
   String get verificationCameraTurnHead => 'Slowly turn your head, then face the screen again.';
   @override
-  String get verificationCameraReady => 'Presence confirmed. You can take the selfie.';
+  String get verificationCameraReady => 'Check complete. You can take the selfie.';
   @override
   String get verificationCameraAnalyzing => 'Checking…';
   @override
@@ -366,7 +380,7 @@ class ZStringsEn extends ZStrings {
   @override
   String get profilePhotoRejectReason => 'Reason for rejection';
   @override
-  String get profilePhotoSubmitted => 'Photo added to your profile.';
+  String get profilePhotoSubmitted => 'Photo received and visible now. It may be moderated after publication.';
   @override
   String profileVisitorViewedAt(String date) => 'Viewed your profile · $date';
   @override
@@ -784,14 +798,7 @@ class ZStringsEn extends ZStrings {
   String languageName(AppLanguage language) => switch (language) {
     AppLanguage.fr => 'French',
     AppLanguage.en => 'English',
-    AppLanguage.pular => 'Pular',
-    AppLanguage.maninka => 'Maninka',
-    AppLanguage.soso => 'Susu',
   };
-  @override
-  String get languageComingSoon => 'Coming soon';
-  @override
-  String get languageInPreparation => 'Coming soon: translation being prepared, then reviewed by native speakers';
   @override
   String get languageChanged => 'Language changed.';
   @override
@@ -901,9 +908,9 @@ class ZStringsEn extends ZStrings {
   String get signupDoneTitle => 'One last required step';
   @override
   String get signupDoneBody =>
-      'Add at least three photos, then confirm your live presence with the camera. '
+      'Add your profile photos, then confirm your live presence with the camera. '
       'The check runs on your phone: no video, face measurements, or selfie photo is sent. '
-      'Your photos are published as soon as you send them.';
+      'Photos are visible on upload and may be moderated afterwards. The “Verified profile” badge is not required to appear.';
   @override
   List<String> get photoTips => const [
     'Your face clearly visible, no sunglasses',
@@ -921,6 +928,8 @@ class ZStringsEn extends ZStrings {
   String get otpResent => 'New code sent.';
 
   // ── Ended matches
+  @override
+  String get conversationsMatchesTitle => 'Your matches';
   @override
   String get endedMatchesTitle => 'Ended matches';
   @override
@@ -952,7 +961,7 @@ class ZStringsEn extends ZStrings {
   @override
   String get chatMediaPreview => 'Ready to send';
   @override
-  String get chatMediaPending => 'File sent for review. It will appear in the conversation after approval.';
+  String get chatMediaSent => 'Photo or video sent.';
   @override
   String get chatMediaTooLarge => 'This file is larger than the chat limit.';
   @override
@@ -968,18 +977,8 @@ class ZStringsEn extends ZStrings {
   @override
   String get chatEmojiPicker => 'Open the emoji library';
   @override
-  String get chatLocationAction => 'Share my location';
-  @override
-  String get chatLocationConsentTitle => 'Share your location?';
-  @override
-  String chatLocationConsentBody(String name) =>
-      'Your current location will be sent once to $name and remain visible in this conversation.';
   @override
   String get chatLocationOpen => 'View location';
-  @override
-  String get chatLocationShared => 'Location sent';
-  @override
-  String get chatLocationPermissionRequired => 'Allow location access to share your location.';
   @override
   String get chatLocationUnavailable => 'Location is unavailable. Please try again shortly.';
   @override
@@ -1068,6 +1067,49 @@ class ZStringsEn extends ZStrings {
   @override
   String get callCamera => 'Toggle camera';
   @override
+  String get callMinimize => 'Minimize call screen';
+  @override
+  String get callReconnecting => 'Unstable network: reconnecting automatically…';
+  @override
+  String get callPhoneInterruption =>
+      'ZAYA call paused during the interruption. It will resume when the other call ends.';
+  @override
+  String get birthdaysTitle => 'Birthdays';
+  @override
+  String get birthdaysEmptyTitle => 'No birthdays today';
+  @override
+  String get birthdaysEmptyBody => 'Birthdays shared by your active matches will appear here.';
+  @override
+  String birthdayToday(String name) => '$name is celebrating a birthday today.';
+  @override
+  String get birthdayShareTitle => 'Share my birthday';
+  @override
+  String get birthdayShareDescription =>
+      'Your active matches can see your birthday on the day and receive a notification. Your birth year stays private.';
+  @override
+  String get birthdayGreetingAction => 'Say happy birthday';
+  @override
+  String birthdayGreetingTitle(String name) => 'Send a message to $name';
+  @override
+  String birthdayGreetingDefault(String name) => 'Happy birthday, $name 🎂🎉! Wishing you a joyful day. Enjoy it!';
+  @override
+  String get birthdayGreetingSent => 'Your birthday message was sent.';
+  @override
+  String get notifCategoryBirthdays => 'Birthdays';
+  @override
+  String notifBirthday(int count) =>
+      count == 1 ? 'One of your matches has a birthday today' : '$count matches have birthdays today';
+  @override
+  String get callVideoUnavailable => 'Could not enable video. Check camera permission and try again.';
+  @override
+  String get callMicrophoneUnavailable => 'Could not change the microphone. Check its permission and try again.';
+  @override
+  String get callUnlockRequired => 'Calls will be available after you exchange a few messages in this conversation.';
+  @override
+  String get callEndNetworkError => 'Could not confirm the call ended. Stay connected and try again.';
+  @override
+  String get callEndRetry => 'Retry';
+  @override
   String get callEnd => 'End call';
   @override
   String get callWaiting => 'Waiting for the other person';
@@ -1091,6 +1133,22 @@ class ZStringsEn extends ZStrings {
   String get callUnavailable => 'This call is no longer available.';
   @override
   String get callRateLimited => 'Too many calls in a short time. Please try again in a few minutes.';
+  @override
+  String get callHistoryAudio => 'Audio call';
+  @override
+  String get callHistoryVideo => 'Video call';
+  @override
+  String get callHistoryCompleted => 'ended';
+  @override
+  String get callHistoryMissed => 'missed';
+  @override
+  String get callHistoryDeclined => 'declined';
+  @override
+  String get callHistoryCancelled => 'cancelled';
+  @override
+  String callHistoryDuration(String duration) => duration;
+  @override
+  String get chatCallsUnlocked => 'Audio and video calls are now available.';
   @override
   String notifCall(String? name, {required bool video, required bool missed}) {
     if (missed) return name == null ? 'Missed call' : 'Missed call from $name';
@@ -1413,8 +1471,9 @@ class ZStringsEn extends ZStrings {
   String get eventPaymentSandbox => 'Djomy test mode (sandbox): no real money is charged.';
   @override
   String eventPaymentError(String code) => switch (code) {
-    'payment_not_configured' || 'EVENT_PAYMENT_NOT_CONFIGURED' || 'PREMIUM_PAYMENT_NOT_CONFIGURED' =>
-      'Payments are not active yet. Please try again later.',
+    'payment_not_configured' ||
+    'EVENT_PAYMENT_NOT_CONFIGURED' ||
+    'PREMIUM_PAYMENT_NOT_CONFIGURED' => 'Payments are not active yet. Please try again later.',
     'verified_phone_required' => 'A verified phone number is required to pay.',
     'PROFILE_NOT_READY' => 'Your profile must be complete and approved before paying.',
     'PREMIUM_PLAN_NOT_FOUND' => 'This plan is no longer available.',

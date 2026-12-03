@@ -59,6 +59,7 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   bool _signedIn = false;
   String? _phone;
   MyProfile? _profile;
+  bool _birthdaySharing = false;
   final List<EndedMatch> _ended = <EndedMatch>[];
   final List<SupportTicket> _tickets = <SupportTicket>[];
   String _gender = 'homme';
@@ -347,7 +348,7 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
     'flowers_per_day': 3,
     'pin_login_enabled': true,
     'max_profile_photos': 6,
-    'min_profile_photos': 3,
+    'min_profile_photos': 1,
   };
 
   @override
@@ -791,7 +792,9 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   @override
   Future<String> completePresenceCheck() async {
     final p = _profile;
-    if (p == null || p.photoCount < 3) return 'not_enough_photos';
+    final configuredMinimum = (await publicConfig())['min_profile_photos'];
+    final minimumPhotos = configuredMinimum is num ? configuredMinimum.toInt().clamp(1, 100).toInt() : 1;
+    if (p == null || p.photoCount < minimumPhotos) return 'not_enough_photos';
     // Mode démo : pas de modérateur, la validation est simulée immédiatement.
     p.presenceCheckedAt = DateTime.now();
     p.verificationStatus = 'approved';
@@ -1074,6 +1077,17 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
       if (!_blocked.containsKey(m.userId)) _withLastMessage(m),
   ];
 
+  @override
+  Future<bool> birthdaySharingEnabled() async => _birthdaySharing;
+
+  @override
+  Future<void> setBirthdaySharingEnabled(bool enabled) async {
+    _birthdaySharing = enabled;
+  }
+
+  @override
+  Future<List<BirthdayMatch>> birthdaysToday() async => const <BirthdayMatch>[];
+
   MatchSummary _withLastMessage(MatchSummary m) {
     ChatMessage? last;
     for (final x in _messages[m.matchId] ?? const <ChatMessage>[]) {
@@ -1326,30 +1340,6 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   }
 
   @override
-  Future<SendResult> sendChatLocation(String matchId, double latitude, double longitude) async {
-    if (!_matches.any((m) => m.matchId == matchId)) throw Exception('Cette conversation est terminée.');
-    final slots = await conversationSlots();
-    if ((_messages[matchId] ?? const <ChatMessage>[]).isEmpty && slots.active >= slots.limit) {
-      return SendResult.activeLimit(slots.limit);
-    }
-    _messages
-        .putIfAbsent(matchId, () => <ChatMessage>[])
-        .add(
-          ChatMessage(
-            id: 'local-${_seq++}',
-            senderId: _me,
-            body: 'Position partagée',
-            createdAt: DateTime.now(),
-            kind: 'location',
-            locationLatitude: latitude,
-            locationLongitude: longitude,
-          ),
-        );
-    _emit(matchId);
-    return const SendResult.sent();
-  }
-
-  @override
   Future<SendResult> sendAnimatedSticker(String matchId, String stickerId) async {
     const allowed = {
       'heart_bounce',
@@ -1437,8 +1427,11 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   }
 
   @override
-  Future<LiveKitCallCredentials> liveKitCallToken(String matchId, {required bool video}) async =>
-      throw Exception('CALLS_DISABLED');
+  Future<LiveKitCallCredentials> liveKitCallToken(
+    String matchId, {
+    required String callId,
+    required bool video,
+  }) async => throw Exception('CALLS_DISABLED');
 
   @override
   Future<void> block(String userId) async {

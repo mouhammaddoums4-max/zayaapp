@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../app.dart';
 import '../../core/motion.dart';
@@ -10,6 +11,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/models.dart';
 import '../discovery/like_actions.dart';
+import '../profile/profile_menu_widgets.dart' show playStoreUrl;
 import '../safety/safety_sheets.dart';
 import 'compose_post_screen.dart';
 
@@ -395,6 +397,11 @@ class PostTile extends StatelessWidget {
                       ),
                     const Spacer(),
                     IconButton(
+                      icon: const Icon(Icons.ios_share_rounded, color: ZColors.muted),
+                      tooltip: 'Partager',
+                      onPressed: () => sharePost(context, post),
+                    ),
+                    IconButton(
                       icon: AnimatedSwitcher(
                         duration: ZMotion.of(context, ZMotion.fast),
                         child: Icon(
@@ -522,6 +529,38 @@ Future<PostChange?> showPostMenu(BuildContext context, CommunityPost post) async
 }
 
 /// Squelette d'une carte de publication pendant le chargement.
+/// Partage d'une publication hors de l'application (demande du propriétaire, 02/12/2026) : son type, le texte
+/// (coupé à 280 caractères) et le lien de ZAYA. Le nom de l'auteur n'est jamais repris : hors de l'application, la
+/// vie privée des membres reste protégée (C15).
+Future<void> sharePost(BuildContext context, CommunityPost post) async {
+  var url = playStoreUrl;
+  try {
+    final config = await Session.read(context).repo.publicConfig();
+    for (final key in ['invite_url', 'app_update_url']) {
+      final value = (config[key] ?? '').toString().trim();
+      if (value.isNotEmpty) {
+        url = value;
+        break;
+      }
+    }
+  } catch (_) {
+    // Lien par défaut.
+  }
+  final body = post.body.trim();
+  final excerpt = body.length > 280 ? '${body.substring(0, 277).trimRight()}…' : body;
+  final kind = switch (post.kind) {
+    'advice' => 'un conseil',
+    'experience' => 'une expérience',
+    _ => 'une question',
+  };
+  await SharePlus.instance.share(
+    ShareParams(
+      text: 'Depuis le Foyer de ZAYA, $kind :\n\n« $excerpt »\n\nRejoignez la communauté ZAYA : $url',
+      subject: 'ZAYA · Foyer',
+    ),
+  );
+}
+
 /// Toucher un auteur (photo ou nom) ouvre sa fiche avec Passer, Compliment et Aimer : le Foyer est aussi un lieu
 /// de rencontre. Ma propre publication n'ouvre rien.
 class AuthorTap extends StatelessWidget {

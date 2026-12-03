@@ -53,6 +53,7 @@
             android:launchMode="singleTop"
             android:documentLaunchMode="always"
             android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
             android:allowEmbedded="true"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"

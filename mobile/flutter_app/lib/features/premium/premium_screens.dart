@@ -65,9 +65,9 @@ class _PremiumScreenState extends State<PremiumScreen> with WidgetsBindingObserv
       'Plus de likes chaque jour, pour ne pas laisser passer une belle rencontre.',
     ),
     (
-      Icons.local_florist_rounded,
-      'Envoyez des fleurs',
-      'Un mot personnel accompagne votre fleur : faites-vous remarquer avant même le match.',
+      Icons.volunteer_activism_rounded,
+      'Envoyez des compliments',
+      'Un mot personnel accompagne votre compliment : faites-vous remarquer avant même le match.',
     ),
     (
       Icons.tune_rounded,

@@ -26,11 +26,15 @@ class VerificationScreen extends StatefulWidget {
 }
 
 class _VerificationScreenState extends State<VerificationScreen> {
-  static const _minPhotos = 3;
   final _picker = ImagePicker();
   bool _busy = false;
   bool _consent = false;
   bool _allowExit = false;
+
+  int _minimumPhotos(BuildContext context) {
+    final configured = Session.read(context).publicConfigCache['min_profile_photos'];
+    return configured is num ? configured.toInt().clamp(1, 100).toInt() : 1;
+  }
 
   Future<void> _addPhoto() async {
     final session = Session.read(context);
@@ -56,6 +60,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
 
   Future<void> _confirmPresence() async {
     final session = Session.read(context);
+    final minPhotos = _minimumPhotos(context);
     try {
       final passed = await Navigator.of(
         context,
@@ -77,9 +82,9 @@ class _VerificationScreenState extends State<VerificationScreen> {
         return;
       }
       showZayaSnack(context, switch (status) {
-        'not_enough_photos' => 'Ajoutez d’abord $_minPhotos photos de profil.',
-        'presence_confirmed' => 'Présence confirmée. Vos photos sont maintenant examinées par l’équipe.',
-        'approved' => 'Vérification complète : vos photos approuvées peuvent être publiées.',
+        'not_enough_photos' => 'Ajoutez d’abord $minPhotos photo${minPhotos > 1 ? 's' : ''} de profil.',
+        'presence_confirmed' => context.s.verificationPresenceCheckComplete,
+        'approved' => context.s.verificationProfileApproved,
         _ => 'Le contrôle de présence n’a pas été terminé. Reprenez le test caméra.',
       }, error: status == 'not_enough_photos');
     } catch (e) {
@@ -93,7 +98,8 @@ class _VerificationScreenState extends State<VerificationScreen> {
   Widget build(BuildContext context) {
     final me = Session.of(context).me;
     if (me == null) return const SizedBox.shrink();
-    final photosDone = me.photoCount >= _minPhotos;
+    final minPhotos = _minimumPhotos(context);
+    final photosDone = me.photoCount >= minPhotos;
     final canRequest = photosDone && me.presenceCheckedAt == null;
 
     return PopScope(
@@ -127,7 +133,10 @@ class _VerificationScreenState extends State<VerificationScreen> {
                             style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
                           ),
                           const SizedBox(height: 5),
-                          Text(context.s.profileVerificationBenefitsBody, style: Theme.of(context).textTheme.bodySmall),
+                          Text(
+                            context.s.profileVerificationBenefitsBody(minPhotos),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
                         ],
                       ),
                     ),
@@ -138,7 +147,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
               _Step(
                 number: 1,
                 done: photosDone,
-                title: 'Ajoutez au moins $_minPhotos photos',
+                title: minPhotos == 1 ? 'Ajoutez une photo' : 'Ajoutez au moins $minPhotos photos',
                 text:
                     'Des photos récentes où votre visage est bien visible. Pas de nudité ni de photo d’une autre personne.',
                 child: Column(
@@ -147,7 +156,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
                     ClipRRect(
                       borderRadius: BorderRadius.circular(99),
                       child: LinearProgressIndicator(
-                        value: (me.photoCount / _minPhotos).clamp(0.0, 1.0).toDouble(),
+                        value: (me.photoCount / minPhotos).clamp(0.0, 1.0).toDouble(),
                         minHeight: 8,
                         backgroundColor: ZColors.line,
                         color: photosDone ? ZColors.success : ZColors.primary,
@@ -155,7 +164,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      '${me.photoCount} photo${me.photoCount > 1 ? 's' : ''} sur $_minPhotos',
+                      '${me.photoCount} photo${me.photoCount > 1 ? 's' : ''} sur $minPhotos',
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                     const SizedBox(height: 10),
@@ -171,7 +180,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
               _Step(
                 number: 2,
                 done: me.presenceCheckedAt != null,
-                title: 'Confirmez votre présence en direct',
+                title: me.presenceCheckedAt != null ? 'Profil vérifié' : 'Confirmez votre présence en direct',
                 text:
                     'La caméra frontale détecte localement un visage et vérifie qu’il suit la consigne. '
                     'Aucune vidéo, mesure faciale ni photo de selfie n’est envoyée. '
@@ -193,10 +202,8 @@ class _VerificationScreenState extends State<VerificationScreen> {
                       ),
                     const SizedBox(height: 6),
                     GradientButton(
-                      label: me.isVerified
-                          ? 'Profil validé'
-                          : me.presenceCheckedAt != null
-                          ? 'Photos en attente de validation'
+                      label: me.isVerified || me.presenceCheckedAt != null
+                          ? 'Profil vérifié'
                           : 'Lancer le contrôle caméra',
                       icon: Icons.photo_camera_outlined,
                       busy: _busy,
@@ -205,7 +212,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
                     if (!photosDone) ...[
                       const SizedBox(height: 8),
                       Text(
-                        'Disponible après l’ajout de vos $_minPhotos photos.',
+                        'Disponible après l’ajout de ${minPhotos == 1 ? 'votre photo' : 'vos $minPhotos photos'}.',
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
                     ],
@@ -214,7 +221,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
               ),
               const SizedBox(height: 18),
               Text(
-                'Le badge apparaît après le contrôle de présence et l’approbation d’au moins $_minPhotos photos. '
+                'Le badge apparaît après le contrôle de présence. Vos photos sont visibles dès leur envoi et peuvent être modérées après publication. '
                 'Il ne confirme pas votre identité civile.',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
@@ -226,15 +233,14 @@ class _VerificationScreenState extends State<VerificationScreen> {
   }
 
   Widget _statusBanner(MyProfile me) => switch (me.verificationStatus) {
-    'approved' => const InfoBanner(
+    'approved' => InfoBanner(
       tone: BannerTone.success,
       icon: Icons.verified,
-      text:
-          'Votre contrôle de présence et vos photos ont été validés. Votre profil peut être proposé dans la découverte.',
+      text: context.s.verificationProfileApproved,
     ),
-    'pending' when me.presenceCheckedAt != null => const InfoBanner(
+    'pending' when me.presenceCheckedAt != null => InfoBanner(
       icon: Icons.hourglass_top,
-      text: 'Présence confirmée. Vos photos sont en cours d’examen par l’équipe.',
+      text: context.s.verificationPresenceCheckComplete,
     ),
     'pending' => const InfoBanner(
       icon: Icons.hourglass_top,
