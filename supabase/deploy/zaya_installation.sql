@@ -12498,6 +12498,47 @@ grant execute on function public.djomy_create_boost_order(uuid) to service_role;
 revoke execute on function public.my_boost_status() from public, anon;
 grant execute on function public.my_boost_status() to authenticated;
 
+-- ════════════════════════ 0123_foyer_communaute.sql
+-- 0123 : la Communauté revient dans l'application, comme onglet « Foyer » (demande du propriétaire, 02/12/2026 :
+-- « Foyer sera un espace communauté » où les membres publient conseils et idées autour du mariage, commentent,
+-- interagissent et partagent).
+--
+-- Annule uniquement la partie « retrait » de 0100 : l'interrupteur community_enabled repasse à vrai et les membres
+-- connectés (rôle authenticated, jamais anon) retrouvent l'exécution des fonctions publiques de la communauté.
+-- Les règles restent celles du serveur, inchangées : profil vérifié pour publier ou commenter
+-- (community_post_requires_verification), quotas (community_posts_per_day…), filtres de coordonnées et de liens,
+-- sanctions, signalements et modération. L'historique a été conservé par 0100.
+
+begin;
+
+update public.app_config
+set value = 'true'::jsonb,
+    description = 'Communauté ouverte dans l’onglet Foyer (0123)'
+where key = 'community_enabled';
+
+grant execute on function public.list_communities() to authenticated;
+grant execute on function public.join_community(uuid) to authenticated;
+grant execute on function public.leave_community(uuid) to authenticated;
+grant execute on function public.set_community_notifications(uuid, public.community_notif_level) to authenticated;
+grant execute on function public.community_feed(uuid, timestamptz, integer) to authenticated;
+grant execute on function public.community_post(uuid) to authenticated;
+grant execute on function public.saved_community_posts(timestamptz, integer) to authenticated;
+grant execute on function public.post_comments(uuid) to authenticated;
+grant execute on function public.create_post(uuid, public.post_kind, text) to authenticated;
+grant execute on function public.edit_post(uuid, text) to authenticated;
+grant execute on function public.delete_post(uuid) to authenticated;
+grant execute on function public.set_post_comments(uuid, boolean) to authenticated;
+grant execute on function public.react_to_post(uuid, boolean) to authenticated;
+grant execute on function public.save_post(uuid, boolean) to authenticated;
+grant execute on function public.hide_post(uuid) to authenticated;
+grant execute on function public.add_comment(uuid, text) to authenticated;
+grant execute on function public.edit_comment(uuid, text) to authenticated;
+grant execute on function public.delete_comment(uuid) to authenticated;
+grant execute on function public.report_post(uuid, text, text) to authenticated;
+grant execute on function public.report_comment(uuid, text, text) to authenticated;
+
+commit;
+
 -- ════════════════════════ 0124_credits_djomy.sql
 -- Achat de crédits par Djomy (SANDBOX uniquement) et dépense des crédits pour un Boost.
 -- Décisions du propriétaire (02/12/2026) : packs 1 crédit = 5 000 GNF ; 5 crédits = 22 500 GNF (mis en avant,
@@ -12922,6 +12963,812 @@ revoke execute on function public.credit_balance(uuid), public.djomy_create_cred
 grant execute on function public.djomy_create_credit_order(uuid, text) to service_role;
 revoke execute on function public.credit_store(), public.spend_credits(text) from public, anon;
 grant execute on function public.credit_store(), public.spend_credits(text) to authenticated;
+
+-- ════════════════════════ 0125_appels_conversation_et_video.sql
+-- 0125 — Déblocage progressif, accès LiveKit lié à une invitation et historique d'appel dans la conversation.
+-- Le seuil est administrable ; chaque membre doit avoir envoyé au moins ce nombre de messages.
+insert into public.app_config (key, value, description, is_public) values
+  ('calls_unlock_messages_per_member', '2'::jsonb,
+   'Nombre de messages envoyés par chacun avant d’autoriser les appels', true)
+on conflict (key) do nothing;
+
+create or replace function public.start_call(p_match uuid, p_video boolean default false) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_me uuid := auth.uid();
+  v_match matches%rowtype;
+  v_callee uuid;
+  v_call uuid;
+  v_previous call_invites%rowtype;
+  v_ring int := greatest(15, least(cfg_int('call_ring_seconds', 45), 120));
+  v_messages_per_member int := greatest(1, least(cfg_int('calls_unlock_messages_per_member', 2), 20));
+begin
+  if v_me is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  if not cfg_bool('calls_enabled', false) then raise exception 'CALLS_DISABLED'; end if;
+  select * into v_match from matches where id = p_match and ended_at is null;
+  if not found or v_me not in (v_match.user_a, v_match.user_b) then raise exception 'ACTIVE_MATCH_REQUIRED'; end if;
+  v_callee := case when v_match.user_a = v_me then v_match.user_b else v_match.user_a end;
+  if blocked_between(v_me, v_callee) then raise exception 'ACTIVE_MATCH_REQUIRED'; end if;
+  if (select count(*) from profiles
+      where id in (v_me, v_callee) and status = 'active' and verification_status = 'approved') <> 2 then
+    raise exception 'VERIFIED_MATCH_REQUIRED';
+  end if;
+  if (select count(*) from messages msg
+      where msg.match_id = p_match and msg.sender_id = v_me and msg.unsent_at is null
+        and msg.message_kind <> 'call'
+        and not exists (select 1 from message_hidden h where h.message_id = msg.id and h.user_id = v_me))
+     < v_messages_per_member
+     or
+     (select count(*) from messages msg
+      where msg.match_id = p_match and msg.sender_id = v_callee and msg.unsent_at is null
+        and msg.message_kind <> 'call'
+        and not exists (select 1 from message_hidden h where h.message_id = msg.id and h.user_id = v_callee))
+     < v_messages_per_member then
+    raise exception 'CALL_NOT_UNLOCKED';
+  end if;
+  if (select count(*) from call_invites where caller_id = v_me and created_at > now() - interval '10 minutes')
+     >= greatest(1, cfg_int('calls_per_10_minutes', 8)) then
+    raise exception 'CALL_RATE_LIMITED';
+  end if;
+
+  delete from call_invites where created_at < now() - make_interval(days => greatest(1, cfg_int('calls_keep_days', 90)));
+
+  for v_previous in
+    select * from call_invites where match_id = p_match and status = 'ringing' for update
+  loop
+    update call_invites
+      set status = case when call_effective_status(v_previous) = 'missed' then 'missed' else 'cancelled' end,
+          ended_at = now()
+      where id = v_previous.id;
+    perform signal_member_event(v_previous.callee_id, 'call_update', v_previous.caller_id, v_previous.id);
+  end loop;
+
+  insert into call_invites (match_id, caller_id, callee_id, call_type)
+    values (p_match, v_me, v_callee, case when p_video then 'video' else 'audio' end)
+    returning id into v_call;
+  perform signal_member_event(v_callee, 'call', v_me, v_call);
+  return jsonb_build_object('call_id', v_call, 'ring_seconds', v_ring,
+                            'call_type', case when p_video then 'video' else 'audio' end);
+end;
+$$;
+revoke execute on function public.start_call(uuid, boolean) from public, anon;
+grant execute on function public.start_call(uuid, boolean) to authenticated;
+
+-- Utilisé exclusivement par livekit-token avec service_role : un jeton n'est valable que pour une invitation
+-- réelle, un membre autorisé, un match vérifié et un échange déjà débloqué.
+create or replace function public.can_join_call(p_match uuid, p_call uuid, p_user uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1
+    from call_invites c
+    join matches m on m.id = c.match_id and m.ended_at is null
+    join profiles a on a.id = m.user_a and a.status = 'active' and a.verification_status = 'approved'
+    join profiles b on b.id = m.user_b and b.status = 'active' and b.verification_status = 'approved'
+    where c.id = p_call and c.match_id = p_match and not blocked_between(m.user_a, m.user_b)
+      and cfg_bool('calls_enabled', false)
+      and (
+        (p_user = c.caller_id and c.status in ('ringing', 'accepted'))
+        or (p_user = c.callee_id and c.status = 'accepted')
+      )
+      and (
+        select count(*) from messages msg
+        where msg.match_id = p_match and msg.sender_id = m.user_a and msg.unsent_at is null
+          and msg.message_kind <> 'call'
+          and not exists (select 1 from message_hidden h where h.message_id = msg.id and h.user_id = m.user_a)
+      ) >= greatest(1, least(cfg_int('calls_unlock_messages_per_member', 2), 20))
+      and (
+        select count(*) from messages msg
+        where msg.match_id = p_match and msg.sender_id = m.user_b and msg.unsent_at is null
+          and msg.message_kind <> 'call'
+          and not exists (select 1 from message_hidden h where h.message_id = msg.id and h.user_id = m.user_b)
+      ) >= greatest(1, least(cfg_int('calls_unlock_messages_per_member', 2), 20))
+  );
+$$;
+revoke all on function public.can_join_call(uuid, uuid, uuid) from public, anon, authenticated;
+grant execute on function public.can_join_call(uuid, uuid, uuid) to service_role;
+
+-- Une mise à niveau audio → vidéo est volontaire et ne peut concerner qu'un appel accepté.
+create function public.enable_call_video(p_call uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  v_call call_invites%rowtype;
+begin
+  if auth.uid() is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  select * into v_call from call_invites where id = p_call for update;
+  if not found or auth.uid() not in (v_call.caller_id, v_call.callee_id) then raise exception 'CALL_NOT_FOUND'; end if;
+  if v_call.status <> 'accepted'
+     or not exists (select 1 from matches m where m.id = v_call.match_id and m.ended_at is null)
+     or blocked_between(v_call.caller_id, v_call.callee_id)
+     or not cfg_bool('calls_enabled', false) then
+    raise exception 'CALL_NOT_AVAILABLE';
+  end if;
+  update call_invites set call_type = 'video' where id = p_call and call_type <> 'video';
+end;
+$$;
+revoke execute on function public.enable_call_video(uuid) from public, anon;
+grant execute on function public.enable_call_video(uuid) to authenticated;
+
+-- Les mises à jour d'état de l'invitation alimentent le fil de conversation en temps réel.
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (
+       select 1 from pg_publication_tables
+       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'call_invites'
+     ) then
+    alter publication supabase_realtime add table public.call_invites;
+  end if;
+end;
+$$;
+
+-- ════════════════════════ 0126_anniversaires_media_instantane_sans_position.sql
+-- 0126 — Anniversaires opt-in, livraison immédiate des médias de conversation et retrait du partage de position.
+
+alter table public.profiles
+  add column birthday_sharing_enabled boolean not null default false;
+
+create index profiles_birthday_sharing_idx
+  on public.profiles ((extract(month from birth_date)), (extract(day from birth_date)))
+  where birthday_sharing_enabled and status = 'active' and birth_date is not null;
+
+insert into public.app_config (key, value, description, is_public) values
+  ('chat_media_review_required', 'false'::jsonb,
+   'Les photos et vidéos de messagerie sont livrées immédiatement après validation technique', true),
+  ('chat_location_enabled', 'false'::jsonb,
+   'Le partage de position dans les conversations est désactivé', false)
+on conflict (key) do update set value = excluded.value, description = excluded.description;
+
+create table public.birthday_notification_deliveries (
+  celebrating_user uuid not null references public.profiles(id) on delete cascade,
+  recipient_user uuid not null references public.profiles(id) on delete cascade,
+  match_id uuid not null references public.matches(id) on delete cascade,
+  birthday_on date not null,
+  delivered_at timestamptz not null default now(),
+  primary key (celebrating_user, recipient_user, birthday_on),
+  check (celebrating_user <> recipient_user)
+);
+revoke all on public.birthday_notification_deliveries from public, anon, authenticated;
+
+alter table public.member_signals drop constraint if exists member_signals_kind_check;
+alter table public.member_signals add constraint member_signals_kind_check
+  check (kind in ('like', 'match', 'message', 'photo', 'premium', 'profile', 'visit', 'wallet',
+                  'verification', 'flower', 'call', 'call_update', 'birthday'));
+
+alter table public.member_notifications drop constraint if exists member_notifications_kind_check;
+alter table public.member_notifications add constraint member_notifications_kind_check
+  check (kind in ('like', 'match', 'message', 'visit', 'premium', 'verification', 'flower', 'call', 'birthday'));
+
+alter table public.member_notification_preferences
+  alter column categories set default
+    '{"message":true,"match":true,"like":true,"visit":true,"premium":true,"verification":true,"birthday":true}'::jsonb;
+update public.member_notification_preferences
+set categories = categories || '{"birthday":true}'::jsonb
+where not (categories ? 'birthday');
+
+create or replace function public.save_my_notification_preferences(p_push_enabled boolean, p_categories jsonb)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_me uuid := auth.uid();
+  v_allowed text[] := array['message','match','like','visit','premium','verification','birthday'];
+  v_count int;
+  v_invalid int;
+  v_preferences public.member_notification_preferences;
+begin
+  if v_me is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  if p_push_enabled is null or jsonb_typeof(p_categories) <> 'object' then
+    raise exception 'INVALID_NOTIFICATION_PREFERENCES';
+  end if;
+  select count(*), count(*) filter (where key <> all(v_allowed) or jsonb_typeof(value) <> 'boolean')
+    into v_count, v_invalid from jsonb_each(p_categories);
+  if v_count <> cardinality(v_allowed) or v_invalid <> 0 or not (p_categories ?& v_allowed) then
+    raise exception 'INVALID_NOTIFICATION_PREFERENCES';
+  end if;
+  insert into public.member_notification_preferences(user_id, push_enabled, categories, updated_at)
+    values (v_me, p_push_enabled, p_categories, now())
+    on conflict (user_id) do update set push_enabled = excluded.push_enabled,
+      categories = excluded.categories, updated_at = excluded.updated_at;
+  select * into v_preferences from public.member_notification_preferences where user_id = v_me;
+  return jsonb_build_object('push_enabled', v_preferences.push_enabled, 'categories', v_preferences.categories);
+end;
+$$;
+revoke execute on function public.save_my_notification_preferences(boolean, jsonb) from public, anon;
+grant execute on function public.save_my_notification_preferences(boolean, jsonb) to authenticated;
+
+create or replace function public.notification_from_signal() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.kind not in ('like', 'match', 'message', 'visit', 'premium', 'verification', 'flower', 'call', 'birthday')
+     or not exists (select 1 from public.profiles where id = new.user_id) then
+    return null;
+  end if;
+  update public.member_notifications set count = count + 1, updated_at = now()
+  where id = (
+    select n.id from public.member_notifications n
+    where n.user_id = new.user_id and n.kind = new.kind and n.read_at is null
+      and n.actor_id is not distinct from new.actor_id
+      and n.entity_id is not distinct from new.entity_id
+      and n.updated_at > now() - make_interval(hours => public.cfg_int('notifications_group_hours', 12))
+    order by n.updated_at desc limit 1
+  );
+  if not found then
+    insert into public.member_notifications (user_id, kind, actor_id, entity_id)
+      values (new.user_id, new.kind, new.actor_id, new.entity_id);
+  end if;
+  delete from public.member_notifications
+  where user_id = new.user_id
+    and updated_at < now() - make_interval(days => public.cfg_int('notifications_keep_days', 60));
+  return null;
+end;
+$$;
+revoke execute on function public.notification_from_signal() from public, anon, authenticated;
+
+create or replace function public.require_discoverable_action_member() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  v_member uuid := nullif(to_jsonb(new) ->> tg_argv[0], '')::uuid;
+  v_is_staff boolean := public.auth_is_staff(array['super_admin', 'admin', 'moderator']::public.staff_role[]);
+  v_is_chat_media boolean := tg_table_name = 'messages' and to_jsonb(new) ->> 'message_kind' = 'media';
+begin
+  if v_member is null then raise exception 'ACTION_MEMBER_REQUIRED'; end if;
+  if auth.uid() is not null and v_member <> auth.uid() and not v_is_staff then
+    raise exception 'ACTION_OWNER_MISMATCH';
+  end if;
+  if auth.uid() = v_member and not v_is_staff
+     and not v_is_chat_media and not public.is_discoverable(v_member) then
+    raise exception 'PROFILE_NOT_READY';
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function public.require_discoverable_action_member() from public, anon, authenticated;
+
+create function public.my_birthday_sharing() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select p.birthday_sharing_enabled from public.profiles p where p.id = auth.uid()), false);
+$$;
+
+create function public.set_my_birthday_sharing(p_enabled boolean) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  if p_enabled is null then raise exception 'INVALID_BIRTHDAY_PREFERENCE'; end if;
+  update public.profiles set birthday_sharing_enabled = p_enabled where id = auth.uid();
+end;
+$$;
+
+create function public.my_birthday_matches()
+returns table (match_id uuid, user_id uuid, display_name text)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  return query
+    select m.id, p.id, p.display_name
+    from public.matches m
+    join public.profiles me on me.id = auth.uid() and me.status = 'active'
+    join public.profiles p on p.id = case when m.user_a = auth.uid() then m.user_b else m.user_a end
+    where m.ended_at is null
+      and auth.uid() in (m.user_a, m.user_b)
+      and p.status = 'active'
+      and p.birthday_sharing_enabled
+      and p.birth_date is not null
+      and extract(month from p.birth_date) = extract(month from current_date)
+      and extract(day from p.birth_date) = extract(day from current_date)
+      and not public.blocked_between(m.user_a, m.user_b)
+    order by p.display_name;
+end;
+$$;
+
+create function public.birthday_notifications_tick(p_birthday_on date default current_date) returns int
+language plpgsql security definer set search_path = public as $$
+declare
+  v_delivery record;
+  v_count int := 0;
+begin
+  if p_birthday_on is null then raise exception 'INVALID_BIRTHDAY_DATE'; end if;
+  for v_delivery in
+    select m.id as match_id, celebrant.id as celebrating_user, recipient.id as recipient_user
+    from public.matches m
+    join public.profiles celebrant on celebrant.id = m.user_a
+    join public.profiles recipient on recipient.id = m.user_b
+    where m.ended_at is null and celebrant.status = 'active' and recipient.status = 'active'
+      and celebrant.birthday_sharing_enabled and celebrant.birth_date is not null
+      and extract(month from celebrant.birth_date) = extract(month from p_birthday_on)
+      and extract(day from celebrant.birth_date) = extract(day from p_birthday_on)
+      and not public.blocked_between(m.user_a, m.user_b)
+    union all
+    select m.id, celebrant.id, recipient.id
+    from public.matches m
+    join public.profiles celebrant on celebrant.id = m.user_b
+    join public.profiles recipient on recipient.id = m.user_a
+    where m.ended_at is null and celebrant.status = 'active' and recipient.status = 'active'
+      and celebrant.birthday_sharing_enabled and celebrant.birth_date is not null
+      and extract(month from celebrant.birth_date) = extract(month from p_birthday_on)
+      and extract(day from celebrant.birth_date) = extract(day from p_birthday_on)
+      and not public.blocked_between(m.user_a, m.user_b)
+  loop
+    insert into public.birthday_notification_deliveries
+      (celebrating_user, recipient_user, match_id, birthday_on)
+    values (v_delivery.celebrating_user, v_delivery.recipient_user, v_delivery.match_id, p_birthday_on)
+    on conflict do nothing;
+    if found then
+      perform public.signal_member_event(v_delivery.recipient_user, 'birthday', null, v_delivery.match_id);
+      v_count := v_count + 1;
+    end if;
+  end loop;
+  return v_count;
+end;
+$$;
+
+revoke execute on function public.my_birthday_sharing(), public.set_my_birthday_sharing(boolean),
+  public.my_birthday_matches(), public.birthday_notifications_tick(date) from public, anon;
+grant execute on function public.my_birthday_sharing(), public.set_my_birthday_sharing(boolean),
+  public.my_birthday_matches() to authenticated;
+grant execute on function public.birthday_notifications_tick(date) to service_role;
+
+do $$
+begin
+  if exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+    execute 'create extension if not exists pg_cron';
+    execute $q$select cron.schedule('zaya-anniversaires-quotidiens', '0 9 * * *',
+      'select public.birthday_notifications_tick(current_date)')$q$;
+  end if;
+end $$;
+
+create or replace function public.submit_chat_media(p_match uuid, p_storage_path text, p_file_name text, p_mime_type text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_me uuid := auth.uid();
+  v_match public.matches;
+  v_size bigint;
+  v_message uuid;
+  v_max_size bigint := least(cfg_int('chat_media_max_size_bytes', 10485760), 10485760);
+begin
+  if v_me is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  if not cfg_bool('chat_media_enabled', false) then raise exception 'MEDIA_DISABLED'; end if;
+  if p_file_name is null or char_length(btrim(p_file_name)) not between 1 and 180
+    or p_file_name ~ '[/\\]' then raise exception 'INVALID_MEDIA_NAME'; end if;
+  if p_mime_type not in ('image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif',
+      'video/mp4', 'video/quicktime') then raise exception 'INVALID_MEDIA_TYPE'; end if;
+  if not (
+    (p_mime_type = 'image/jpeg' and p_file_name ~* '\.(jpe?g)$') or
+    (p_mime_type = 'image/png' and p_file_name ~* '\.png$') or
+    (p_mime_type = 'image/webp' and p_file_name ~* '\.webp$') or
+    (p_mime_type = 'image/heic' and p_file_name ~* '\.heic$') or
+    (p_mime_type = 'image/heif' and p_file_name ~* '\.heif$') or
+    (p_mime_type = 'video/mp4' and p_file_name ~* '\.mp4$') or
+    (p_mime_type = 'video/quicktime' and p_file_name ~* '\.mov$')
+  ) then raise exception 'MEDIA_EXTENSION_MISMATCH'; end if;
+  select * into v_match from public.matches where id = p_match and v_me in (user_a, user_b);
+  if not found or v_match.ended_at is not null or public.blocked_between(v_match.user_a, v_match.user_b) then
+    raise exception 'MATCH_ENDED';
+  end if;
+  if not exists (select 1 from public.profiles where id = v_me and status = 'active') then
+    raise exception 'PROFILE_NOT_ACTIVE';
+  end if;
+  if not public.conversation_slot_available(v_me, p_match) then
+    return jsonb_build_object('status', 'active_limit', 'limit', public.active_conversations_limit(v_me));
+  end if;
+  if (select count(*) from public.messages where sender_id = v_me and created_at > now() - interval '1 minute')
+       + (select count(*) from public.chat_media_submissions where sender_id = v_me and submitted_at > now() - interval '1 minute')
+     >= public.cfg_int('message_rate_per_minute', 20) then raise exception 'MESSAGE_RATE_LIMITED'; end if;
+  if p_storage_path is null or p_storage_path !~ ('^' || p_match::text || '/' || v_me::text || '/[0-9]+\.[a-z0-9]{1,8}$') then
+    raise exception 'INVALID_MEDIA_PATH';
+  end if;
+  select coalesce((o.metadata->>'size')::bigint, 0) into v_size from storage.objects o
+    where o.bucket_id = 'chat-media' and o.name = p_storage_path and o.owner_id = v_me::text
+      and o.metadata->>'mimetype' = p_mime_type;
+  if not found or v_size < 1 or v_size > v_max_size then raise exception 'INVALID_MEDIA_FILE'; end if;
+
+  insert into public.messages(match_id, sender_id, body, message_kind, media_path, media_mime_type, media_file_name)
+    values (p_match, v_me, case when p_mime_type like 'image/%' then 'Photo' else 'Vidéo' end,
+      'media', p_storage_path, p_mime_type, btrim(p_file_name))
+    returning id into v_message;
+  return jsonb_build_object('status', 'sent', 'message_id', v_message);
+end;
+$$;
+revoke execute on function public.submit_chat_media(uuid, text, text, text) from public, anon;
+grant execute on function public.submit_chat_media(uuid, text, text, text) to authenticated;
+
+create or replace function public.send_chat_location(p_match uuid, p_latitude double precision, p_longitude double precision)
+returns jsonb language plpgsql security definer set search_path = public as $$
+begin
+  raise exception 'LOCATION_DISABLED';
+end;
+$$;
+revoke execute on function public.send_chat_location(uuid, double precision, double precision)
+  from public, anon, authenticated;
+
+-- ════════════════════════ 0127_profils_visibles_une_photo.sql
+-- Les profils actifs peuvent être découverts sans badge « Profil vérifié ».
+-- Une photo minimum est publiée immédiatement et reste soumise à la modération après publication.
+
+insert into public.app_config (key, value, description, is_public)
+values
+  ('min_profile_photos', '1'::jsonb, 'Nombre minimum de photos pour apparaître dans la découverte', true),
+  ('active_languages', '["fr","en"]'::jsonb, 'Langues de l’interface disponibles', true),
+  ('photo_auto_publish', 'true'::jsonb, 'Photos visibles dès l''envoi puis modérées après publication', false)
+on conflict (key) do update set
+  value = excluded.value,
+  description = excluded.description,
+  is_public = excluded.is_public;
+
+create or replace function public.is_discoverable(p_user uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.profiles p
+    where p.id = p_user and p.account_type = 'candidate' and p.status = 'active'
+      and public.approved_photo_count(p.id) >= public.cfg_int('min_profile_photos', 1)
+  );
+$$;
+
+-- La découverte est ouverte sans badge, mais les actions restent réservées aux profils vérifiés.
+create or replace function public.is_discoverable_action_member(p_user uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_discoverable(p_user) and exists (
+    select 1 from public.profiles p
+    where p.id = p_user and p.verification_status = 'approved'
+  );
+$$;
+
+revoke execute on function public.is_discoverable_action_member(uuid) from public, anon, authenticated;
+
+create or replace function public.require_discoverable_action_member() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  v_member uuid := nullif(to_jsonb(new) ->> tg_argv[0], '')::uuid;
+  v_is_staff boolean := public.auth_is_staff(array['super_admin', 'admin', 'moderator']::public.staff_role[]);
+  v_is_chat_media boolean := tg_table_name = 'messages' and to_jsonb(new) ->> 'message_kind' = 'media';
+begin
+  if v_member is null then raise exception 'ACTION_MEMBER_REQUIRED'; end if;
+  if auth.uid() is not null and v_member <> auth.uid() and not v_is_staff then
+    raise exception 'ACTION_OWNER_MISMATCH';
+  end if;
+  if auth.uid() = v_member and not v_is_staff and not v_is_chat_media
+     and not public.is_discoverable_action_member(v_member) then
+    raise exception 'PROFILE_NOT_READY';
+  end if;
+  return new;
+end;
+$$;
+
+create or replace function public.received_interests_count() returns int
+language sql stable security definer set search_path = public as $$
+  select count(*)::int from public.interests i
+  where i.to_user = auth.uid() and i.status = 'pending'
+    and public.is_discoverable_action_member(i.from_user)
+    and not public.blocked_between(i.from_user, i.to_user);
+$$;
+
+create or replace function public.received_interests()
+returns table (interest_id uuid, user_id uuid, display_name text, age int, city text, photo_path text, created_at timestamptz)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_premium(auth.uid()) then raise exception 'PREMIUM_REQUIRED'; end if;
+  return query
+    select i.id, p.id, p.display_name, public.age_of(p.birth_date), ci.name,
+           (select ph.storage_path from public.profile_photos ph
+             where ph.user_id = p.id and ph.moderation = 'approved' and ph.visibility = 'public'
+             order by ph.position limit 1),
+           i.created_at
+    from public.interests i
+    join public.profiles p on p.id = i.from_user
+    left join public.cities ci on ci.id = p.city_id
+    where i.to_user = auth.uid() and i.status = 'pending'
+      and public.is_discoverable_action_member(p.id)
+      and not public.blocked_between(i.from_user, i.to_user)
+    order by i.created_at desc;
+end;
+$$;
+
+create or replace function public.rewind_last_pass() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_me uuid := auth.uid();
+  v_depth int;
+  v_target uuid;
+begin
+  if v_me is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  if not public.is_discoverable_action_member(v_me) then raise exception 'PROFILE_NOT_READY'; end if;
+  v_depth := case when public.is_premium(v_me) then public.cfg_int('rewind_depth_premium', 10)
+                  else public.cfg_int('rewind_depth_free', 1) end;
+  select r.target_id into v_target
+  from (select e.target_id, e.created_at from public.swipe_events e
+        where e.user_id = v_me and e.action = 'pass'
+        order by e.created_at desc, e.id desc limit greatest(v_depth, 0)) r
+  where exists (select 1 from public.passes x where x.from_user = v_me and x.to_user = r.target_id)
+    and public.is_discoverable(r.target_id) and not public.blocked_between(v_me, r.target_id)
+  order by r.created_at desc limit 1;
+  if v_target is null then return jsonb_build_object('status', 'nothing'); end if;
+
+  delete from public.passes where from_user = v_me and to_user = v_target;
+  return (
+    select jsonb_build_object(
+      'status', 'rewound', 'id', c.id, 'display_name', c.display_name,
+      'age', public.age_of(c.birth_date), 'city', ci.name, 'country_code', c.country_code,
+      'bio', c.bio, 'marriage_horizon', c.marriage_horizon,
+      'profession', coalesce(pr.label_fr, c.profession_other),
+      'languages', to_jsonb(c.languages), 'interests', to_jsonb(c.interests),
+      'is_verified', c.verification_status = 'approved', 'is_premium', public.is_premium(c.id),
+      'photo_path', (select ph.storage_path from public.profile_photos ph
+                     where ph.user_id = c.id and ph.moderation = 'approved' and ph.visibility = 'public'
+                     order by ph.position limit 1))
+    from public.profiles c
+    left join public.cities ci on ci.id = c.city_id
+    left join public.professions pr on pr.id = c.profession_id
+    where c.id = v_target);
+end;
+$$;
+
+create or replace function public.djomy_create_boost_order(p_user uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_price bigint;
+  v_minutes int := public.djomy_config_int('boost_duration_minutes', 60, 10, 1440);
+  v_reference text;
+  v_tx uuid;
+  v_max_pending int := public.djomy_config_int('event_payment_max_pending_per_user', 3, 1, 10);
+  v_max_hour int := public.djomy_config_int('event_payment_max_orders_per_hour', 10, 1, 50);
+begin
+  if coalesce((select (value #>> '{}')::boolean from public.app_config where key = 'boost_payments_enabled'), false) is not true
+     or coalesce((select (value #>> '{}')::boolean from public.app_config where key = 'boost_offer_enabled'), false) is not true then
+    raise exception 'BOOST_PAYMENT_NOT_CONFIGURED';
+  end if;
+  if p_user is null or not public.is_discoverable_action_member(p_user) then
+    raise exception 'PROFILE_NOT_READY';
+  end if;
+  select case when jsonb_typeof(value) = 'number' then (value #>> '{}')::numeric::bigint end into v_price
+    from public.app_config where key = 'boost_offer_price_gnf';
+  if v_price is null or v_price <= 0 then raise exception 'BOOST_NOT_AVAILABLE'; end if;
+
+  perform pg_advisory_xact_lock(hashtextextended('djomy_premium:' || p_user::text, 0));
+  perform public.djomy_expire_stale_premium_orders(p_user);
+  if (select count(*) from public.transactions
+       where user_id = p_user and service = 'boost' and provider = 'djomy_sandbox'
+         and created_at > now() - interval '1 hour') >= v_max_hour then
+    raise exception 'EVENT_PAYMENT_RATE_LIMITED';
+  end if;
+  if (select count(*) from public.transactions
+       where user_id = p_user and service = 'boost' and provider = 'djomy_sandbox' and status = 'pending') >= v_max_pending then
+    raise exception 'EVENT_PAYMENT_TOO_MANY_PENDING';
+  end if;
+
+  v_reference := 'ZB-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 16));
+  insert into public.transactions(reference, user_id, service, order_ref, amount, currency, method, provider, status,
+                                  idempotency_key)
+  values (v_reference, p_user, 'boost', 'boost:' || v_minutes, v_price, 'GNF', 'djomy_gateway', 'djomy_sandbox', 'pending',
+          gen_random_uuid()::text)
+  returning id into v_tx;
+  insert into public.transaction_events(transaction_id, old_status, new_status, source, actor)
+    values (v_tx, null, 'pending', 'djomy_sandbox', p_user);
+
+  return jsonb_build_object(
+    'reference', v_reference,
+    'duration_minutes', v_minutes,
+    'total_gnf', v_price,
+    'currency', 'GNF',
+    'expires_at', now() + make_interval(mins => public.djomy_config_int('event_payment_pending_minutes', 30, 5, 240))
+  );
+end;
+$$;
+
+create or replace function public.my_daily_match() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_me uuid := auth.uid();
+  v_day date := (now() at time zone 'utc')::date;
+  v_cand uuid;
+  v_row record;
+begin
+  if v_me is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  if not public.feature_enabled('match_of_day') then return jsonb_build_object('status', 'disabled'); end if;
+  if not exists (select 1 from public.profiles where id = v_me and status = 'active' and account_type = 'candidate') then
+    return jsonb_build_object('status', 'none');
+  end if;
+
+  select candidate_id into v_cand from public.daily_matches where user_id = v_me and day = v_day;
+  if v_cand is not null then
+    if exists (select 1 from public.interests where from_user = v_me and to_user = v_cand)
+       or exists (select 1 from public.passes where from_user = v_me and to_user = v_cand)
+       or exists (select 1 from public.matches where user_a = least(v_me, v_cand) and user_b = greatest(v_me, v_cand)) then
+      return jsonb_build_object('status', 'done');
+    end if;
+    if public.blocked_between(v_me, v_cand) or not public.is_discoverable_action_member(v_cand) then
+      return jsonb_build_object('status', 'none');
+    end if;
+  else
+    select f.id into v_cand
+    from public.discovery_feed(50) f
+    join public.profiles c on c.id = f.id
+    join public.profiles m on m.id = v_me
+    where public.is_discoverable_action_member(f.id)
+      and public.trust_score(f.id) >= public.cfg_int('trust_min_for_recommendations', 30)
+    order by (select count(*) from unnest(f.interests) i where i = any (m.interests)) * 2
+             + case when f.marriage_horizon is not distinct from m.marriage_horizon then 3 else 0 end
+             + public.trust_score(f.id) / 20 desc, f.id
+    limit 1;
+    if v_cand is null then return jsonb_build_object('status', 'none'); end if;
+    insert into public.daily_matches (user_id, day, candidate_id) values (v_me, v_day, v_cand)
+      on conflict (user_id, day) do nothing;
+    select candidate_id into v_cand from public.daily_matches where user_id = v_me and day = v_day;
+  end if;
+
+  select c.id, c.display_name, public.age_of(c.birth_date) as age, ci.name as city, c.bio,
+         (select ph.storage_path from public.profile_photos ph
+           where ph.user_id = c.id and ph.moderation = 'approved' and ph.visibility = 'public'
+           order by ph.position limit 1) as photo_path,
+         (select count(*)::int from unnest(c.interests) i where i = any (m.interests)) as shared
+    into v_row
+  from public.profiles c join public.profiles m on m.id = v_me
+  left join public.cities ci on ci.id = c.city_id
+  where c.id = v_cand;
+  return jsonb_build_object('status', 'ready', 'profile', jsonb_build_object(
+    'id', v_row.id, 'display_name', v_row.display_name, 'age', v_row.age, 'city', v_row.city,
+    'bio', v_row.bio, 'photo_path', v_row.photo_path, 'shared_interests', v_row.shared, 'is_verified', true));
+end;
+$$;
+
+create or replace function public.pulse_feed() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_me uuid := auth.uid();
+  v_country text;
+  v_items jsonb;
+  v_stats jsonb;
+begin
+  if v_me is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  if not public.feature_enabled('pulse') then return jsonb_build_object('status', 'disabled'); end if;
+  select country_code into v_country from public.profiles where id = v_me and status = 'active';
+  if not found then return jsonb_build_object('status', 'none'); end if;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'kind', 'new_member', 'user_id', p.id, 'display_name', p.display_name, 'age', public.age_of(p.birth_date),
+           'city', ci.name, 'joined_at', p.created_at,
+           'photo_path', (select ph.storage_path from public.profile_photos ph
+                           where ph.user_id = p.id and ph.moderation = 'approved' and ph.visibility = 'public'
+                           order by ph.position limit 1)) order by p.created_at desc), '[]'::jsonb)
+    into v_items
+  from (
+    select p.* from public.profiles p
+    join public.pulse_settings s on s.user_id = p.id and s.opted_in
+    where p.id <> v_me and p.country_code = v_country and not p.incognito
+      and p.created_at > now() - make_interval(days => public.cfg_int('pulse_new_member_days', 14))
+      and public.is_discoverable_action_member(p.id) and not public.blocked_between(v_me, p.id)
+      and public.trust_score(p.id) >= public.cfg_int('trust_min_for_recommendations', 30)
+    order by p.created_at desc limit 20
+  ) p
+  left join public.cities ci on ci.id = p.city_id;
+
+  select coalesce(jsonb_agg(jsonb_build_object('city', g.city, 'members', g.n, 'active_this_week', g.active)), '[]'::jsonb)
+    into v_stats
+  from (
+    select ci.name as city, count(*)::int as n,
+           count(*) filter (where p.last_active_at > now() - interval '7 days')::int as active
+    from public.profiles p join public.cities ci on ci.id = p.city_id
+    where p.country_code = v_country and p.status = 'active' and p.account_type = 'candidate'
+    group by ci.name
+    having count(*) >= public.cfg_int('pulse_min_group', 20)
+  ) g;
+
+  return jsonb_build_object(
+    'status', 'ready',
+    'opted_in', coalesce((select opted_in from public.pulse_settings where user_id = v_me), false),
+    'items', v_items, 'stats', v_stats
+  );
+end;
+$$;
+
+create or replace function public.spend_credits(p_use text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_me uuid := auth.uid();
+  v_cost int := public.djomy_config_int('credit_cost_boost', 1, 1, 100);
+  v_minutes int := public.djomy_config_int('boost_duration_minutes', 60, 10, 1440);
+  v_start timestamptz;
+  v_end timestamptz;
+  v_boost uuid;
+begin
+  if v_me is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  if p_use is distinct from 'boost' then raise exception 'CREDIT_USE_UNKNOWN'; end if;
+  if coalesce((select (value #>> '{}')::boolean from public.app_config where key = 'boost_offer_enabled'), false) is not true then
+    raise exception 'BOOST_NOT_AVAILABLE';
+  end if;
+  if not public.is_discoverable_action_member(v_me) then raise exception 'PROFILE_NOT_READY'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('credits:' || v_me::text, 0));
+  if public.credit_balance(v_me) < v_cost then raise exception 'CREDIT_INSUFFICIENT'; end if;
+
+  v_start := greatest(now(), coalesce((select max(b.ends_at) from public.profile_boosts b
+                                        where b.user_id = v_me and b.status = 'active' and b.ends_at > now()), now()));
+  v_end := v_start + make_interval(mins => v_minutes);
+  insert into public.profile_boosts(user_id, transaction_id, starts_at, ends_at, source)
+    values (v_me, null, v_start, v_end, 'credits') returning id into v_boost;
+  insert into public.credit_ledger(user_id, delta, reason, boost_id) values (v_me, -v_cost, 'spend_boost', v_boost);
+  return jsonb_build_object('use', 'boost', 'boost_ends_at', v_end, 'balance', public.credit_balance(v_me));
+end;
+$$;
+
+create or replace function public.discovery_feed(p_limit int default 20)
+returns table (
+  id uuid, display_name text, age int, city text, country_code text, bio text,
+  marriage_horizon public.marriage_horizon, profession text, languages text[], interests text[],
+  is_verified boolean, is_premium boolean, photo_path text
+)
+language sql stable security definer set search_path = public as $$
+  with me as (
+    select p.*, s.confession as my_confession, public.age_of(p.birth_date) as my_age,
+           public.is_premium(p.id) as my_premium
+    from public.profiles p
+    left join public.profile_sensitive s on s.user_id = p.id
+    where p.id = auth.uid() and p.status = 'active' and p.account_type = 'candidate'
+  )
+  select c.id, c.display_name, public.age_of(c.birth_date), ci.name, c.country_code, c.bio,
+         c.marriage_horizon, coalesce(pr.label_fr, c.profession_other), c.languages, c.interests,
+         c.verification_status = 'approved', public.is_premium(c.id),
+         (select ph.storage_path from public.profile_photos ph
+          where ph.user_id = c.id and ph.moderation = 'approved' and ph.visibility = 'public'
+          order by ph.position limit 1)
+  from me
+  join public.profiles c on c.id <> me.id
+  left join public.discovery_preferences mp on mp.user_id = me.id
+  left join public.discovery_preferences cp on cp.user_id = c.id
+  left join public.profile_sensitive cs on cs.user_id = c.id
+  left join public.cities ci on ci.id = c.city_id
+  left join public.professions pr on pr.id = c.profession_id
+  where public.is_discoverable(c.id)
+    and c.gender = me.seeking_gender and c.seeking_gender = me.gender
+    and public.age_of(c.birth_date) between coalesce(mp.age_min, 18) and coalesce(mp.age_max, 99)
+    and me.my_age between coalesce(cp.age_min, 18) and coalesce(cp.age_max, 99)
+    and c.country_code = any (coalesce(mp.country_codes, array[me.country_code]))
+    and me.country_code = any (coalesce(cp.country_codes, array[c.country_code]))
+    and public.confession_ok(mp.confession_mode, mp.confessions, me.my_confession, cs.confession)
+    and public.confession_ok(cp.confession_mode, cp.confessions, cs.confession, me.my_confession)
+    and (coalesce(cardinality(mp.city_ids), 0) = 0 or c.city_id = any (mp.city_ids))
+    and (not me.my_premium or (
+          (coalesce(cardinality(mp.languages), 0) = 0 or c.languages && mp.languages)
+      and (coalesce(cardinality(mp.marriage_horizons), 0) = 0 or c.marriage_horizon = any (mp.marriage_horizons))
+      and (coalesce(cardinality(mp.marital_statuses), 0) = 0 or c.marital_status = any (mp.marital_statuses))
+      and (coalesce(cardinality(mp.education_keys), 0) = 0 or c.education_key = any (mp.education_keys))
+      and (mp.children_max is null or c.children_count <= mp.children_max)
+    ))
+    and not public.blocked_between(me.id, c.id)
+    and not exists (select 1 from public.interests i where i.from_user = me.id and i.to_user = c.id)
+    and not exists (select 1 from public.passes x where x.from_user = me.id and x.to_user = c.id)
+    and not exists (
+      select 1 from public.matches m
+      where m.user_a = least(me.id, c.id) and m.user_b = greatest(me.id, c.id)
+    )
+    and (not c.incognito or exists (
+      select 1 from public.interests i where i.from_user = c.id and i.to_user = me.id
+    ))
+  order by public.is_boosted(c.id) desc, c.last_active_at desc
+  limit least(greatest(p_limit, 1), 50);
+$$;
+
+create or replace function public.photos_require_admin_review() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if coalesce(current_setting('zaya.internal', true), '0') = '1' then
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    new.moderation := case
+      when public.cfg_bool('photo_auto_publish', true) then 'approved'::public.moderation_status
+      else 'pending'::public.moderation_status
+    end;
+    return new;
+  end if;
+
+  if new.moderation is distinct from old.moderation then
+    raise exception 'PHOTO_MODERATION_ADMIN_REQUIRED';
+  end if;
+  return new;
+end;
+$$;
+
+select set_config('zaya.internal', '1', true);
+update public.profile_photos set moderation = 'approved' where moderation = 'pending';
+select set_config('zaya.internal', '0', true);
 
 -- ════════════════════════ seed.sql
 -- ZAYA — données de référence (aucune donnée personnelle). Valeurs provisoires : voir DECISIONS_A_CONFIRMER.md

@@ -31,10 +31,13 @@ Deno.serve(async (request) => {
     const authUser = await authResponse.json() as { id?: string };
     if (!authUser.id) return json({ error: 'UNAUTHORIZED' }, 401);
 
-    const body = await request.json() as { match_id?: unknown; call_type?: unknown };
+    const body = await request.json() as { match_id?: unknown; call_id?: unknown; call_type?: unknown };
     const matchId = typeof body.match_id === 'string' ? body.match_id : '';
+    const callId = typeof body.call_id === 'string' ? body.call_id : '';
     const callType = body.call_type === 'video' ? 'video' : body.call_type === 'audio' ? 'audio' : null;
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(matchId) || !callType) {
+    const isUuid = (value: string) =>
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+    if (!isUuid(matchId) || !isUuid(callId) || !callType) {
       return json({ error: 'INVALID_CALL_REQUEST' }, 400);
     }
 
@@ -69,6 +72,14 @@ Deno.serve(async (request) => {
       profile.status !== 'active' || profile.verification_status !== 'approved'
     )) return json({ error: 'VERIFIED_MATCH_REQUIRED' }, 403);
 
+    const accessResponse = await fetch(`${supabaseUrl}/rest/v1/rpc/can_join_call`, {
+      method: 'POST',
+      headers: { ...restHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_match: match.id, p_call: callId, p_user: authUser.id }),
+    });
+    if (!accessResponse.ok) return json({ error: 'CALL_ACCESS_CHECK_FAILED' }, 503);
+    if (await accessResponse.json() !== true) return json({ error: 'CALL_NOT_AVAILABLE' }, 403);
+
     const now = Math.floor(Date.now() / 1000);
     const roomName = `zaya-${match.id}`;
     const grant = {
@@ -77,7 +88,8 @@ Deno.serve(async (request) => {
       canPublish: true,
       canSubscribe: true,
       canPublishData: false,
-      canPublishSources: callType === 'video' ? ['camera', 'microphone'] : ['microphone'],
+      // L'appel commence souvent en audio. La caméra ne s'active que par un geste explicite dans l'écran d'appel.
+      canPublishSources: ['camera', 'microphone'],
     };
     const token = await createAccessToken(livekitKey, livekitSecret, authUser.id, grant, now);
     return json({ server_url: livekitUrl, token, room_name: roomName, expires_at: now + 600, call_type: callType }, 200);

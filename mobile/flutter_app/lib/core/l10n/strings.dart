@@ -49,7 +49,12 @@ abstract class ZStrings {
   String get marriageIntentGetToKnowLabel;
   String marriageIntentOption(String group, String key);
   String get profileVerificationBenefitsTitle;
-  String get profileVerificationBenefitsBody;
+  String profileVerificationBenefitsBody(int minimumPhotos);
+  String get verificationProfileVerified;
+  String get verificationProfileNotVerified;
+  String get verificationProfileBadgeTooltip;
+  String get verificationPresenceCheckComplete;
+  String get verificationProfileApproved;
   String get verificationCameraTitle;
   String get verificationCameraIntro;
   String get verificationCameraPermission;
@@ -377,8 +382,6 @@ abstract class ZStrings {
   String get languageFollowPhone;
   String languagePhoneCurrent(String language);
   String languageName(AppLanguage language);
-  String get languageComingSoon;
-  String get languageInPreparation;
   String get languageChanged;
   String get languageReportTitle;
   String get languageReportButton;
@@ -435,6 +438,7 @@ abstract class ZStrings {
   String get otpResent;
 
   // ── Matchs terminés
+  String get conversationsMatchesTitle;
   String get endedMatchesTitle;
   String get endedMatchesEntrySubtitle;
   String get endedMatchesExplain;
@@ -448,7 +452,7 @@ abstract class ZStrings {
   String get chatFileAction;
   String get chatVideoAction;
   String get chatMediaPreview;
-  String get chatMediaPending;
+  String get chatMediaSent;
   String get chatMediaTooLarge;
   String get chatMediaFileHint;
   String get chatQuickLike;
@@ -456,12 +460,7 @@ abstract class ZStrings {
   String get chatShowMediaActions;
   String get chatHideMediaActions;
   String get chatEmojiPicker;
-  String get chatLocationAction;
-  String get chatLocationConsentTitle;
-  String chatLocationConsentBody(String name);
   String get chatLocationOpen;
-  String get chatLocationShared;
-  String get chatLocationPermissionRequired;
   String get chatLocationUnavailable;
   String get chatLocationMessage;
   String get chatAnimatedStickerAction;
@@ -476,6 +475,26 @@ abstract class ZStrings {
   String get callSetupError;
   String get callMicrophone;
   String get callCamera;
+  String get callMinimize;
+  String get callReconnecting;
+  String get callPhoneInterruption;
+  String get birthdaysTitle;
+  String get birthdaysEmptyTitle;
+  String get birthdaysEmptyBody;
+  String birthdayToday(String name);
+  String get birthdayShareTitle;
+  String get birthdayShareDescription;
+  String get birthdayGreetingAction;
+  String birthdayGreetingTitle(String name);
+  String birthdayGreetingDefault(String name);
+  String get birthdayGreetingSent;
+  String get notifCategoryBirthdays;
+  String notifBirthday(int count);
+  String get callVideoUnavailable;
+  String get callMicrophoneUnavailable;
+  String get callUnlockRequired;
+  String get callEndNetworkError;
+  String get callEndRetry;
   String get callEnd;
   String get callWaiting;
   // ── Appels entrants et centre de notifications avec photo (0118)
@@ -489,6 +508,14 @@ abstract class ZStrings {
   String get callEndedByOther;
   String get callUnavailable;
   String get callRateLimited;
+  String get callHistoryAudio;
+  String get callHistoryVideo;
+  String get callHistoryCompleted;
+  String get callHistoryMissed;
+  String get callHistoryDeclined;
+  String get callHistoryCancelled;
+  String callHistoryDuration(String duration);
+  String get chatCallsUnlocked;
   String notifCall(String? name, {required bool video, required bool missed});
   String notifVisitFrom(String name);
   String get magicIdleTitle;

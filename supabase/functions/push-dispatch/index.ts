@@ -19,6 +19,10 @@ const NOTIFIED_KINDS: Record<string, { title: string; body: string }> = {
     body: 'Votre profil a été vérifié et validé. Il peut maintenant apparaître aux membres compatibles.',
   },
   call: { title: 'Appel entrant', body: 'Un membre ZAYA vous appelle.' },
+  birthday: {
+    title: 'Un anniversaire aujourd’hui',
+    body: 'Un membre de vos matchs fête son anniversaire. Envoyez-lui vos vœux.',
+  },
 };
 
 // Signaux techniques envoyés sans alerte : ils arrêtent la sonnerie d'un appel décroché, refusé ou annulé.
@@ -136,7 +140,9 @@ Deno.serve(async (request) => {
     const sourcePhotoUrl = actorId && sourceName ? await getMainPhotoUrl(supabaseUrl, serviceRoleKey, actorId) : null;
     const notificationId = silent ? null : await getNotificationItemId(supabaseUrl, serviceRoleKey, signal);
     const pushData: Record<string, string> = { kind: signal.kind };
-    if (['message', 'match'].includes(signal.kind) && signal.entity_id) pushData.match_id = signal.entity_id;
+    if (['message', 'match', 'birthday'].includes(signal.kind) && signal.entity_id) {
+      pushData.match_id = signal.entity_id;
+    }
     if (call) {
       pushData.match_id = call.match_id;
       pushData.call_id = call.id;

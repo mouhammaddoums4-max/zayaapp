@@ -1,6 +1,6 @@
 /// Version technique, identique à `version:` de pubspec.yaml (vérifié par test/app_info_test.dart).
-const String appVersion = '0.1.26';
-const int appBuildNumber = 30;
+const String appVersion = '0.1.37';
+const int appBuildNumber = 41;
 
 /// Libellé public demandé pour l'écran Mise à jour.
 const String appDisplayVersion = 'Z.1.0.0';

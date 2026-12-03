@@ -555,12 +555,19 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
     final me = session.me;
     if (me == null || me.isVerified || me.isReadOnlyPreview) return null;
     final pending = me.verificationStatus == 'pending';
+    final configuredMinPhotos = session.publicConfigCache['min_profile_photos'];
+    final minPhotos = configuredMinPhotos is num
+        ? configuredMinPhotos.toInt().clamp(1, 100).toInt()
+        : 1;
+    final photoRequirement = minPhotos == 1
+        ? 'Une photo suffit'
+        : 'Au moins $minPhotos photos sont nécessaires';
     // Sur la photo, une phrase courte : le bouton « Vérifier » dit la suite.
     final text = pending
-        ? 'Terminez le contrôle caméra ; vos photos seront ensuite examinées par l’équipe.'
+        ? 'Terminez le contrôle caméra pour obtenir le badge. Vos photos sont visibles dès leur envoi et peuvent être modérées après publication.'
         : onPhoto
-        ? 'Votre profil n’est pas encore visible des autres membres.'
-        : 'Votre profil n’est pas encore visible des autres membres. Ajoutez 3 photos et faites-le vérifier.';
+        ? '$photoRequirement pour apparaître lorsque votre profil est actif ; le badge est facultatif.'
+        : 'Faites le contrôle caméra pour activer votre profil. $photoRequirement ; le badge « Profil vérifié » est facultatif pour apparaître.';
     void verify() => Navigator.of(context).push(zRoute<void>(const VerificationScreen()));
     if (!onPhoto) {
       return InfoBanner(
@@ -764,9 +771,8 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
                               fit: StackFit.expand,
                               children: [
                                 card!,
-                                // Teinte du bord vers lequel la carte part, puis tampon « J'aime » / « Passer ».
+                                // Teinte discrète pour indiquer le sens du geste, sans libellé sur la carte.
                                 if (isTop && swipe != 0) _SwipeTint(swipe: swipe),
-                                if (isTop && swipe.abs() > 0.1) _SwipeStamp(swipe: swipe, top: topInset + 40),
                                 // Voile sombre plutôt qu'une opacité animée : même rendu, sans recomposer toute la carte
                                 // hors écran à chaque image (coûteux sur les téléphones modestes).
                                 if (!isTop && progress < 1)
@@ -861,6 +867,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
                       SwipeActionButton(
                         action: SwipeAction.flower,
                         label: 'Envoyer un compliment',
+                        iconOverride: Icons.volunteer_activism_rounded,
                         onTap: () => _flower(top),
                       ),
                     ],
@@ -1018,56 +1025,6 @@ class _SwipeTint extends StatelessWidget {
               (like ? ZColors.primary : Colors.black).withValues(alpha: (like ? 0.42 : 0.38) * s),
               Colors.transparent,
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Tampon « J'AIME » / « PASSER » affiché sur la carte pendant le geste ; [swipe] va de -1 (passer) à 1 (aimer).
-/// Il arrive un peu grand puis se pose, comme un tampon qu'on appuie. Il est dessiné au-dessus de la carte, pour que
-/// celle-ci n'ait pas à être redessinée à chaque mouvement.
-class _SwipeStamp extends StatelessWidget {
-  const _SwipeStamp({required this.swipe, required this.top});
-  final double swipe;
-  final double top;
-
-  @override
-  Widget build(BuildContext context) {
-    final like = swipe > 0;
-    final t = ((swipe.abs() - 0.1) / 0.5).clamp(0.0, 1.0).toDouble();
-    final color = like ? ZColors.gradientStart : Colors.white;
-    return Positioned(
-      top: top,
-      left: like ? 28 : null,
-      right: like ? null : 28,
-      child: IgnorePointer(
-        child: Opacity(
-          opacity: t,
-          child: Transform.rotate(
-            angle: like ? -0.24 : 0.24,
-            child: Transform.scale(
-              scale: 1.35 - 0.35 * Curves.easeOut.transform(t),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                decoration: BoxDecoration(
-                  color: like ? Colors.white.withValues(alpha: 0.12) : Colors.black.withValues(alpha: 0.18),
-                  border: Border.all(color: color, width: 4),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  like ? 'J’AIME' : 'PASSER',
-                  style: GoogleFonts.sora(
-                    fontSize: 34,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.5,
-                    color: color,
-                    shadows: const [Shadow(color: Color(0x40000000), blurRadius: 8)],
-                  ),
-                ),
-              ),
-            ),
           ),
         ),
       ),

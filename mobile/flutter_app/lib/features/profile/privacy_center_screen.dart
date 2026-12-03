@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../app.dart';
+import '../../core/l10n/l10n.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -18,6 +19,13 @@ class PrivacyCenterScreen extends StatefulWidget {
 
 class _PrivacyCenterScreenState extends State<PrivacyCenterScreen> {
   bool _busy = false;
+  late Future<bool> _birthdaySharing;
+
+  @override
+  void initState() {
+    super.initState();
+    _birthdaySharing = Session.read(context).repo.birthdaySharingEnabled();
+  }
 
   /// Exécute une action, recharge le profil et affiche le résultat. Retourne `true` en cas de succès.
   Future<bool> _run(Future<void> Function() action, {String? done}) async {
@@ -42,6 +50,25 @@ class _PrivacyCenterScreenState extends State<PrivacyCenterScreen> {
     if (session.me?.status == status) return;
     final ok = await _run(() => session.repo.setProfileStatus(status));
     if (ok) session.feed.load();
+  }
+
+  Future<void> _setBirthdaySharing(bool enabled) async {
+    final before = await _birthdaySharing;
+    if (!mounted || before == enabled) return;
+    setState(() {
+      _busy = true;
+      _birthdaySharing = Future.value(enabled);
+    });
+    try {
+      await Session.read(context).repo.setBirthdaySharingEnabled(enabled);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _birthdaySharing = Future.value(before));
+        showZayaSnack(context, friendlyError(error), error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _export() async {
@@ -192,6 +219,40 @@ class _PrivacyCenterScreenState extends State<PrivacyCenterScreen> {
                 title: 'Afficher mon activité',
                 subtitle: 'Indiquer aux autres membres quand vous êtes en ligne.',
                 onChanged: (v) => _run(() => session.repo.updatePrivacy(showOnline: v)),
+              ),
+              const Divider(indent: 16),
+              FutureBuilder<bool>(
+                future: _birthdaySharing,
+                builder: (context, snapshot) {
+                  if (snapshot.hasData) {
+                    return _PrivacySwitchTile(
+                      value: snapshot.data!,
+                      title: context.s.birthdayShareTitle,
+                      subtitle: context.s.birthdayShareDescription,
+                      onChanged: _setBirthdaySharing,
+                    );
+                  }
+                  if (snapshot.hasError) {
+                    return ListTile(
+                      title: Text(context.s.birthdayShareTitle),
+                      subtitle: Text(friendlyError(snapshot.error!)),
+                      trailing: IconButton(
+                        tooltip: context.s.retry,
+                        onPressed: () => setState(
+                          () => _birthdaySharing = Session.read(context).repo.birthdaySharingEnabled(),
+                        ),
+                        icon: const Icon(Icons.refresh_rounded),
+                      ),
+                    );
+                  }
+                  return ListTile(
+                    title: Text(context.s.birthdayShareTitle),
+                    trailing: const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  );
+                },
               ),
             ]),
             const SizedBox(height: 10),

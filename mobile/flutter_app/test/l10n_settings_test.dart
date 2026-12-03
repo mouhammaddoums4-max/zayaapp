@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zaya/core/app_info.dart';
@@ -15,17 +16,24 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Langue de l’interface (§22.15)', () {
-    test('français par défaut ; une langue non traduite ne peut pas être choisie', () async {
+    test('seules les interfaces française et anglaise sont proposées', () async {
       SharedPreferences.setMockInitialValues(<String, Object>{});
       final c = LanguageController();
       await c.restore();
-      expect(c.language, AppLanguage.fr);
-      for (final l in [AppLanguage.pular, AppLanguage.maninka, AppLanguage.soso]) {
-        expect(l.isTranslated, isFalse, reason: '${l.code} ne doit pas être annoncée avant relecture');
-        await c.select(l);
-        expect(c.language, AppLanguage.fr);
-      }
+      expect(AppLanguage.values, [AppLanguage.fr, AppLanguage.en]);
+      expect(c.followsSystem, isTrue);
+      expect(c.language.isTranslated, isTrue);
       expect(AppLanguage.en.isTranslated, englishInterfaceComplete);
+    });
+
+    test('le suivi du téléphone bascule entre anglais et français, avec français par défaut', () {
+      final c = LanguageController(initial: AppLanguage.fr);
+      expect(c.followsSystem, isTrue);
+      c.didChangeLocales(const [Locale('en', 'US')]);
+      expect(c.language, AppLanguage.en);
+      c.didChangeLocales(const [Locale('es', 'ES'), Locale('fr', 'FR')]);
+      expect(c.language, AppLanguage.fr);
+      c.dispose();
     });
 
     test('le choix est mémorisé et repris au lancement suivant', () async {
@@ -40,7 +48,7 @@ void main() {
       SharedPreferences.setMockInitialValues(<String, Object>{LanguageController.prefsKey: 'sus'});
       final c = LanguageController();
       await c.restore();
-      expect(c.language, AppLanguage.fr);
+      expect(c.language.isTranslated, isTrue);
     });
 
     test('aide : questions venues de Supabase, regroupées par rubrique dans l’ordre choisi', () {

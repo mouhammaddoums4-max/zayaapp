@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'l10n/l10n.dart';
 import 'motion.dart';
 import 'theme.dart';
 import 'image_cache.dart';
@@ -84,15 +85,15 @@ class OnlineDot extends StatelessWidget {
   );
 }
 
-/// Badge de contrôle de présence caméra — distinct du badge Premium.
+/// Badge de profil vérifié — distinct du badge Premium.
 class VerifiedBadge extends StatelessWidget {
   const VerifiedBadge({super.key, this.size = 20});
   final double size;
 
   @override
   Widget build(BuildContext context) => Tooltip(
-    message: 'Présence confirmée par un contrôle caméra. Ce badge ne vérifie pas l’identité civile.',
-    child: Icon(Icons.verified, color: ZColors.verified, size: size, semanticLabel: 'Présence confirmée'),
+    message: context.s.verificationProfileBadgeTooltip,
+    child: Icon(Icons.verified, color: ZColors.verified, size: size, semanticLabel: context.s.verificationProfileVerified),
   );
 }
 

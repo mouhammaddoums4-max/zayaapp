@@ -438,7 +438,12 @@ class _ActionBarState extends State<_ActionBar> {
               SwipeActionButton(action: SwipeAction.pass, label: 'Passer', onTap: () => _choose(widget.onPass)),
               if (widget.onCompliment case final onCompliment?) ...[
                 const SizedBox(width: 22),
-                SwipeActionButton(action: SwipeAction.flower, label: 'Compliment', onTap: () => _choose(onCompliment)),
+                SwipeActionButton(
+                  action: SwipeAction.flower,
+                  label: 'Compliment',
+                  iconOverride: Icons.volunteer_activism_rounded,
+                  onTap: () => _choose(onCompliment),
+                ),
                 const SizedBox(width: 22),
               ] else
                 const SizedBox(width: 28),

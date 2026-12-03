@@ -140,6 +140,11 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                         value: preferences.categories['verification']!,
                         enabled: preferences.pushEnabled && !_saving,
                         onChanged: (v) => unawaited(_change(preferences, 'verification', v))),
+                    _PreferenceSwitch(
+                        title: s.notifCategoryBirthdays,
+                        value: preferences.categories['birthday']!,
+                        enabled: preferences.pushEnabled && !_saving,
+                        onChanged: (v) => unawaited(_change(preferences, 'birthday', v))),
                   ],
                 ),
                 if (_saving) ...[

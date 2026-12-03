@@ -70,6 +70,7 @@ class NotificationPreferences {
           'visit': true,
           'premium': true,
           'verification': true,
+          'birthday': true,
         },
       );
 

@@ -11,14 +11,10 @@ export 'strings.dart';
 /// présenter une langue comme prise en charge avant que ses écrans essentiels le soient).
 const bool englishInterfaceComplete = true;
 
-/// Langues de l'interface. Le pular, le maninka et le soussou sont préparés pour la Guinée ; ils restent
-/// « bientôt disponibles » tant que leurs traductions n'ont pas été écrites et relues par des locuteurs.
+/// Langues de l'interface entièrement traduites et disponibles.
 enum AppLanguage {
   fr(code: 'fr', nativeName: 'Français'),
-  en(code: 'en', nativeName: 'English'),
-  pular(code: 'fuf', nativeName: 'Pular'),
-  maninka(code: 'emk', nativeName: 'Maninkakan'),
-  soso(code: 'sus', nativeName: 'Sosoxui');
+  en(code: 'en', nativeName: 'English');
 
   const AppLanguage({required this.code, required this.nativeName});
 
@@ -30,10 +26,9 @@ enum AppLanguage {
 
   /// Toutes les chaînes de l'application existent dans cette langue.
   bool get isTranslated => switch (this) {
-        AppLanguage.fr => true,
-        AppLanguage.en => englishInterfaceComplete,
-        _ => false,
-      };
+    AppLanguage.fr => true,
+    AppLanguage.en => englishInterfaceComplete,
+  };
 
   static AppLanguage? fromCode(String? code) {
     for (final l in AppLanguage.values) {
@@ -56,6 +51,7 @@ class LanguageController extends ChangeNotifier with WidgetsBindingObserver {
   bool _followsSystem = true;
   AppLanguage get language => _language;
   bool get followsSystem => _followsSystem;
+  AppLanguage get systemLanguage => _systemLanguage();
 
   ZStrings get strings => stringsFor(_language);
 
@@ -139,7 +135,7 @@ class LanguageController extends ChangeNotifier with WidgetsBindingObserver {
 /// Rend la langue accessible à tous les écrans : `ZStrings.of(context)`, `LanguageScope.of(context)`.
 class LanguageScope extends InheritedNotifier<LanguageController> {
   const LanguageScope({super.key, required LanguageController controller, required super.child})
-      : super(notifier: controller);
+    : super(notifier: controller);
 
   static LanguageController? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<LanguageScope>()?.notifier;

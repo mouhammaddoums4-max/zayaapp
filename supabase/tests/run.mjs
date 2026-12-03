@@ -30,6 +30,7 @@ import { codeConnexionTests } from './code_connexion_tests.mjs';
 import { systemNotificationsTests } from './system_notifications_tests.mjs';
 import { adminConsoleTests } from './admin_console_tests.mjs';
 import { appelsNotificationsTests } from './appels_notifications_tests.mjs';
+import { anniversairesMediaTests } from './anniversaires_media_tests.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const db = new PGlite();
@@ -247,12 +248,55 @@ await test("préférence d'âge réciproque", async () => {
   assert(!(await feed(U.aicha)).some((r) => r.display_name === 'Moussa'));
   await db.query(`update discovery_preferences set age_min = 18, age_max = 60`);
 });
-await test("un profil non vérifié ou en pause n'apparaît pas", async () => {
+await test("un profil actif sans badge apparaît, mais un profil en pause reste caché", async () => {
   await db.query(`update profiles set verification_status = 'pending' where id = $1`, [U.paul]);
-  assert(!(await feed(U.aicha)).some((r) => r.display_name === 'Paul'));
+  try {
+    const row = (await feed(U.aicha)).find((r) => r.display_name === 'Paul');
+    assert(row && row.is_verified === false, 'Paul doit apparaître sans afficher le badge vérifié');
+    assert((await db.query(`select is_discoverable($1) as value`, [U.paul])).rows[0].value === true);
+    await fails(rpc(U.paul, 'send_like', [U.aicha]), /PROFILE_NOT_READY/);
+  } finally {
+    await db.query(`update profiles set verification_status = 'approved' where id = $1`, [U.paul]);
+  }
   await db.query(`update profiles set verification_status = 'approved', status = 'paused' where id = $1`, [U.paul]);
   assert(!(await feed(U.aicha)).some((r) => r.display_name === 'Paul'));
   await db.query(`update profiles set status = 'active' where id = $1`, [U.paul]);
+  await db.query(`update profiles set verification_status = 'approved' where id = $1`, [U.paul]);
+});
+await test("une photo publiée suffit à afficher un profil actif sans badge", async () => {
+  const id = '00000000-0000-0000-0000-0000000000f0';
+  await db.query(`insert into auth.users (id, phone, phone_confirmed_at) values ($1, '224620000090', now())`, [id]);
+  await db.query(
+    `insert into profiles (id, display_name, birth_date, gender, seeking_gender, country_code, city_id, status,
+                           is_phone_verified, verification_status)
+     values ($1, 'Profil sans badge', '1995-08-15', 'homme', 'femme', 'GN',
+             (select city_id from profiles where id = $2), 'active', true, 'not_requested')`,
+    [id, U.aicha],
+  );
+  await db.query(`insert into discovery_preferences (user_id) values ($1)`, [id]);
+  try {
+    await as(id,
+      `insert into profile_photos (user_id, storage_path, position, moderation)
+       values ($1, $2, 0, 'pending')`,
+      [id, `${id}/photo.jpg`]);
+    const photo = (await db.query(
+      `select moderation::text as status from profile_photos where user_id = $1`, [id],
+    )).rows[0];
+    assert(photo.status === 'approved', `photo non publiée immédiatement : ${photo.status}`);
+    assert((await db.query(`select value from app_config where key = 'min_profile_photos'`)).rows[0].value === 1,
+      'le minimum doit être une photo');
+    const visible = (await feed(U.aicha)).find((row) => row.id === id);
+    assert(visible && visible.is_verified === false, 'profil absent ou badge affiché à tort');
+
+    await db.query(`update profiles set presence_checked_at = now(), verification_status = 'approved' where id = $1`, [id]);
+    await as(id, `delete from profile_photos where user_id = $1`, [id]);
+    const status = (await db.query(`select verification_status::text as value from profiles where id = $1`, [id])).rows[0].value;
+    assert(status === 'pending', `le badge reste actif sans photo : ${status}`);
+    assert(!(await feed(U.aicha)).some((row) => row.id === id), 'profil sans photo toujours visible');
+  } finally {
+    await db.query(`delete from profiles where id = $1`, [id]);
+    await db.query(`delete from auth.users where id = $1`, [id]);
+  }
 });
 await test("Gratuit et Premium se découvrent mutuellement", async () => {
   const g = await rpc(U.admin, 'admin_grant_premium', [U.paul, '2026-01-01T00:00:00Z', '2099-01-01T00:00:00Z', 'Test', 'compte de test']);
@@ -260,14 +304,6 @@ await test("Gratuit et Premium se découvrent mutuellement", async () => {
   assert(row && row.is_premium === true, 'Paul Premium invisible pour Aïcha (Gratuit)');
   assert((await feed(U.paul)).some((r) => r.display_name === 'Aïcha'), 'Aïcha (Gratuit) invisible pour Paul');
   await rpc(U.admin, 'admin_revoke_premium', [g, 'fin du test']);
-});
-await test("supprimer une photo sous le minimum retire le badge et sort le profil de la découverte", async () => {
-  await as(U.paul, `delete from profile_photos where user_id = $1 and position = 0`, [U.paul]);
-  const r = await db.query(`select verification_status from profiles where id = $1`, [U.paul]);
-  assert(r.rows[0].verification_status === 'redo', r.rows[0].verification_status);
-  assert(!(await feed(U.aicha)).some((x) => x.display_name === 'Paul'));
-  await db.query(`insert into profile_photos (user_id, storage_path, position, moderation) values ($1, $2, 0, 'approved')`, [U.paul, `${U.paul}/p0b.jpg`]);
-  await db.query(`update profiles set verification_status = 'approved' where id = $1`, [U.paul]);
 });
 await test("filtre par ville ou commune : restreint ce que je vois, sans me cacher aux autres villes", async () => {
   const nomsVus = async (u) => (await feed(U.moussa === u ? U.moussa : u)).map((r) => r.display_name).sort().join();
@@ -299,7 +335,10 @@ await test("un like unilatéral ne crée pas de match", async () => {
 });
 await test("insertion directe d'un match ou d'un like interdite (hors fonction)", async () => {
   await fails(as(U.aicha, `insert into matches (user_a, user_b) values ($1, $2)`, [U.aicha, U.paul]), /row-level security|permission/i);
-  await fails(as(U.aicha, `insert into interests (from_user, to_user) values ($1, $2)`, [U.paul, U.aicha]), /row-level security|permission/i);
+  await fails(
+    as(U.aicha, `insert into interests (from_user, to_user) values ($1, $2)`, [U.paul, U.aicha]),
+    /row-level security|permission|ACTION_OWNER_MISMATCH/i,
+  );
 });
 await test("Moussa ne voit pas qui l'a aimé sans Premium, mais voit le compteur", async () => {
   assert((await rpc(U.moussa, 'received_interests_count')) === 1);
@@ -830,6 +869,7 @@ await test('valider les comptes d’essai : seulement les numéros listés, au n
   });
 
 await appelsNotificationsTests({ db, test, assert, as, rpc, fails, seedMember });
+await anniversairesMediaTests({ db, test, assert, as, rpc, fails, seedMember });
 await assistanceTests({ db, test, assert, as, rpc, fails, U });
 await endedMatchesTests({ db, test, assert, as, rpc, fails });
 await adsTests({ db, test, assert, as, rpc, fails, U });

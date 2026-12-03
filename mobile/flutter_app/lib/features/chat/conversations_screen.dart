@@ -18,8 +18,19 @@ import '../likes/likes_screen.dart';
 import '../notifications/notifications_service.dart';
 import '../notifications/zaya_news_screen.dart';
 import '../safety/safety_sheets.dart';
+import 'birthdays_screen.dart';
 import 'chat_screen.dart';
 import 'ended_matches_screen.dart';
+
+@visibleForTesting
+Future<List<MatchSummary>> loadMatchesWithRetry(ZayaRepository repo) async {
+  try {
+    return await repo.matches();
+  } catch (_) {
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    return repo.matches();
+  }
+}
 
 /// Onglet Messages : grand titre, recherche parmi les matchs, nouveaux matchs en vignettes (précédés des likes
 /// reçus), demandes de re-match, puis les conversations sur une feuille blanche. La messagerie est réservée aux
@@ -80,7 +91,9 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     final receivedLikesFuture = _loadReceivedLikes(repo, session.me?.isPremium ?? false);
     final receivedFlowersFuture = _loadReceivedFlowers(repo);
     // Présence et suppression multiple (0070) : seulement si le serveur les propose.
-    var matches = !refreshMatches && session.matchesCache != null ? session.matchesCache! : await repo.matches();
+    var matches = !refreshMatches && session.matchesCache != null
+        ? session.matchesCache!
+        : await loadMatchesWithRetry(repo);
     ({int active, int limit})? places;
     var demandes = const <RematchRequest>[];
     var online = const <String>{};
@@ -301,6 +314,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                   : _Header(
                       key: const ValueKey<String>('header'),
                       onBack: widget.showBack ? () => Navigator.of(context).maybePop() : null,
+                      onBirthdays: () => Navigator.of(context).push(zRoute<void>(const BirthdaysScreen())),
                       onSafety: () => Navigator.of(context).push(zRoute<void>(const SafetyTipsScreen())),
                       onEnded: () async {
                         await Navigator.of(context).push(zRoute<void>(const EndedMatchesScreen()));
@@ -333,10 +347,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 ],
               );
             }
-            final fresh = [
-              for (final m in items)
-                if (m.lastAt == null && _matchesQuery(m.displayName)) m,
-            ];
+            final matchCards = [for (final m in items) if (_matchesQuery(m.displayName)) m];
             final talks = [
               for (final m in items)
                 if (m.lastAt != null && _matchesQuery(m.displayName)) m,
@@ -368,7 +379,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                             likes: donnees.likesCount,
                             receivedLikes: donnees.receivedLikes,
                             receivedFlowers: donnees.receivedFlowers,
-                            fresh: fresh,
+                            matches: matchCards,
                             online: donnees.online,
                             onLikes: _openLikes,
                             onOpenLike: _openReceivedLike,
@@ -477,7 +488,8 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
 /// Grand titre de l'onglet, avec les conseils de sécurité et les matchs terminés.
 class _Header extends StatelessWidget {
-  const _Header({super.key, required this.onSafety, required this.onEnded, this.onBack});
+  const _Header({super.key, required this.onBirthdays, required this.onSafety, required this.onEnded, this.onBack});
+  final VoidCallback onBirthdays;
   final VoidCallback onSafety;
   final VoidCallback onEnded;
   final VoidCallback? onBack;
@@ -491,6 +503,12 @@ class _Header extends StatelessWidget {
         children: [
           if (onBack != null) IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'Retour', onPressed: onBack),
           Expanded(child: Text('Messages', style: zScreenTitle())),
+          IconButton(
+            icon: const Icon(Icons.cake_outlined, size: 26),
+            color: ZColors.ink,
+            tooltip: context.s.birthdaysTitle,
+            onPressed: onBirthdays,
+          ),
           IconButton(
             icon: const Icon(Icons.shield_outlined, size: 27),
             color: ZColors.ink,
@@ -576,14 +594,13 @@ class _SectionLabel extends StatelessWidget {
 const double _tileWidth = 112;
 const double _tileHeight = 150;
 
-/// Nouveaux matchs (sans message encore) en grandes vignettes, précédés des likes reçus ; des emplacements vides
-/// complètent la rangée pour montrer où arriveront les prochains matchs.
+/// Matchs actifs en grandes vignettes, précédés des likes reçus ; des emplacements vides complètent la rangée.
 class _NewMatchesRow extends StatelessWidget {
   const _NewMatchesRow({
     required this.likes,
     required this.receivedLikes,
     required this.receivedFlowers,
-    required this.fresh,
+    required this.matches,
     required this.onLikes,
     required this.onOpenLike,
     required this.onOpenFlower,
@@ -593,7 +610,7 @@ class _NewMatchesRow extends StatelessWidget {
   final int likes;
   final List<DiscoveryProfile> receivedLikes;
   final List<DiscoveryProfile> receivedFlowers;
-  final List<MatchSummary> fresh;
+  final List<MatchSummary> matches;
 
   /// Personnes en ligne (point vert), selon leur réglage et le mien (0070).
   final Set<String> online;
@@ -611,13 +628,16 @@ class _NewMatchesRow extends StatelessWidget {
       if (remainingLikes > 0 && ordinaryLikes.isEmpty) _LikesTile(count: remainingLikes, onTap: onLikes),
       for (final profile in receivedFlowers) _ReceivedFlowerTile(profile: profile, onTap: () => onOpenFlower(profile)),
       for (final profile in ordinaryLikes) _ReceivedLikeTile(profile: profile, onTap: () => onOpenLike(profile)),
-      for (final m in fresh) _NewMatchTile(match: m, online: online.contains(m.userId), onTap: () => onOpen(m)),
+      for (final m in matches) _NewMatchTile(match: m, online: online.contains(m.userId), onTap: () => onOpen(m)),
     ];
     final placeholders = math.max(0, 4 - tiles.length);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Padding(padding: EdgeInsets.fromLTRB(20, 6, 20, 0), child: _SectionLabel('Nouveaux matchs')),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+          child: _SectionLabel(context.s.conversationsMatchesTitle),
+        ),
         SizedBox(
           height: _tileHeight + 34,
           child: ListView(
@@ -670,7 +690,7 @@ class _ReceivedFlowerTile extends StatelessWidget {
                     child: CircleAvatar(
                       radius: 15,
                       backgroundColor: ZColors.surface,
-                      child: Icon(Icons.local_florist_rounded, size: 19, color: ZColors.premium),
+                      child: Icon(Icons.volunteer_activism_rounded, size: 19, color: ZColors.premium),
                     ),
                   ),
                   if ((profile.flowerNote ?? '').trim().isNotEmpty)

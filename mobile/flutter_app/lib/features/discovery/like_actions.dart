@@ -181,7 +181,7 @@ Future<String?> composeFlowerCompliment(BuildContext context) async {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
-          icon: const Icon(Icons.local_florist_rounded, color: ZColors.premium),
+          icon: const Icon(Icons.volunteer_activism_rounded, color: ZColors.premium),
           title: Text(dialogContext.s.flowerComplimentTitle),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -206,7 +206,7 @@ Future<String?> composeFlowerCompliment(BuildContext context) async {
               onPressed: controller.text.trim().isEmpty
                   ? null
                   : () => Navigator.of(dialogContext).pop(controller.text.trim()),
-              icon: const Icon(Icons.local_florist_rounded),
+              icon: const Icon(Icons.volunteer_activism_rounded),
               label: Text(dialogContext.s.flowerComplimentAction),
             ),
           ],

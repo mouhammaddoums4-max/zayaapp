@@ -503,7 +503,7 @@ class ProfileInfoSections extends StatelessWidget {
             _FactLine(
               icon: base.isVerified ? Icons.verified : Icons.radio_button_unchecked,
               iconColor: base.isVerified ? ZColors.verified : ZColors.muted,
-              text: base.isVerified ? 'Présence confirmée (contrôle caméra)' : 'Présence non confirmée',
+              text: base.isVerified ? context.s.verificationProfileVerified : context.s.verificationProfileNotVerified,
             ),
             if (detail != null)
               _FactLine(

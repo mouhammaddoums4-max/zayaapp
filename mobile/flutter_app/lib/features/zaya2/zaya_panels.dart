@@ -420,6 +420,10 @@ class JourneyPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final configuredMinPhotos = Session.read(context).publicConfigCache['min_profile_photos'];
+    final minPhotos = configuredMinPhotos is num
+        ? configuredMinPhotos.toInt().clamp(1, 100).toInt()
+        : 1;
     final intentions =
         me.marriagePlanTiming != null ||
         me.marriageFamilyInvolvement != null ||
@@ -428,13 +432,15 @@ class JourneyPanel extends StatelessWidget {
     final steps = <_Step>[
       _Step(
         icon: Icons.photo_camera_outlined,
-        title: tr(context, 'Ajouter 3 photos', 'Add 3 photos'),
+        title: minPhotos == 1
+            ? tr(context, 'Ajouter une photo', 'Add one photo')
+            : tr(context, 'Ajouter au moins $minPhotos photos', 'Add at least $minPhotos photos'),
         subtitle: tr(
           context,
           'Récentes, où l’on vous reconnaît bien.',
           'Recent ones, where you are easy to recognise.',
         ),
-        done: me.photoCount >= 3,
+        done: me.photoCount >= minPhotos,
         open: () => const MyProfileScreen(),
       ),
       _Step(

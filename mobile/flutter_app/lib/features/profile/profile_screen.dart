@@ -141,15 +141,15 @@ class ProfileScreen extends StatelessWidget {
                   color: ZColors.sky,
                   height: 128,
                   title: me.isReadOnlyPreview
-                      ? 'Photos en cours de validation'
+                      ? 'Profil visible sans badge'
                       : me.verificationStatus == 'pending'
                       ? 'Contrôle de présence à terminer'
                       : 'Faites vérifier votre profil',
                   body: me.isReadOnlyPreview
-                      ? 'Nous vous informerons dès que la vérification de vos photos sera terminée.'
+                      ? 'Votre profil peut apparaître sans badge avec le minimum de photos requis. Les photos sont visibles dès leur envoi et peuvent être modérées après publication.'
                       : me.verificationStatus == 'pending'
                       ? 'Terminez le contrôle caméra pour finaliser la vérification de votre profil.'
-                      : 'La validation complète nécessite un contrôle caméra et au moins trois photos approuvées.',
+                      : 'Le badge « Profil vérifié » apparaît après le contrôle caméra. Les photos sont visibles dès leur envoi.',
                   action: ZPill(
                     label: me.isReadOnlyPreview ? 'Voir le statut' : 'Commencer',
                     color: ZColors.verified,

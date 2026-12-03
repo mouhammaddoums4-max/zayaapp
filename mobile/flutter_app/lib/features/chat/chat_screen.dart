@@ -6,7 +6,6 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
@@ -106,9 +105,10 @@ bool queDesEmojis(String texte) {
 /// Avec [ended], match terminé (CDC §32) : lecture seule, ni saisie ni accès au profil ; signaler et bloquer restent
 /// possibles.
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key, required this.match, this.ended = false});
+  const ChatScreen({super.key, required this.match, this.ended = false, this.prefilledMessage});
   final MatchSummary match;
   final bool ended;
+  final String? prefilledMessage;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -134,6 +134,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   String? _blockedCategory;
   ChatMessage? _editing;
   bool _sending = false;
+  bool _callsUnlocked = false;
+  bool _showCallsUnlockedBanner = false;
   bool _showInfo = false;
   String? _draftKey;
   String? _draftBeforeEdit;
@@ -141,6 +143,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Timer? _typingHeartbeat;
   Timer? _typingStopTimer;
   Timer? _otherTypingTimeout;
+  Timer? _callsUnlockedBannerTimer;
   StreamSubscription<bool>? _typingSubscription;
   bool _draftRestoreStarted = false;
   bool _typingSubscriptionStarted = false;
@@ -399,10 +402,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     try {
       final prefs = await SharedPreferences.getInstance();
       final draft = prefs.getString(_draftKey!);
-      if (!mounted || draft == null || draft.isEmpty || _input.text.isNotEmpty) return;
+      final text = draft?.isNotEmpty == true ? draft! : widget.prefilledMessage;
+      if (!mounted || text == null || text.isEmpty || _input.text.isNotEmpty) return;
       _input.value = TextEditingValue(
-        text: draft,
-        selection: TextSelection.collapsed(offset: draft.length),
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
       );
       setState(() => _composerHasText = true);
     } catch (_) {
@@ -456,11 +460,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             ),
             // « Joindre un fichier » retiré à la demande du propriétaire (01/12/2026) : photos et vidéos suffisent.
             ListTile(
-              leading: const Icon(Icons.location_on_outlined, color: ZColors.primary),
-              title: Text(sheetContext.s.chatLocationAction),
-              onTap: () => Navigator.of(sheetContext).pop('location'),
-            ),
-            ListTile(
               leading: const Icon(Icons.gif_box_outlined, color: ZColors.primary),
               title: Text(sheetContext.s.chatAnimatedStickerAction),
               subtitle: Text(sheetContext.s.chatAnimatedStickerHint),
@@ -480,9 +479,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         break;
       case 'animated':
         await _showAnimatedStickerPicker();
-        break;
-      case 'location':
-        await _shareLocation();
         break;
     }
   }
@@ -522,63 +518,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (file != null && mounted) await _stageAttachment(file.path, file.name);
     } catch (error) {
       if (mounted) showZayaSnack(context, friendlyError(error), error: true);
-    }
-  }
-
-  Future<void> _shareLocation() async {
-    if (widget.ended || _sending || _voiceSending) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        icon: const Icon(Icons.location_on_outlined, color: ZColors.primary, size: 34),
-        title: Text(dialogContext.s.chatLocationConsentTitle),
-        content: Text(dialogContext.s.chatLocationConsentBody(widget.match.displayName)),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: Text(dialogContext.s.cancel)),
-          FilledButton.icon(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            icon: const Icon(Icons.send_rounded),
-            label: Text(dialogContext.s.chatLocationAction),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-
-    setState(() => _sending = true);
-    try {
-      if (!await Geolocator.isLocationServiceEnabled()) {
-        await Geolocator.openLocationSettings();
-        if (mounted) showZayaSnack(context, context.s.chatLocationPermissionRequired, error: true);
-        return;
-      }
-
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
-        if (permission == LocationPermission.deniedForever) await Geolocator.openAppSettings();
-        if (mounted) showZayaSnack(context, context.s.chatLocationPermissionRequired, error: true);
-        return;
-      }
-
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 20)),
-      );
-      if (!mounted) return;
-      final result = await Session.read(
-        context,
-      ).repo.sendChatLocation(widget.match.matchId, position.latitude, position.longitude);
-      if (!mounted) return;
-      if (result.isActiveLimit) {
-        await _showActiveLimit(result.activeLimit!);
-      } else {
-        showZayaSnack(context, context.s.chatLocationShared);
-        _scrollToLatest();
-      }
-    } catch (_) {
-      if (mounted) showZayaSnack(context, context.s.chatLocationUnavailable, error: true);
-    } finally {
-      if (mounted) setState(() => _sending = false);
     }
   }
 
@@ -627,7 +566,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         await _showActiveLimit(result.activeLimit!);
       } else {
         setState(() => _pendingAttachment = null);
-        if (!Session.read(context).repo.isDemo) showZayaSnack(context, context.s.chatMediaPending);
+        showZayaSnack(context, context.s.chatMediaSent);
         _scrollToLatest();
       }
     } catch (error) {
@@ -831,7 +770,46 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       await _showCallsInactive();
       return;
     }
-    await Navigator.of(context).push(zRoute<void>(LiveKitCallScreen(match: widget.match, video: video)));
+    if (!_callsUnlocked) {
+      showZayaSnack(context, context.s.callUnlockRequired);
+      return;
+    }
+    await Navigator.of(context).push(liveCallRoute(LiveKitCallScreen(match: widget.match, video: video)));
+  }
+
+  bool _canCallWithMessages(List<ChatMessage> messages) {
+    final me = Session.read(context).repo.userId;
+    if (me == null || widget.match.userId.isEmpty) return false;
+    final configured = Session.read(context).publicConfigCache['calls_unlock_messages_per_member'];
+    final threshold = configured is num ? configured.toInt().clamp(1, 20) : 2;
+    var mine = 0;
+    var theirs = 0;
+    for (final message in messages) {
+      if (message.kind == 'call' || message.unsent) continue;
+      if (message.senderId == me) {
+        mine++;
+      } else if (message.senderId == widget.match.userId) {
+        theirs++;
+      }
+    }
+    return mine >= threshold && theirs >= threshold;
+  }
+
+  void _syncCallsUnlocked(bool unlocked) {
+    if (_callsUnlocked == unlocked) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _callsUnlocked == unlocked) return;
+      _callsUnlockedBannerTimer?.cancel();
+      setState(() {
+        _callsUnlocked = unlocked;
+        _showCallsUnlockedBanner = unlocked;
+      });
+      if (unlocked) {
+        _callsUnlockedBannerTimer = Timer(const Duration(seconds: 8), () {
+          if (mounted) setState(() => _showCallsUnlockedBanner = false);
+        });
+      }
+    });
   }
 
   Widget _composerAction({
@@ -864,6 +842,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _stopTyping();
     _typingSubscription?.cancel();
     _otherTypingTimeout?.cancel();
+    _callsUnlockedBannerTimer?.cancel();
     _draftSaveTimer?.cancel();
     _recordTimer?.cancel();
     if (_recording) unawaited(_recorder.cancel());
@@ -1374,6 +1353,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ),
                 ),
               ),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 250),
+              child: _showCallsUnlockedBanner &&
+                      _callsUnlocked &&
+                      !widget.ended &&
+                      Session.read(context).publicConfigCache['calls_enabled'] == true
+                  ? Padding(
+                      key: const ValueKey<String>('calls-unlocked'),
+                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                      child: InfoBanner(icon: Icons.call_rounded, text: context.s.chatCallsUnlocked),
+                    )
+                  : const SizedBox.shrink(key: ValueKey<String>('calls-unlocked-hidden')),
+            ),
             if (_searchOpen)
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
@@ -1407,6 +1399,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   }
                   final recus = snapshot.data;
                   if (recus == null) return const Center(child: CircularProgressIndicator());
+                  _syncCallsUnlocked(_canCallWithMessages(recus));
                   final query = _searchQuery.trim().toLowerCase();
                   final items = chronologique(
                     recus,
@@ -1433,7 +1426,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     _unreadResolved = true;
                     _initialIds.addAll(recus.map((m) => m.id));
                     for (final m in chronologique(recus)) {
-                      if (m.senderId != myId && m.readAt == null && !m.unsent) {
+                      if (m.senderId != myId && m.readAt == null && !m.unsent && m.kind != 'call') {
                         _firstUnreadId = m.id;
                         break;
                       }
@@ -1470,6 +1463,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                 if (ligne is _NonLus) return ligne;
                                 final message = ligne as ChatMessage;
                                 final mine = message.senderId == myId;
+                                if (message.kind == 'call') {
+                                  return _CallHistoryRow(message: message, mine: mine);
+                                }
                                 final cited = message.replyToId == null ? null : byId[message.replyToId];
                                 final bubble = _Bubble(
                                   message: message,
@@ -2689,4 +2685,48 @@ class _MaskedPhone extends StatelessWidget {
       ),
     ),
   );
+}
+
+class _CallHistoryRow extends StatelessWidget {
+  const _CallHistoryRow({required this.message, required this.mine});
+  final ChatMessage message;
+  final bool mine;
+
+  @override
+  Widget build(BuildContext context) {
+    final mode = message.callType == 'video' ? context.s.callHistoryVideo : context.s.callHistoryAudio;
+    final status = switch (message.callStatus) {
+      'missed' => context.s.callHistoryMissed,
+      'declined' => context.s.callHistoryDeclined,
+      'cancelled' => context.s.callHistoryCancelled,
+      _ => context.s.callHistoryCompleted,
+    };
+    final seconds = message.callDurationSeconds;
+    final duration = seconds == null || seconds <= 0
+        ? ''
+        : '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
+    return Center(
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(color: ZColors.fill, borderRadius: BorderRadius.circular(14)),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(mine ? Icons.call_made_rounded : Icons.call_received_rounded, size: 17, color: ZColors.primary),
+            const SizedBox(width: 7),
+            Text(
+              '$mode · $status${duration.isEmpty ? '' : ' · ${context.s.callHistoryDuration(duration)}'}',
+              style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: ZColors.ink2),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '${message.createdAt.toLocal().hour.toString().padLeft(2, '0')}:${message.createdAt.toLocal().minute.toString().padLeft(2, '0')}',
+              style: GoogleFonts.inter(fontSize: 10, color: ZColors.muted),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

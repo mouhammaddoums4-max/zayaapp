@@ -50,7 +50,18 @@ class _NotificationsScreenState extends State<NotificationsScreen> with WidgetsB
     if (widget.service == null) {
       _live = Session.read(context).signals.listen((kind) {
         if (mounted &&
-            const {'like', 'flower', 'match', 'message', 'visit', 'premium', 'verification', 'call', 'call_update'}
+            const {
+                  'like',
+                  'flower',
+                  'match',
+                  'message',
+                  'visit',
+                  'premium',
+                  'verification',
+                  'call',
+                  'call_update',
+                  'birthday',
+                }
                 .contains(kind)) {
           _reload();
         }
@@ -211,7 +222,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> with WidgetsB
       await IncomingCalls.instance.openFromHistory(context, n.entityId!);
       return;
     }
-    if ((n.kind == 'message' || n.kind == 'match') && n.entityId != null) {
+    if ((n.kind == 'message' || n.kind == 'match' || n.kind == 'birthday') && n.entityId != null) {
       try {
         final session = Session.read(context);
         final matches = session.matchesCache ?? await session.repo.matches();
@@ -373,7 +384,7 @@ class _NotificationTile extends StatelessWidget {
     final s = context.s;
     final (IconData memberIcon, String memberText) = switch (item.kind) {
       'flower' => (
-          Icons.local_florist_rounded,
+          Icons.volunteer_activism_rounded,
           item.sourceName == null
               ? s.flowerComplimentReceivedTitle
               : '${s.flowerComplimentReceivedTitle} : ${item.sourceName}',
@@ -395,6 +406,7 @@ class _NotificationTile extends StatelessWidget {
           item.callType == 'video' ? Icons.videocam_rounded : Icons.call_rounded,
           s.notifCall(item.sourceName, video: item.callType == 'video', missed: _missedCall(item))
         ),
+      'birthday' => (Icons.cake_rounded, s.notifBirthday(item.count)),
       'verification' => (Icons.verified_rounded, s.notifVerifiedProfile),
       _ => (Icons.workspace_premium_rounded, s.notifPremium),
     };
@@ -488,7 +500,7 @@ class NotificationAvatar extends StatelessWidget {
   (Color, Color) get _colors {
     if (item.system) return (ZColors.ink, ZColors.fill);
     return switch (item.kind) {
-      'like' || 'flower' || 'match' => (ZColors.brand, ZColors.brandSoft),
+      'like' || 'flower' || 'match' || 'birthday' => (ZColors.brand, ZColors.brandSoft),
       'verification' => (ZColors.verified, ZColors.verified.withValues(alpha: 0.12)),
       'premium' => (ZColors.premium, ZColors.premium.withValues(alpha: 0.14)),
       'call' => const {'missed', 'cancelled', 'declined'}.contains(item.callStatus)
