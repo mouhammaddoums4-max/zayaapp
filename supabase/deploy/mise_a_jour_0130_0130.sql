@@ -1,4 +1,4 @@
--- ZAYA — MISE À JOUR : migration 0125 (photos publiées sans modération, contrôle caméra conservé).
+-- ZAYA — MISE À JOUR : migration 0130 (photos publiées sans modération, contrôle caméra conservé).
 -- FICHIER GÉNÉRÉ par supabase/deploy/build_mise_a_jour.mjs : ne pas le modifier à la main.
 --
 -- Utilisation : Supabase > SQL Editor > New query, coller TOUT le contenu, puis « Run ».
@@ -12,14 +12,14 @@ begin
   if not exists (select 1 from pg_trigger where tgname = 'photos_zz_require_admin_review_trg') then raise exception 'La migration 0089 (garde des photos) doit d''abord être appliquée.'; end if;
 end $zaya$;
 
--- ═════════════════════════════ 0125_photos_publiees_sans_moderation.sql
+-- ═════════════════════════════ 0130_photos_publiees_sans_moderation.sql
 do $zaya$
 begin
   if exists (select 1 from public.app_config where key = 'photo_auto_publish' and value = 'true'::jsonb) and exists (select 1 from pg_trigger where tgname = 'photos_after_change_trg' and (tgtype & 4) <> 0) then
-    raise notice '0125_photos_publiees_sans_moderation : déjà présente, ignorée';
+    raise notice '0130_photos_publiees_sans_moderation : déjà présente, ignorée';
   else
-    execute $m0125$
--- 0125 : photos publiées sans modération (décision du propriétaire du 02/12/2026 : « les photos sont automatiquement
+    execute $m0130$
+-- 0130 (appliquée en ligne le 02/12/2026 sous le numéro 0125) : photos publiées sans modération (décision du propriétaire du 02/12/2026 : « les photos sont automatiquement
 -- validées, pas de vérification »). Le contrôle de présence par caméra à l'inscription est CONSERVÉ (0099) :
 -- un profil devient visible dès qu'il a passé ce contrôle et compte au moins min_profile_photos photos.
 --
@@ -32,7 +32,7 @@ begin
 
 update public.app_config
    set value = 'true'::jsonb,
-       description = 'Les photos de profil sont publiées dès l’envoi, sans examen par l’équipe (0125)'
+       description = 'Les photos de profil sont publiées dès l’envoi, sans examen par l’équipe (0130)'
  where key = 'photo_auto_publish';
 
 create or replace function public.photos_require_admin_review() returns trigger
@@ -69,11 +69,11 @@ begin
   perform set_config('zaya.internal', '0', true);
   if v_count > 0 then
     perform public.write_audit('photo.auto_published_backlog', 'profile_photos', null, null,
-      jsonb_build_object('photos', v_count), 'Décision du propriétaire : photos publiées sans modération (0125)');
+      jsonb_build_object('photos', v_count), 'Décision du propriétaire : photos publiées sans modération (0130)');
   end if;
 end $$;
-$m0125$;
-    raise notice '0125_photos_publiees_sans_moderation : appliquée';
+$m0130$;
+    raise notice '0130_photos_publiees_sans_moderation : appliquée';
   end if;
 end $zaya$;
 

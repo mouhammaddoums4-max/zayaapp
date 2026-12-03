@@ -13397,8 +13397,8 @@ grant execute on function public.djomy_create_credit_order(uuid, text) to servic
 revoke execute on function public.credit_store(), public.spend_credits(text) from public, anon;
 grant execute on function public.credit_store(), public.spend_credits(text) to authenticated;
 
--- ════════════════════════ 0125_photos_publiees_sans_moderation.sql
--- 0125 : photos publiées sans modération (décision du propriétaire du 02/12/2026 : « les photos sont automatiquement
+-- ════════════════════════ 0130_photos_publiees_sans_moderation.sql
+-- 0130 (appliquée en ligne le 02/12/2026 sous le numéro 0125) : photos publiées sans modération (décision du propriétaire du 02/12/2026 : « les photos sont automatiquement
 -- validées, pas de vérification »). Le contrôle de présence par caméra à l'inscription est CONSERVÉ (0099) :
 -- un profil devient visible dès qu'il a passé ce contrôle et compte au moins min_profile_photos photos.
 --
@@ -13411,7 +13411,7 @@ grant execute on function public.credit_store(), public.spend_credits(text) to a
 
 update public.app_config
    set value = 'true'::jsonb,
-       description = 'Les photos de profil sont publiées dès l’envoi, sans examen par l’équipe (0125)'
+       description = 'Les photos de profil sont publiées dès l’envoi, sans examen par l’équipe (0130)'
  where key = 'photo_auto_publish';
 
 create or replace function public.photos_require_admin_review() returns trigger
@@ -13448,7 +13448,7 @@ begin
   perform set_config('zaya.internal', '0', true);
   if v_count > 0 then
     perform public.write_audit('photo.auto_published_backlog', 'profile_photos', null, null,
-      jsonb_build_object('photos', v_count), 'Décision du propriétaire : photos publiées sans modération (0125)');
+      jsonb_build_object('photos', v_count), 'Décision du propriétaire : photos publiées sans modération (0130)');
   end if;
 end $$;
 

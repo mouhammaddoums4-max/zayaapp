@@ -210,7 +210,7 @@ await test("un membre peut mettre son profil en pause mais pas lever une suspens
   await fails(as(U.fatou, `update profiles set status = 'active' where id = $1`, [U.fatou]), /STATUS_CHANGE_NOT_ALLOWED/);
   await db.query(`update profiles set status = 'active' where id = $1`, [U.fatou]);
 });
-await test("photo publiée à l'envoi (0125) ; un membre ne change jamais lui-même l'état d'une photo", async () => {
+await test("photo publiée à l'envoi (0130) ; un membre ne change jamais lui-même l'état d'une photo", async () => {
   // Décision du 02/12/2026 : plus de modération préalable. Le membre ne choisit pas l'état : il est fixé par le serveur.
   await as(U.paul, `insert into profile_photos (user_id, storage_path, position, moderation) values ($1, 'x/p9.jpg', 9, 'rejected')`, [U.paul]);
   try {
@@ -595,7 +595,7 @@ await test("décision de vérification réservée au staff ; elle n'approuve jam
   // Demande héritée d'une ancienne version de l'application, avec une photo encore en attente.
   const req = (await db.query(`insert into verification_requests (user_id, selfie_path) values ($1, $2) returning id`,
     [U.paul, `${U.paul}/selfie-1.jpg`])).rows[0].id;
-  // Photo restée en attente (avant 0125, ou validation préalable rétablie par l'interrupteur photo_auto_publish).
+  // Photo restée en attente (avant 0130, ou validation préalable rétablie par l'interrupteur photo_auto_publish).
   await internal(`insert into profile_photos (user_id, storage_path, position, moderation) values ($1, 'x/attente.jpg', 5, 'pending')`,
     [U.paul]);
   try {
@@ -747,7 +747,7 @@ await test('valider les demandes d’essai : seulement les numéros listés, au 
          values ($1, 'Essai', '1995-05-05', $2, $3, 'GN', (select id from cities limit 1), 'active', true, 'pending')`,
         [id, gender, gender === 'homme' ? 'femme' : 'homme'],
       );
-      // Photos restées en attente (comptes créés avant 0125) : le script ne doit jamais les approuver.
+      // Photos restées en attente (comptes créés avant 0130) : le script ne doit jamais les approuver.
       for (let i = 0; i < 3; i++) {
         await internal(`insert into profile_photos (user_id, storage_path, position, moderation) values ($1, $2, $3, 'pending')`,
           [id, `${id}/p${i}.jpg`, i]);

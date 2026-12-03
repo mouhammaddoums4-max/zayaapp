@@ -56,7 +56,7 @@ export async function contentTests({ db, test, assert, as, fails, U }) {
     assert(v.max_profile_photos === 6 && String(v.invite_url).startsWith('https://'), JSON.stringify(v));
   });
 
-  await test('photos publiées dès l’envoi (0125) ; l’équipe peut encore en retirer une, motif et trace exigés', async () => {
+  await test('photos publiées dès l’envoi (0130) ; l’équipe peut encore en retirer une, motif et trace exigés', async () => {
     const id = '00000000-0000-0000-0000-0000000000c6';
     await as(id, `delete from profile_photos where storage_path = $1`, [`${id}/p4.jpg`]);
     await as(id, `insert into profile_photos (user_id, storage_path, position, moderation) values ($1, $2, 4, 'rejected')`,
