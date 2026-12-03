@@ -180,7 +180,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
               _Step(
                 number: 2,
                 done: me.presenceCheckedAt != null,
-                title: 'Confirmez votre présence en direct',
+                title: me.presenceCheckedAt != null ? 'Profil vérifié' : 'Confirmez votre présence en direct',
                 text:
                     'La caméra frontale détecte localement un visage et vérifie qu’il suit la consigne. '
                     'Aucune vidéo, mesure faciale ni photo de selfie n’est envoyée. '
@@ -202,10 +202,8 @@ class _VerificationScreenState extends State<VerificationScreen> {
                       ),
                     const SizedBox(height: 6),
                     GradientButton(
-                      label: me.isVerified
-                          ? 'Profil validé'
-                          : me.presenceCheckedAt != null
-                          ? 'Photos en attente de validation'
+                      label: me.isVerified || me.presenceCheckedAt != null
+                          ? 'Profil vérifié'
                           : 'Lancer le contrôle caméra',
                       icon: Icons.photo_camera_outlined,
                       busy: _busy,

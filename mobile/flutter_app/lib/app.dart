@@ -470,9 +470,14 @@ class _ZayaAppState extends State<ZayaApp> with WidgetsBindingObserver {
             builder: (context, child) => ListenableBuilder(
               listenable: _session,
               builder: (context, _) {
-                final media = MediaQuery.of(context);
+                // Toutes les tailles de téléphone (03/12/2026) : la taille du texte choisie dans le téléphone est
+                // respectée mais bornée (0,85 à 1,3) pour que les écrans ne débordent pas sur les petits modèles.
+                final system = MediaQuery.of(context);
+                final media = system.copyWith(
+                  textScaler: system.textScaler.clamp(minScaleFactor: 0.85, maxScaleFactor: 1.3),
+                );
                 final band = media.viewPadding.bottom;
-                final app = AppLockGate(
+                Widget app = AppLockGate(
                   signedIn: _session.me != null && _session.me!.status != 'draft',
                   onForgot: () async {
                     await AppLock.instance.disable();
@@ -480,7 +485,24 @@ class _ZayaAppState extends State<ZayaApp> with WidgetsBindingObserver {
                   },
                   child: child ?? const SizedBox.shrink(),
                 );
-                if (band <= 0) return app;
+                // Écran large (téléphone pliable ouvert, tablette) : l'application garde sa mise en page de
+                // téléphone dans une colonne centrée de 600 au plus, sur le fond des pages.
+                const maxWidth = 600.0;
+                if (media.size.width > maxWidth + 40) {
+                  app = ColoredBox(
+                    color: ZColors.sand,
+                    child: Center(
+                      child: SizedBox(
+                        width: maxWidth,
+                        child: MediaQuery(
+                          data: media.copyWith(size: Size(maxWidth, media.size.height)),
+                          child: ClipRect(child: app),
+                        ),
+                      ),
+                    ),
+                  );
+                }
+                if (band <= 0) return MediaQuery(data: media, child: app);
                 return Column(
                   children: [
                     Expanded(
@@ -516,8 +538,49 @@ class _ZayaAppState extends State<ZayaApp> with WidgetsBindingObserver {
 }
 
 /// Aiguillage : chargement → accueil / inscription → application (ou écran de compte restreint).
-class _RootGate extends StatelessWidget {
+class _RootGate extends StatefulWidget {
   const _RootGate();
+
+  @override
+  State<_RootGate> createState() => _RootGateState();
+}
+
+/// Sortie du plein écran sans décalage (03/12/2026, « après le load l'écran décale un peu ») : quand on passe du
+/// chargement (barre du téléphone cachée) à un écran ordinaire, la barre revient d'abord ; l'écran suivant n'est
+/// affiché qu'une fois les marges du téléphone stabilisées (changement de mesures reçu, ou 700 ms au plus). Pendant
+/// ce court instant, le chargement reste à l'écran, ancré sur la hauteur de l'écran : rien ne bouge.
+class _RootGateState extends State<_RootGate> with WidgetsBindingObserver {
+  Widget? _shown;
+  bool _waitingBars = false;
+  Timer? _barsTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _barsTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeMetrics() {
+    // Les marges viennent de changer : une petite marge de sécurité, puis l'écran suivant apparaît.
+    if (_waitingBars) _settleAfter(const Duration(milliseconds: 120));
+  }
+
+  void _settleAfter(Duration delay) {
+    _barsTimer?.cancel();
+    _barsTimer = Timer(delay, () {
+      if (mounted && _waitingBars) setState(() => _waitingBars = false);
+    });
+  }
+
+  static bool _fullScreen(Widget? page) => page is WelcomeScreen || page is _ReturningMemberLoading;
 
   @override
   Widget build(BuildContext context) {
@@ -543,8 +606,24 @@ class _RootGate extends StatelessWidget {
         page = const HomeShell();
       }
     }
-    // Écran ordinaire : les barres du téléphone reviennent tout de suite (voir ZSystemBars.releaseAll).
-    if (page is! WelcomeScreen && page is! _ReturningMemberLoading) ZSystemBars.releaseAll();
+    // Écran ordinaire : les barres du téléphone reviennent tout de suite (voir ZSystemBars.releaseAll). Si elles
+    // étaient cachées, le plein écran précédent reste affiché le temps que les marges se stabilisent.
+    if (!_fullScreen(page)) {
+      final wasImmersive = ZSystemBars.immersive;
+      ZSystemBars.releaseAll();
+      if (wasImmersive && _fullScreen(_shown) && !_waitingBars) {
+        _waitingBars = true;
+        _settleAfter(const Duration(milliseconds: 700));
+      }
+    }
+    final Widget visible;
+    if (_waitingBars && _fullScreen(_shown) && !_fullScreen(page)) {
+      visible = _shown!;
+    } else {
+      _waitingBars = false;
+      visible = page;
+      _shown = page;
+    }
     // Fondu enchaîné : l'ancien écran s'efface d'abord, le nouveau n'apparaît qu'ensuite, une fois les marges du
     // téléphone stabilisées. Plus de décalage visible à l'ouverture.
     return AnimatedSwitcher(
@@ -556,7 +635,7 @@ class _RootGate extends StatelessWidget {
         ),
         child: child,
       ),
-      child: KeyedSubtree(key: ValueKey<Type>(page.runtimeType), child: page),
+      child: KeyedSubtree(key: ValueKey<Type>(visible.runtimeType), child: visible),
     );
   }
 }
@@ -580,6 +659,9 @@ class _ReturningMemberLoadingState extends State<_ReturningMemberLoading> with S
     super.initState();
     // Plein écran complet pendant le chargement : barre de navigation du téléphone cachée (voir ZSystemBars).
     ZSystemBars.hold();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) zNavBand.value = _bandColor;
+    });
   }
 
   @override
@@ -596,8 +678,12 @@ class _ReturningMemberLoadingState extends State<_ReturningMemberLoading> with S
   void dispose() {
     _beat.dispose();
     ZSystemBars.release();
+    if (zNavBand.value == _bandColor) zNavBand.value = null;
     super.dispose();
   }
+
+  /// Couleur du bas du dégradé : la bande sous les boutons du téléphone s'y fond quand la barre revient.
+  static const _bandColor = ZColors.gradientEnd;
 
   /// Double battement (fort puis léger), puis repos : 0 → 1 → 0 sur chaque cycle.
   static double _pulse(double t) {
@@ -625,7 +711,12 @@ class _ReturningMemberLoadingState extends State<_ReturningMemberLoading> with S
             fit: StackFit.expand,
             children: [
               const Positioned.fill(child: ZHeartBubbles(count: 10)),
-              Center(
+              // Ancré sur la hauteur de l'écran (et non sur la place restante) : quand la barre du téléphone revient,
+              // le cœur et le nom ne bougent pas d'un pixel.
+              Positioned(
+                top: MediaQuery.sizeOf(context).height / 2 - 130,
+                left: 0,
+                right: 0,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -708,7 +799,7 @@ class _ReturningMemberLoadingState extends State<_ReturningMemberLoading> with S
               Positioned(
                 left: 12,
                 right: 12,
-                bottom: 18,
+                top: MediaQuery.sizeOf(context).height * 0.9,
                 child: Text(
                   'Powered by Nexa Group',
                   textAlign: TextAlign.center,

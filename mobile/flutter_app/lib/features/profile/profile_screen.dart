@@ -270,11 +270,9 @@ class ProfileScreen extends StatelessWidget {
                   action: ZPill(
                     label: me.isPremium ? 'Régler mes filtres' : 'Débloquer avec Premium',
                     color: ZColors.gold,
-                    onTap: () =>
-                        me.isPremium ? _openPreferences(context, more: true) : _push(context, const PremiumScreen()),
+                    onTap: () => me.isPremium ? _openPreferences(context) : _push(context, const PremiumScreen()),
                   ),
-                  onTap: () =>
-                      me.isPremium ? _openPreferences(context, more: true) : _push(context, const PremiumScreen()),
+                  onTap: () => me.isPremium ? _openPreferences(context) : _push(context, const PremiumScreen()),
                 ),
               ],
             ),
@@ -329,7 +327,7 @@ class ProfileScreen extends StatelessWidget {
 
   static String _verificationLabel(MyProfile me) => switch (me.verificationStatus) {
     'approved' => 'Profil validé',
-    'pending' when me.presenceCheckedAt != null => 'Photos en attente de validation',
+    'pending' when me.presenceCheckedAt != null => 'Profil vérifié',
     'pending' => 'Contrôle de présence à terminer',
     'more_info_required' => 'Informations complémentaires demandées',
     'rejected' => 'Contrôle refusé — vous pouvez réessayer',

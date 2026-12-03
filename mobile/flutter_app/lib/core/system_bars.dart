@@ -42,6 +42,9 @@ class ZSystemBars {
     _apply();
   }
 
+  /// Vrai tant que les barres du téléphone sont cachées (mode immersif appliqué).
+  static bool get immersive => _applied == SystemUiMode.immersiveSticky;
+
   static void hold() {
     _holds++;
     _apply();
