@@ -41,6 +41,7 @@ const marqueurs = {
   '0087_notification_preferences': `to_regclass('public.member_notification_preferences') is not null`,
   '0141_notification_preferences_all_events': `position('flower' in pg_get_functiondef('public.save_my_notification_preferences(boolean,jsonb)'::regprocedure)) > 0
     and position('call' in pg_get_functiondef('public.save_my_notification_preferences(boolean,jsonb)'::regprocedure)) > 0`,
+  '0142_foyer_member_circles': `to_regprocedure('public.foyer_members(integer)') is not null`,
   '0088_community_bootstrap': `exists (select 1 from public.app_config where key = 'community_enabled' and value = 'true'::jsonb)
     and exists (select 1 from public.communities where slug = 'langues-regions')`,
   '0089_photos_validation_admin': `exists (select 1 from pg_trigger where tgname = 'photos_zz_require_admin_review_trg')
@@ -549,6 +550,16 @@ const lots = [
         `La migration 0087 (préférences de notifications) doit d'abord etre appliquee.`],
     ],
     migrations: ['0141_notification_preferences_all_events'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0142_0142.sql',
+    titre: 'migration 0142 (membres visibles du Foyer)',
+    prealable: [
+      [`to_regprocedure('public.community_guard(boolean)') is null or to_regprocedure('public.is_discoverable(uuid)') is null`,
+        `Les migrations 0006 et 0127 (Foyer et visibilité des profils) doivent d'abord être appliquées.`],
+    ],
+    migrations: ['0142_foyer_member_circles'],
     apres: [],
   },
 ];

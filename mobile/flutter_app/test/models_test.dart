@@ -2,6 +2,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zaya/data/models.dart';
 
 void main() {
+  test('lecture d’un membre public du Foyer', () {
+    final member = FoyerMember.fromRow({
+      'id': 'member-id',
+      'display_name': 'Awa Diallo',
+      'is_verified': true,
+      'photo_path': 'member/photo.jpg',
+    });
+    expect(member.id, 'member-id');
+    expect(member.displayName, 'Awa Diallo');
+    expect(member.isVerified, isTrue);
+    expect(member.photoPath, 'member/photo.jpg');
+  });
+
   group('Contrôle de majorité', () {
     final today = DateTime(2026, 11, 16);
 

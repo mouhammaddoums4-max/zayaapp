@@ -453,3 +453,11 @@ Décisions du propriétaire (02/12/2026) : packs 1 crédit = 5 000 GNF ; 5 créd
 - Notifications : les réglages incluent maintenant Compliments et Appels en français et en anglais. La migration 0141 accepte les préférences de ces deux types, ajoute leur activation par défaut et garde les anciennes versions clientes compatibles.
 - Vérifié : lecture statique des changements et `git diff --check` sans erreur de contenu.
 - Non vérifié : les tests Flutter/analyse sont restés bloqués pendant leur démarrage dans cet environnement ; la migration 0141 n’a pas été appliquée car `npx` ne répondait pas. L’envoi FCM réel reste à tester sur appareil avec des identifiants Firebase Admin valides ; l’historique du lot signale que la configuration Firebase actuelle empêche cette vérification.
+
+### Visibilité des membres du Foyer et comparatif Premium — 07/12/2026
+
+- Diagnostic production en lecture seule : le Foyer est activé et `community_feed` est accessible. Trois profils sont actifs, deux ont une photo approuvée, mais le fil ne contient qu’une publication d’un seul auteur. La rangée circulaire était construite uniquement à partir des auteurs de publications contenant un média : les autres membres ne pouvaient donc pas apparaître.
+- Correctif préparé : RPC `foyer_members` qui renvoie seulement les profils découvrables avec une photo approuvée publique, en appliquant blocage et incognito ; les cercles affichent ces membres et ouvrent leur profil lorsqu’ils n’ont pas de publication média. Migration 0142 et paquet SQL généré. Son application au projet production est en attente d’une autorisation explicite pour cette nouvelle migration.
+- Premium : le tableau « Comparer les avantages » est affiché directement, sans liste déroulante.
+- Vérifié : 24 tests ciblés modèles/notifications passent ; `node --check` et `git diff --check` passent.
+- Non vérifié : la livraison de la nouvelle APK et le comportement du RPC 0142 en ligne attendent la fin du build et l’autorisation de migration, respectivement.

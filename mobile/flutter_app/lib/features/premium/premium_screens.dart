@@ -734,7 +734,7 @@ class _CtaBar extends StatelessWidget {
   );
 }
 
-/// Comparatif Gratuit / Premium, replié par défaut, sur le fond prune.
+/// Comparatif Gratuit / Premium, toujours visible sur le fond prune.
 class _CompareTable extends StatelessWidget {
   const _CompareTable({required this.rows});
   final List<(String, bool, bool)> rows;
@@ -745,59 +745,58 @@ class _CompareTable extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     clipBehavior: Clip.antiAlias,
     decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.06), borderRadius: BorderRadius.circular(22)),
-    child: Theme(
-      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-      child: ExpansionTile(
-        iconColor: Colors.white,
-        collapsedIconColor: Colors.white,
-        title: Text(
-          context.s.premiumCompareTitle,
-          style: GoogleFonts.sora(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white),
+    padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            context.s.premiumCompareTitle,
+            style: GoogleFonts.sora(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white),
+          ),
         ),
-        childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-        children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            children: [
+              const Expanded(child: SizedBox.shrink()),
+              SizedBox(
+                width: 64,
+                child: Center(child: Text('Gratuit', style: _head(Colors.white.withValues(alpha: 0.6)))),
+              ),
+              SizedBox(
+                width: 72,
+                child: Center(child: Text('Premium', style: _head(_Gold.light))),
+              ),
+            ],
+          ),
+        ),
+        for (final row in rows) ...[
+          Divider(height: 1, color: Colors.white.withValues(alpha: 0.1)),
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
+            padding: const EdgeInsets.symmetric(vertical: 10),
             child: Row(
               children: [
-                const Expanded(child: SizedBox.shrink()),
+                Expanded(
+                  child: Text(
+                    row.$1,
+                    style: GoogleFonts.inter(fontSize: 13.5, color: Colors.white.withValues(alpha: 0.85)),
+                  ),
+                ),
                 SizedBox(
                   width: 64,
-                  child: Center(child: Text('Gratuit', style: _head(Colors.white.withValues(alpha: 0.6)))),
+                  child: _Mark(included: row.$2, color: const Color(0xFF3CC891)),
                 ),
                 SizedBox(
                   width: 72,
-                  child: Center(child: Text('Premium', style: _head(_Gold.light))),
+                  child: _Mark(included: row.$3, color: _Gold.light),
                 ),
               ],
             ),
           ),
-          for (final row in rows) ...[
-            Divider(height: 1, color: Colors.white.withValues(alpha: 0.1)),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      row.$1,
-                      style: GoogleFonts.inter(fontSize: 13.5, color: Colors.white.withValues(alpha: 0.85)),
-                    ),
-                  ),
-                  SizedBox(
-                    width: 64,
-                    child: _Mark(included: row.$2, color: const Color(0xFF3CC891)),
-                  ),
-                  SizedBox(
-                    width: 72,
-                    child: _Mark(included: row.$3, color: _Gold.light),
-                  ),
-                ],
-              ),
-            ),
-          ],
         ],
-      ),
+      ],
     ),
   );
 }

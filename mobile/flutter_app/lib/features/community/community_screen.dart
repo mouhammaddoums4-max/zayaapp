@@ -9,15 +9,14 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/models.dart';
 import '../ads/feed_ads.dart';
+import '../discovery/profile_detail_screen.dart';
 import '../discovery/profile_widgets.dart';
 import '../home/top_actions.dart';
-import 'communities_screen.dart';
 import 'community_media.dart';
 import 'community_widgets.dart';
 import 'compose_post_screen.dart';
 import 'post_detail_screen.dart';
 import 'saved_posts_screen.dart';
-
 
 /// Foyer, l'espace communauté de ZAYA (CDC V2.3 §2–3, V6.0 §26 ; demande du propriétaire du 02/12/2026) : les
 /// membres partagent conseils, idées et projets de mariage, posent leurs questions, commentent et réagissent.
@@ -37,6 +36,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   static const _pageSize = 20;
 
   List<Community> _communities = const <Community>[];
+  List<FoyerMember> _members = const <FoyerMember>[];
   List<CommunityPost> _posts = const <CommunityPost>[];
   bool _loading = true;
   bool _loadingMore = false;
@@ -83,11 +83,16 @@ class _CommunityScreenState extends State<CommunityScreen> {
       _error = null;
     });
     try {
-      final communities = await repo.communities();
-      final posts = await repo.communityFeed();
+      final communitiesFuture = repo.communities();
+      final postsFuture = repo.communityFeed();
+      final membersFuture = repo.foyerMembers().catchError((_) => <FoyerMember>[]);
+      final communities = await communitiesFuture;
+      final posts = await postsFuture;
+      final members = await membersFuture;
       if (!mounted || generation != _generation) return;
       setState(() {
         _communities = communities;
+        _members = members;
         _posts = posts;
         _media = const {};
         _hasMore = posts.length >= _pageSize;
@@ -142,9 +147,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
       setState(() => _posts = applyPostChange(_posts, target, change));
 
   Future<void> _compose() async {
-    final published = await Navigator.of(
-      context,
-    ).push<bool>(
+    final published = await Navigator.of(context).push<bool>(
       zRoute<bool>(
         ComposePostScreen(
           communities: _communities,
@@ -172,6 +175,10 @@ class _CommunityScreenState extends State<CommunityScreen> {
     } catch (_) {
       if (mounted) _apply(post, PostChange.removed());
     }
+  }
+
+  void _openMember(FoyerMember member) {
+    Navigator.of(context).push(zRoute<void>(ProfileDetailScreen(userId: member.id, name: member.displayName)));
   }
 
   @override
@@ -211,8 +218,10 @@ class _CommunityScreenState extends State<CommunityScreen> {
                   if (widget.asTab) ...[
                     SliverToBoxAdapter(
                       child: _StoryStrip(
+                        members: _members,
                         posts: _posts.where((post) => _media[post.id]?.isNotEmpty == true).toList(),
                         onOpen: _open,
+                        onOpenMember: _openMember,
                         onCreate: _compose,
                       ),
                     ),
@@ -315,69 +324,112 @@ class _FoyerTitle extends StatelessWidget {
   Widget build(BuildContext context) => const Text('Foyer');
 }
 
-/// Rangée circulaire du fil : chaque pastille ouvre une publication récente.
+/// Rangée circulaire : les membres visibles ne dépendent pas de la présence d'une publication.
 class _StoryStrip extends StatelessWidget {
-  const _StoryStrip({required this.posts, required this.onOpen, required this.onCreate});
+  const _StoryStrip({
+    required this.members,
+    required this.posts,
+    required this.onOpen,
+    required this.onOpenMember,
+    required this.onCreate,
+  });
+  final List<FoyerMember> members;
   final List<CommunityPost> posts;
   final ValueChanged<CommunityPost> onOpen;
+  final ValueChanged<FoyerMember> onOpenMember;
   final VoidCallback onCreate;
   @override
-  Widget build(BuildContext context) => SizedBox(height: 112, child: ListView(
-    scrollDirection: Axis.horizontal,
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-    children: [
-      _StoryBubble(
-        name: 'Créer',
-        onTap: onCreate,
-        own: true,
-        photoPath: Session.of(context).me?.mainPhotoPath,
-      ),
-      for (final post in _uniqueAuthors(posts).take(12))
-        _StoryBubble(name: post.authorName, onTap: () => onOpen(post), verified: post.authorVerified),
-    ],
-  ));
+  Widget build(BuildContext context) => SizedBox(
+    height: 112,
+    child: ListView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      children: [
+        _StoryBubble(name: 'Créer', onTap: onCreate, own: true, photoPath: Session.of(context).me?.mainPhotoPath),
+        for (final member in members.take(20))
+          _StoryBubble(
+            name: member.displayName,
+            photoPath: member.photoPath,
+            onTap: () {
+              final post = _postForMember(member);
+              if (post == null) {
+                onOpenMember(member);
+              } else {
+                onOpen(post);
+              }
+            },
+            verified: member.isVerified,
+          ),
+      ],
+    ),
+  );
 
-  List<CommunityPost> _uniqueAuthors(List<CommunityPost> items) {
-    final seen = <String>{};
-    return items.where((post) => seen.add(post.authorId)).toList();
-  }
+  CommunityPost? _postForMember(FoyerMember member) => posts.where((post) => post.authorId == member.id).firstOrNull;
 }
 
 class _StoryBubble extends StatelessWidget {
-  const _StoryBubble({required this.name, required this.onTap, this.own = false, this.verified = false, this.photoPath});
+  const _StoryBubble({
+    required this.name,
+    required this.onTap,
+    this.own = false,
+    this.verified = false,
+    this.photoPath,
+  });
   final String name;
   final VoidCallback onTap;
   final bool own;
   final bool verified;
   final String? photoPath;
   @override
-  Widget build(BuildContext context) => SizedBox(width: 82, child: InkWell(
-    onTap: onTap,
-    borderRadius: BorderRadius.circular(16),
-    child: Column(children: [
-      Stack(alignment: Alignment.bottomRight, children: [
-        Container(width: 68, height: 68, padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: ZColors.primary, width: 2.5)),
-          child: Stack(fit: StackFit.expand, children: [
-            RemoteAvatar(name: name, photoPath: photoPath, size: 62),
-            if (own) const Positioned(
-              right: 0,
-              bottom: 0,
-              child: CircleAvatar(
-                radius: 12,
-                backgroundColor: ZColors.primary,
-                child: Icon(Icons.add_rounded, color: Colors.white, size: 18),
+  Widget build(BuildContext context) => SizedBox(
+    width: 82,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Column(
+        children: [
+          Stack(
+            alignment: Alignment.bottomRight,
+            children: [
+              Container(
+                width: 68,
+                height: 68,
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: ZColors.primary, width: 2.5),
+                ),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    RemoteAvatar(name: name, photoPath: photoPath, size: 62),
+                    if (own)
+                      const Positioned(
+                        right: 0,
+                        bottom: 0,
+                        child: CircleAvatar(
+                          radius: 12,
+                          backgroundColor: ZColors.primary,
+                          child: Icon(Icons.add_rounded, color: Colors.white, size: 18),
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
-          ]),
-        ),
-        if (verified) const Positioned(right: 0, bottom: 0, child: VerifiedBadge(size: 18)),
-      ]),
-      const SizedBox(height: 5),
-      Text(own ? name : name.split(' ').first, maxLines: 1, overflow: TextOverflow.ellipsis,
-        style: GoogleFonts.inter(fontSize: 11.5, fontWeight: FontWeight.w600, color: ZColors.ink)),
-    ]),
-  ));
+              if (verified) const Positioned(right: 0, bottom: 0, child: VerifiedBadge(size: 18)),
+            ],
+          ),
+          const SizedBox(height: 5),
+          Text(
+            own ? name : name.split(' ').first,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.inter(fontSize: 11.5, fontWeight: FontWeight.w600, color: ZColors.ink),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _QuickComposer extends StatelessWidget {
@@ -386,24 +438,36 @@ class _QuickComposer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final me = Session.of(context).me;
-    return Padding(padding: const EdgeInsets.fromLTRB(16, 2, 16, 10), child: Material(
-      color: ZColors.primarySoft,
-      borderRadius: BorderRadius.circular(30),
-      child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(30), child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        child: Row(children: [
-          RemoteAvatar(name: me?.displayName ?? '', photoPath: me?.mainPhotoPath, size: 40),
-          const SizedBox(width: 10),
-          const Expanded(child: Text('Quoi de neuf ? Partagez votre moment…', maxLines: 1, overflow: TextOverflow.ellipsis)),
-          const SizedBox(width: 8),
-          const Icon(Icons.image_outlined, color: ZColors.primary, size: 22),
-          const SizedBox(width: 12),
-          const Icon(Icons.videocam_outlined, color: ZColors.primary, size: 22),
-        ]),
-      )),
-    ));
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+      child: Material(
+        color: ZColors.primarySoft,
+        borderRadius: BorderRadius.circular(30),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(30),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            child: Row(
+              children: [
+                RemoteAvatar(name: me?.displayName ?? '', photoPath: me?.mainPhotoPath, size: 40),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text('Quoi de neuf ? Partagez votre moment…', maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+                const SizedBox(width: 8),
+                const Icon(Icons.image_outlined, color: ZColors.primary, size: 22),
+                const SizedBox(width: 12),
+                const Icon(Icons.videocam_outlined, color: ZColors.primary, size: 22),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
+
 /// Bouton « Publier » flottant, au dégradé de la marque ; il reste au-dessus de la barre des onglets.
 class _PublishButton extends StatelessWidget {
   const _PublishButton({required this.onTap});
@@ -431,4 +495,3 @@ class _PublishButton extends StatelessWidget {
     ),
   );
 }
-

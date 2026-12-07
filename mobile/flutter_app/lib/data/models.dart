@@ -1379,6 +1379,23 @@ const communityNotifLabels = <String, String>{
   'none': 'Aucune',
 };
 
+/// Profil public compact utilisé pour les avatars du Foyer (identité et photo approuvée/public uniquement).
+class FoyerMember {
+  const FoyerMember({required this.id, required this.displayName, required this.isVerified, this.photoPath});
+
+  final String id;
+  final String displayName;
+  final bool isVerified;
+  final String? photoPath;
+
+  factory FoyerMember.fromRow(Map<String, dynamic> row) => FoyerMember(
+    id: row['id'] as String,
+    displayName: row['display_name'] as String? ?? '',
+    isVerified: row['is_verified'] == true,
+    photoPath: row['photo_path'] as String?,
+  );
+}
+
 class Community {
   const Community({
     required this.id,

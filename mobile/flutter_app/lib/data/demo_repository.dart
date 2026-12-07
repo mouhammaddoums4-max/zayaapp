@@ -1573,6 +1573,18 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   Future<List<Community>> communities() async => _community.communities();
 
   @override
+  Future<List<FoyerMember>> foyerMembers() async => (await discoveryFeed())
+      .map(
+        (profile) => FoyerMember(
+          id: profile.id,
+          displayName: profile.displayName,
+          isVerified: profile.isVerified,
+          photoPath: profile.photoPath,
+        ),
+      )
+      .toList(growable: false);
+
+  @override
   Future<void> joinCommunity(String communityId) async => _community.join(communityId);
 
   @override

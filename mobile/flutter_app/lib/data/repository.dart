@@ -261,6 +261,7 @@ abstract class ZayaRepository {
   // ── Communauté (CDC V2.3 §2, V6.0 §26). Les erreurs serveur arrivent sous forme de code :
   // COMMUNITY_DISABLED, VERIFICATION_REQUIRED, RATE_LIMITED, COMMENTS_DISABLED, POST_NOT_FOUND…
   Future<List<Community>> communities();
+  Future<List<FoyerMember>> foyerMembers();
   Future<void> joinCommunity(String communityId);
   Future<void> leaveCommunity(String communityId);
   Future<void> setCommunityNotifications(String communityId, String level);

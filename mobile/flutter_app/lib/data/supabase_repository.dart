@@ -1360,6 +1360,10 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
       _rows(await _db.rpc('list_communities')).map(Community.fromRow).toList();
 
   @override
+  Future<List<FoyerMember>> foyerMembers() async =>
+      _rows(await _db.rpc('foyer_members', params: {'p_limit': 20})).map(FoyerMember.fromRow).toList();
+
+  @override
   Future<void> joinCommunity(String communityId) async {
     await _db.rpc('join_community', params: {'p_community': communityId});
   }
