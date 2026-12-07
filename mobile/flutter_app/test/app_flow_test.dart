@@ -28,9 +28,7 @@ Future<void> settle(WidgetTester tester) => tester.pumpAndSettle(
 
 /// Ouvre la messagerie par l'icône « Messages » du haut (navigation du 02/12/2026 : ce n'est plus un onglet).
 Future<void> openMessages(WidgetTester tester) async {
-  final icon = find
-      .byWidgetPredicate((w) => w is Tooltip && (w.message ?? '').startsWith('Messages'))
-      .hitTestable();
+  final icon = find.byWidgetPredicate((w) => w is Tooltip && (w.message ?? '').startsWith('Messages')).hitTestable();
   expect(icon, findsWidgets, reason: 'Icône Messages introuvable en haut de l’écran');
   await tester.tap(icon.first);
   await settle(tester);
@@ -148,11 +146,11 @@ void main() {
     await tester.pumpWidget(ZayaApp(repository: DemoRepository()));
     await settle(tester);
 
-    expect(find.text('Créer mon profil'), findsOneWidget);
+    expect(find.text('Se connecter ou s’inscrire'), findsOneWidget);
     expect(find.text('Mode démo'), findsOneWidget);
     expect(find.textContaining('18 ans et plus'), findsOneWidget);
 
-    await tapText(tester, 'Créer mon profil');
+    await startSignUp(tester);
     expect(find.text('Étape 1 sur 16'), findsOneWidget);
 
     // Le bouton reste inactif tant que la majorité n'est pas confirmée.

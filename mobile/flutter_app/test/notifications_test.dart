@@ -30,8 +30,7 @@ class _FakeNotifications implements NotificationsService {
     required String title,
     required String body,
     String? targetUrl,
-  }) async =>
-      throw Exception('FORBIDDEN');
+  }) async => throw Exception('FORBIDDEN');
   @override
   Future<void> archiveSystemNotification(String id) async => throw Exception('FORBIDDEN');
 }
@@ -51,8 +50,13 @@ void main() {
   });
 
   test('lecture de my_notifications', () {
-    final n = NotificationItem.fromJson(
-        {'id': 3, 'kind': 'message', 'count': 3, 'at': '2026-11-26T08:00:00Z', 'read': false});
+    final n = NotificationItem.fromJson({
+      'id': 3,
+      'kind': 'message',
+      'count': 3,
+      'at': '2026-11-26T08:00:00Z',
+      'read': false,
+    });
     expect(n.count, 3);
     expect(n.read, isFalse);
     expect(n.id, '3');
@@ -71,8 +75,7 @@ void main() {
     expect(system.title, 'Offre de bienvenue');
   });
 
-  testWidgets('historique : lues et non lues distinguées ; les annonces ZAYA restent dans leur propre fil',
-      (tester) async {
+  testWidgets('historique réparti entre activité, événements et système', (tester) async {
     final now = DateTime.now();
     final service = _FakeNotifications([
       NotificationItem(id: '3', kind: 'message', count: 3, at: now.subtract(const Duration(minutes: 2))),
@@ -87,16 +90,40 @@ void main() {
         title: 'Promotion ZAYA',
         body: 'Offre de bienvenue.',
       ),
+      NotificationItem(
+        id: 'event-1',
+        kind: 'event',
+        count: 1,
+        at: now.subtract(const Duration(days: 3)),
+        system: true,
+        title: 'Soirée ZAYA',
+        body: 'Une rencontre vous attend.',
+      ),
     ]);
     await tester.pumpWidget(MaterialApp(home: NotificationsScreen(service: service)));
     await tester.pumpAndSettle();
     expect(find.text('3 nouveaux messages.'), findsOneWidget);
     expect(find.text('Quelqu’un a aimé votre profil.'), findsOneWidget);
     expect(find.text('2 nouvelles visites.'), findsOneWidget);
-    expect(service.marked, 0, reason: 'les statuts restent visibles jusqu’à une action de lecture');
-    expect(find.text('Non lue'), findsNWidgets(2));
-    expect(find.text('Lue'), findsOneWidget);
-    // Depuis le fil officiel ZAYA (zaya_news_screen), les annonces de l'équipe n'apparaissent plus ici.
+    expect(find.text('Promotion ZAYA'), findsOneWidget);
+    expect(find.text('Soirée ZAYA'), findsOneWidget);
+    expect(find.text('Tout marquer comme lu'), findsOneWidget);
+    expect(service.marked, 0);
+
+    await tester.tap(find.textContaining('Système'));
+    await tester.pumpAndSettle();
+    expect(find.text('Promotion ZAYA'), findsOneWidget);
+    expect(find.text('Soirée ZAYA'), findsNothing);
+    expect(find.text('3 nouveaux messages.'), findsNothing);
+
+    await tester.tap(find.textContaining('Événements'));
+    await tester.pumpAndSettle();
+    expect(find.text('Soirée ZAYA'), findsOneWidget);
+    expect(find.text('Promotion ZAYA'), findsNothing);
+
+    await tester.tap(find.textContaining('Activité'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 nouveaux messages.'), findsOneWidget);
     expect(find.text('Promotion ZAYA'), findsNothing);
   });
 
@@ -117,8 +144,9 @@ void main() {
     expect(call.callStatus, 'missed');
   });
 
-  testWidgets('photo ronde de la personne avec badge du type ; pictogramme seul quand la personne est anonyme',
-      (tester) async {
+  testWidgets('photo ronde de la personne avec badge du type ; pictogramme seul quand la personne est anonyme', (
+    tester,
+  ) async {
     final now = DateTime.now();
     final service = _FakeNotifications([
       NotificationItem(
@@ -142,15 +170,17 @@ void main() {
       NotificationItem(id: '3', kind: 'like', count: 1, at: now.subtract(const Duration(hours: 1))),
     ]);
     final photos = <String>[];
-    await tester.pumpWidget(MaterialApp(
-      home: NotificationsScreen(
-        service: service,
-        photoBuilder: (item, size) {
-          photos.add(item.sourcePhotoPath!);
-          return SizedBox(key: ValueKey('photo-${item.id}'), width: size, height: size);
-        },
+    await tester.pumpWidget(
+      MaterialApp(
+        home: NotificationsScreen(
+          service: service,
+          photoBuilder: (item, size) {
+            photos.add(item.sourcePhotoPath!);
+            return SizedBox(key: ValueKey('photo-${item.id}'), width: size, height: size);
+          },
+        ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
     expect(find.text('Nouveau match avec Awa.'), findsOneWidget);
     expect(find.text('Appel manqué de Bakary'), findsOneWidget);

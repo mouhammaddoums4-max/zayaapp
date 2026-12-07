@@ -244,17 +244,23 @@ class _ForYouTabState extends State<ForYouTab> with AutomaticKeepAliveClientMixi
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    // Défilement d'un seul bloc : les rubriques restent construites pendant tout le défilement. Avec une liste
+    // paresseuse, une rubrique sortie de l'écran était détruite puis recréée vide au retour (une image à hauteur
+    // nulle ou en squelette, puis la vraie hauteur) : le contenu sautait sous le doigt, le match du jour et les
+    // défis se rechargeaient par le réseau et la surprise ouverte se refermait. Le fil ne compte que huit rubriques.
     return RefreshIndicator(
       color: ZColors.brand,
       onRefresh: _reload,
-      child: ListView(
+      child: SingleChildScrollView(
         key: const PageStorageKey<String>('explore-for-you-feed'),
         controller: _feedScrollController,
         primary: false,
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         physics: const ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
         padding: EdgeInsets.fromLTRB(16, 14, 16, 24 + MediaQuery.paddingOf(context).bottom),
-        children: [
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
           _onlineNowBlock(),
           // Rubriques venues de l'ancien Foyer (02/12/2026) : le match du jour, puis surprise et défis.
           DailyMatchPanel(reloadToken: _panelsReload, padding: const EdgeInsets.only(bottom: 20)),
@@ -278,7 +284,8 @@ class _ForYouTabState extends State<ForYouTab> with AutomaticKeepAliveClientMixi
             future: _complimentCandidates,
             onCompliment: _sendFlower,
           ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -475,8 +482,11 @@ class _ForYouTabState extends State<ForYouTab> with AutomaticKeepAliveClientMixi
 
   Widget _onlineNowBlock() {
     final premium = Session.of(context).me?.isPremium ?? false;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 22),
+    // Le bloc se replie en douceur s'il n'y a personne en ligne : le reste du fil remonte sans à-coup.
+    return AnimatedSize(
+      duration: ZMotion.of(context, ZMotion.medium),
+      curve: ZMotion.emphasized,
+      alignment: Alignment.topCenter,
       child: FutureBuilder<_ActivitySectionData>(
         future: _onlineNow,
         builder: (context, snapshot) {
@@ -484,10 +494,12 @@ class _ForYouTabState extends State<ForYouTab> with AutomaticKeepAliveClientMixi
           // Premier chargement : un emplacement de la taille du bloc, pour que rien ne se décale à l'arrivée des
           // profils. Rechargement : les anciennes données restent affichées.
           if (snapshot.data == null && snapshot.connectionState != ConnectionState.done) {
-            return const _BlockPlaceholder();
+            return const Padding(padding: EdgeInsets.only(bottom: 22), child: _BlockPlaceholder());
           }
-          if (profiles.isEmpty) return const SizedBox.shrink();
-          return Column(
+          if (profiles.isEmpty) return const SizedBox(width: double.infinity);
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 22),
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Column(
@@ -528,6 +540,7 @@ class _ForYouTabState extends State<ForYouTab> with AutomaticKeepAliveClientMixi
                 ),
               ),
             ],
+            ),
           );
         },
       ),
@@ -539,26 +552,22 @@ class _ForYouTabState extends State<ForYouTab> with AutomaticKeepAliveClientMixi
     required String description,
     required Future<_ActivitySectionData> future,
     ValueChanged<DiscoveryProfile>? onCompliment,
-    ValueChanged<DiscoveryProfile>? onProfileTap,
     VoidCallback? onSeeMore,
-    VoidCallback? onLocked,
-    String? lockedBody,
-    String? lockedAction,
-    int? count,
-    bool requiresPremium = false,
-  }) => Padding(
-    padding: const EdgeInsets.only(bottom: 20),
+  }) => AnimatedSize(
+    // Une rubrique vide se replie en douceur au lieu de disparaître d'un coup sous le doigt.
+    duration: ZMotion.of(context, ZMotion.medium),
+    curve: ZMotion.emphasized,
+    alignment: Alignment.topCenter,
     child: FutureBuilder<_ActivitySectionData>(
       future: future,
       builder: (context, snapshot) {
         final data = snapshot.data;
         final profiles = data?.profiles ?? const <DiscoveryProfile>[];
         final firstLoad = data == null && snapshot.connectionState != ConnectionState.done;
-        if (profiles.isEmpty && !firstLoad) return const SizedBox.shrink();
-        return AnimatedSize(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
+        // Une rubrique vide se retire ; une rubrique en échec reste visible avec « Réessayer ».
+        if (profiles.isEmpty && !firstLoad && data?.failed != true) return const SizedBox(width: double.infinity);
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -570,9 +579,9 @@ class _ForYouTabState extends State<ForYouTab> with AutomaticKeepAliveClientMixi
                       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: ZColors.ink),
                     ),
                   ),
-                  if ((count ?? profiles.length) > 0)
+                  if (profiles.isNotEmpty)
                     Text(
-                      '${count ?? profiles.length}',
+                      '${profiles.length}',
                       style: Theme.of(context).textTheme.labelMedium?.copyWith(color: ZColors.muted),
                     ),
                   if (onSeeMore != null)
@@ -597,26 +606,6 @@ class _ForYouTabState extends State<ForYouTab> with AutomaticKeepAliveClientMixi
                     itemCount: 3,
                     separatorBuilder: (_, _) => const SizedBox(width: 10),
                     itemBuilder: (_, _) => const Skeleton(width: 142, height: 202, radius: 18),
-                  ),
-                )
-              else if (requiresPremium && !(Session.of(context).me?.isPremium ?? false))
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-                  decoration: BoxDecoration(color: ZColors.fill, borderRadius: BorderRadius.circular(14)),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.workspace_premium_outlined, size: 19, color: ZColors.premium),
-                      const SizedBox(width: 9),
-                      Expanded(
-                        child: Text(
-                          lockedBody ?? context.s.profileVisitorsPremiumBody,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ),
-                      if (onLocked != null)
-                        TextButton(onPressed: onLocked, child: Text(lockedAction ?? context.s.exploreSeeMore)),
-                    ],
                   ),
                 )
               else if (profiles.isEmpty)
@@ -644,42 +633,10 @@ class _ForYouTabState extends State<ForYouTab> with AutomaticKeepAliveClientMixi
                   builder: (context) {
                     Widget profileCard(int index) {
                       final profile = profiles[index];
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(
-                            child: ProfileTile(
-                              profile: profile,
-                              heroTag: 'pour-toi-$title-${profile.id}',
-                              onTap: () {
-                                final handler = onProfileTap;
-                                if (handler != null) {
-                                  handler(profile);
-                                } else {
-                                  _openProfile(profile, heroTag: 'pour-toi-$title-${profile.id}');
-                                }
-                              },
-                            ),
-                          ),
-                          if (onCompliment != null) ...[
-                            const SizedBox(height: 7),
-                            OutlinedButton.icon(
-                              onPressed: _sendingFlower ? null : () => onCompliment(profile),
-                              icon: _sendingFlower
-                                  ? const SizedBox.square(
-                                      dimension: 16,
-                                      child: CircularProgressIndicator(strokeWidth: 2),
-                                    )
-                                  : const Icon(Icons.volunteer_activism_rounded, size: 17),
-                              label: Text(context.s.exploreComplimentAction),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: ZColors.brandDark,
-                                padding: const EdgeInsets.symmetric(horizontal: 8),
-                                visualDensity: VisualDensity.compact,
-                              ),
-                            ),
-                          ],
-                        ],
+                      return ProfileTile(
+                        profile: profile,
+                        heroTag: 'pour-toi-$title-${profile.id}',
+                        onTap: () => _openProfile(profile, heroTag: 'pour-toi-$title-${profile.id}'),
                       );
                     }
 

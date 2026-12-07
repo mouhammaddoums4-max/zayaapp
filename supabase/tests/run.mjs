@@ -31,6 +31,7 @@ import { systemNotificationsTests } from './system_notifications_tests.mjs';
 import { adminConsoleTests } from './admin_console_tests.mjs';
 import { appelsNotificationsTests } from './appels_notifications_tests.mjs';
 import { anniversairesMediaTests } from './anniversaires_media_tests.mjs';
+import { contactEmailTests } from './contact_email_tests.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const db = new PGlite();
@@ -296,6 +297,50 @@ await test("une photo publiée suffit à afficher un profil actif sans badge", a
   } finally {
     await db.query(`delete from profiles where id = $1`, [id]);
     await db.query(`delete from auth.users where id = $1`, [id]);
+  }
+});
+await test('le contrôle de présence exige une seule photo, puis valide le profil', async () => {
+  const id = '8a3d8b15-77c1-4cc7-9e4e-36ce02f1a4c7';
+  const rollbackMarker = 'ROLLBACK_SINGLE_PHOTO_TEST';
+  try {
+    await db.transaction(async (tx) => {
+      await tx.query(`insert into auth.users (id, phone, phone_confirmed_at) values ($1, '224620000091', now())`, [id]);
+      await tx.query(
+        `insert into profiles (id, display_name, birth_date, gender, seeking_gender, country_code, city_id, status,
+                               is_phone_verified, verification_status)
+         values ($1, 'Validation une photo', '1995-08-15', 'homme', 'femme', 'GN',
+                 (select city_id from profiles where id = $2), 'draft', true, 'pending')`,
+        [id, U.aicha],
+      );
+      await tx.query(`insert into consents (user_id, kind, granted) values ($1, 'biometric', true)`, [id]);
+
+      const runAsMember = async (sql) => {
+        await tx.query(`select set_config('request.jwt.claim.sub', $1, true)`, [id]);
+        await tx.exec('set local role authenticated');
+        return tx.query(sql);
+      };
+      const emptyResult = (await runAsMember('select complete_presence_check() as r')).rows[0].r;
+      assert(
+        emptyResult.status === 'not_enough_photos' && emptyResult.required === 1 && emptyResult.current === 0,
+        `le contrôle doit demander une seule photo : ${JSON.stringify(emptyResult)}`,
+      );
+
+      await tx.query(
+        `insert into profile_photos (user_id, storage_path, position, moderation)
+         values ($1, $2, 0, 'approved')`,
+        [id, `${id}/photo.jpg`],
+      );
+      const result = (await runAsMember('select complete_presence_check() as r')).rows[0].r;
+      assert(result.status === 'presence_confirmed' && result.approved_photo_count === 1, JSON.stringify(result));
+      const profile = (await tx.query(
+        `select status::text, verification_status::text from profiles where id = $1`,
+        [id],
+      )).rows[0];
+      assert(profile.verification_status === 'approved', 'une photo approuvée doit suffire pour terminer la validation');
+      throw new Error(rollbackMarker);
+    });
+  } catch (error) {
+    if (error.message !== rollbackMarker) throw error;
   }
 });
 await test("Gratuit et Premium se découvrent mutuellement", async () => {
@@ -893,6 +938,7 @@ await lot2Tests({ db, test, assert, as, rpc, fails, U, seedMember });
 await fleurConversationsTests({ db, test, assert, as, rpc, fails, U, seedMember });
 await codeConnexionTests({ db, test, assert, as, rpc, fails, seedMember });
 await systemNotificationsTests({ db, test, assert, as, rpc, fails, U });
+await contactEmailTests({ db, test, assert, as, rpc, fails, U });
 
 console.log('\nFichier d’installation Supabase');
 await test('le fichier d’installation est à jour (régénéré à partir des migrations et du seed)', async () => {

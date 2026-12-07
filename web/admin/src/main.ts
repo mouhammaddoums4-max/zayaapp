@@ -9,14 +9,15 @@ type AdminPermissions = {
 };
 type Runtime = {
   community_enabled?: boolean;
-  destiny_enabled?: boolean;
-  magic_enabled?: boolean;
-  destiny_max_profiles?: number;
-  destiny_weights?: Record<string, number>;
   flowers_enabled?: boolean;
   flower_compliments_enabled?: boolean;
   flowers_per_day?: number;
 };
+type BroadcastSegment = { text: string; bold?: boolean; italic?: boolean; underline?: boolean };
+type BroadcastBlock =
+  | { type: 'text'; format: 'paragraph' | 'heading' | 'subheading'; segments: BroadcastSegment[] }
+  | { type: 'image' | 'video'; url: string; caption: string; link_url?: string }
+  | { type: 'button'; label: string; url: string };
 type DashboardSnapshot = {
   users: { total: number; active: number; new_7d: number };
   matches: { active: number; new_7d: number };
@@ -134,7 +135,7 @@ function renderShell(): void {
     ['payments', 'Paiements', '◇', permissions.payments],
     ['staff', 'Équipe et rôles', '♧', permissions.staff],
     ['audit', 'Journal d’audit', '≋', permissions.audit],
-    ['settings', 'Destiny et réglages', '⚙', permissions.settings],
+    ['settings', 'Réglages produit', '⚙', permissions.settings],
     ['assistant', 'Assistant IA', '✦', permissions.settings],
   ];
   root.innerHTML =
@@ -149,6 +150,7 @@ function renderShell(): void {
       '<div class="topbar-actions"><button class="icon-button" data-view="notifications" aria-label="Notifications" ' + (permissions.notifications ? '' : 'disabled') + '>♧<span class="notification-dot"></span></button><button class="language-button"><span>🇫🇷</span> Français <span>⌄</span></button><div class="admin-avatar" id="admin-avatar">ZA</div></div></header>' +
       '<section class="shell"><div class="welcome"><div><span class="eyebrow">PILOTAGE DE LA PLATEFORME</span><h1 id="welcome-title">Bonjour, Admin <span class="wave">👋</span></h1><p id="welcome-caption">Voici un aperçu de ZAYA aujourd’hui.</p></div><button class="date-range"><span>▦</span> 7 derniers jours <span>⌄</span></button></div>' +
       '<div id="workspace" class="loading">Chargement sécurisé…</div></section></div></main>';
+  root.classList.toggle('broadcast-mode', currentView === 'notifications');
   document.querySelector('#signout')!.addEventListener('click', async () => {
     await supabase!.auth.signOut();
     currentView = 'overview';
@@ -707,81 +709,390 @@ async function saveEvent(form: HTMLFormElement): Promise<void> {
 }
 
 async function renderNotifications(workspace: HTMLDivElement): Promise<void> {
-  const rows = await rpc<Row[]>('admin_list_system_notifications', { p_limit: 100 });
+  const [rows, recipients] = await Promise.all([
+    rpc<Row[]>('admin_list_system_notifications', { p_limit: 100 }),
+    rpc<number>('admin_estimate_system_notification_recipients'),
+  ]);
+  const cards = rows.length ? rows.map((row) => {
+    const status = broadcastStatus(row);
+    return '<article class="broadcast-history-card"><div class="broadcast-history-copy"><div class="broadcast-history-meta">' +
+      '<span class="broadcast-kind">' + esc(broadcastKindLabel(String(row.kind))) + '</span><span class="broadcast-status ' + status.className + '">' + esc(status.label) + '</span></div>' +
+      '<h3>' + esc(row.title) + '</h3><p>' + esc(row.body) + '</p><small>' + esc(dateLabel(row.starts_at)) + '</small></div>' +
+      '<div class="broadcast-history-actions">' +
+      (row.status === 'draft' ? '<button class="btn secondary" data-edit-broadcast="' + esc(row.id) + '">Modifier</button>' : '') +
+      (row.status !== 'archived' ? '<button class="btn secondary" data-archive-notification="' + esc(row.id) + '">' +
+        (status.label === 'Programmé' ? 'Annuler' : 'Archiver') + '</button>' : '') +
+      '</div></article>';
+  }).join('') : '<div class="empty broadcast-empty">Aucune campagne pour le moment.</div>';
   workspace.innerHTML =
-    '<div class="grid"><section class="panel"><h2>Nouvelle annonce système</h2><p class="muted">Campagne générale : aucun ciblage fondé sur les profils ou conversations.</p>' +
-      '<form id="notification-form">' +
-        '<div class="field"><label>Type</label><select name="kind"><option value="announcement">Annonce</option><option value="promotion">Promotion</option><option value="advertisement">Publicité</option><option value="maintenance">Maintenance</option><option value="event">Événement</option></select></div>' +
-        '<div class="field"><label>Titre</label><input name="title" minlength="3" maxlength="100" required></div>' +
-        '<div class="field"><label>Message</label><textarea name="body" maxlength="1200" required></textarea></div>' +
-        '<div class="field"><label>Lien facultatif (https:// ou zaya://)</label><input name="target_url" maxlength="2048"></div>' +
-        '<div class="form-grid"><div class="field"><label>Début</label><input name="starts_at" type="datetime-local"></div><div class="field"><label>Fin facultative</label><input name="ends_at" type="datetime-local"></div></div>' +
-        '<button class="btn" type="submit">Publier la notification</button>' +
-      '</form></section><section class="panel"><h2>Historique des notifications</h2>' +
-      (rows.length ? '<div class="stack">' + rows.map((row) =>
-        '<article class="notification-card"><div class="card-body"><div class="row between"><h3>' + esc(row.title) + '</h3><span class="pill">' + esc(row.status) + '</span></div>' +
-        '<p class="muted small">' + esc(row.kind) + ' · ' + esc(new Date(String(row.starts_at)).toLocaleString('fr-FR')) + '</p><p>' + esc(row.body) + '</p>' +
-        (row.status === 'published' ? '<button class="btn secondary" data-archive-notification="' + esc(row.id) + '">Archiver</button>' : '') +
-        '</div></article>'
-      ).join('') + '</div>' : '<div class="empty">Aucune notification publiée.</div>') + '</section></div>';
-  workspace.querySelector<HTMLFormElement>('#notification-form')!.addEventListener('submit', (event) => {
+    '<section class="broadcast-studio"><header class="broadcast-heading"><div><span class="broadcast-kicker">COMMUNICATION ZAYA</span>' +
+      '<h2>Créer un Broadcast</h2><p>Préparez une annonce, vérifiez son rendu puis diffusez-la dans le fil officiel ZAYA.</p></div>' +
+      '<span class="broadcast-audience"><span>Audience générale</span><strong>' + number(recipients) + '</strong><small>profils actifs estimés</small></span></header>' +
+      '<div class="broadcast-editor-grid"><form id="broadcast-form" class="broadcast-editor-card">' +
+        '<input type="hidden" name="notification_id">' +
+        '<div class="field"><label for="broadcast-kind">Catégorie</label><select id="broadcast-kind" name="kind">' +
+          '<option value="announcement">Annonce</option><option value="event">Événement</option><option value="promotion">Promotion</option>' +
+          '<option value="advertisement">Publicité</option><option value="maintenance">Information importante</option></select></div>' +
+        '<div class="field"><label for="broadcast-title">Titre du Broadcast <span class="required-mark">*</span></label>' +
+          '<input id="broadcast-title" name="title" minlength="3" maxlength="100" required placeholder="Un titre clair et accueillant">' +
+          '<small class="field-counter"><span id="broadcast-title-count">0</span>/100</small></div>' +
+        '<div class="field"><label>Contenu du message <span class="required-mark">*</span></label>' +
+          '<div class="broadcast-toolbar" role="toolbar" aria-label="Mise en forme du message">' +
+            '<button type="button" data-command="formatBlock" data-value="h2" aria-label="Titre">Titre</button>' +
+            '<button type="button" data-command="bold" aria-label="Gras"><strong>B</strong></button>' +
+            '<button type="button" data-command="italic" aria-label="Italique"><em>I</em></button>' +
+            '<button type="button" data-command="underline" aria-label="Souligné"><u>U</u></button>' +
+            '<button type="button" data-command="insertUnorderedList" aria-label="Liste à puces">• Liste</button>' +
+            '<button type="button" data-command="insertOrderedList" aria-label="Liste numérotée">1. Liste</button>' +
+          '</div><div id="broadcast-editor" class="broadcast-content-editor" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Écrivez votre message ici..." tabindex="0"></div>' +
+          '<small class="field-counter"><span id="broadcast-body-count">0</span>/1200 caractères</small></div>' +
+        '<details class="broadcast-attachments"><summary>Ajouter une image ou une vidéo</summary><p>Utilisez une URL HTTPS publique pour le média. L’envoi direct de fichiers et la bibliothèque média ne sont pas encore disponibles.</p>' +
+          '<div class="field"><label for="broadcast-image-url">Image (URL HTTPS)</label><input id="broadcast-image-url" name="image_url" type="url" placeholder="https://..."></div>' +
+          '<div class="field"><label for="broadcast-image-caption">Légende de l’image</label><input id="broadcast-image-caption" name="image_caption" maxlength="200"></div>' +
+          '<div class="field"><label for="broadcast-image-link">Lien au clic (facultatif)</label><input id="broadcast-image-link" name="image_link_url" placeholder="https://... ou zaya://..."></div>' +
+          '<div class="field"><label for="broadcast-video-url">Vidéo ou aperçu (URL HTTPS)</label><input id="broadcast-video-url" name="video_url" type="url" placeholder="https://..."></div>' +
+          '<div class="field"><label for="broadcast-video-caption">Légende de la vidéo</label><input id="broadcast-video-caption" name="video_caption" maxlength="200"></div></details>' +
+        '<fieldset class="broadcast-action"><legend>Bouton d’action (facultatif)</legend><div class="form-grid">' +
+          '<div class="field"><label for="broadcast-button-label">Libellé</label><input id="broadcast-button-label" name="button_label" maxlength="40" placeholder="Voir l’événement"></div>' +
+          '<div class="field"><label for="broadcast-button-url">Destination (HTTPS ou zaya://)</label><input id="broadcast-button-url" name="button_url" type="url" placeholder="https://..."></div>' +
+        '</div></fieldset>' +
+        '<div class="form-grid broadcast-schedule"><div class="field"><label for="broadcast-starts-at">Programmer pour</label><input id="broadcast-starts-at" name="starts_at" type="datetime-local"></div>' +
+          '<div class="field"><label for="broadcast-ends-at">Fin (facultative)</label><input id="broadcast-ends-at" name="ends_at" type="datetime-local"></div></div>' +
+        '<p class="broadcast-delivery-note">La campagne apparaît dans le fil officiel à la date choisie. Les notifications push ne sont pas connectées à ce module.</p>' +
+        '<div class="broadcast-actions"><button type="button" class="btn secondary" data-broadcast-action="draft">Enregistrer comme brouillon</button>' +
+          '<button type="button" class="btn secondary" data-broadcast-action="preview">Prévisualiser</button>' +
+          '<button type="button" class="btn secondary" data-broadcast-action="schedule">Programmer l’envoi</button>' +
+          '<button type="button" class="btn" data-broadcast-action="send">Envoyer maintenant</button></div>' +
+      '</form><aside class="broadcast-preview-card"><div class="broadcast-preview-heading"><span>APERÇU EN DIRECT</span><div class="broadcast-preview-tabs">' +
+        '<button type="button" class="active" data-preview-kind="broadcast">Broadcast</button><button type="button" data-preview-kind="push">Notification</button></div></div>' +
+        '<div class="broadcast-phone"><div class="broadcast-phone-speaker"></div><div class="broadcast-phone-screen"><div class="broadcast-phone-brand"><span class="broadcast-heart">♡</span><strong>Zaya</strong><small>Aujourd’hui · aperçu</small></div>' +
+          '<div id="broadcast-phone-content" class="broadcast-phone-content"></div></div></div>' +
+        '<p class="broadcast-preview-footnote">Le rendu mobile est simulé à partir du contenu structuré. Vérifiez le message avant publication.</p></aside></div>' +
+      '<section class="broadcast-history"><div class="broadcast-section-heading"><div><span class="broadcast-kicker">SUIVI</span><h2>Campagnes et brouillons</h2></div></div>' +
+        '<div class="broadcast-history-list">' + cards + '</div></section></section>';
+
+  const form = workspace.querySelector<HTMLFormElement>('#broadcast-form')!;
+  const editor = form.querySelector<HTMLDivElement>('#broadcast-editor')!;
+  const updatePreview = (): void => {
+    const blocks = broadcastContent(form);
+    const title = form.querySelector<HTMLInputElement>('[name="title"]')!.value.trim();
+    const body = broadcastBody(blocks);
+    form.querySelector<HTMLElement>('#broadcast-title-count')!.textContent = String(title.length);
+    form.querySelector<HTMLElement>('#broadcast-body-count')!.textContent = String(body.length);
+    renderBroadcastPreview(workspace, title, body, blocks);
+  };
+  form.querySelectorAll<HTMLButtonElement>('[data-command]').forEach((button) => {
+    button.addEventListener('mousedown', (event) => event.preventDefault());
+    button.addEventListener('click', () => {
+      editor.focus();
+      const command = button.dataset.command ?? '';
+      document.execCommand(command, false, button.dataset.value ?? undefined);
+      updatePreview();
+    });
+  });
+  editor.addEventListener('paste', (event) => {
     event.preventDefault();
-    void publishNotification(event.currentTarget as HTMLFormElement);
+    const text = event.clipboardData?.getData('text/plain') ?? '';
+    document.execCommand('insertText', false, text);
+  });
+  form.addEventListener('input', updatePreview);
+  workspace.querySelectorAll<HTMLButtonElement>('[data-preview-kind]').forEach((button) => {
+    button.addEventListener('click', () => {
+      workspace.querySelectorAll('[data-preview-kind]').forEach((tab) => tab.classList.remove('active'));
+      button.classList.add('active');
+      updatePreview();
+    });
+  });
+  workspace.querySelectorAll<HTMLButtonElement>('[data-broadcast-action]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const action = button.dataset.broadcastAction;
+      if (action === 'preview') {
+        workspace.querySelector<HTMLButtonElement>('[data-preview-kind="broadcast"]')!.click();
+        return;
+      }
+      void handleBroadcastAction(form, action === 'schedule' ? 'schedule' : action === 'send' ? 'send' : 'draft');
+    });
+  });
+  workspace.querySelectorAll<HTMLButtonElement>('[data-edit-broadcast]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const row = rows.find((item) => String(item.id) === button.dataset.editBroadcast);
+      if (row) loadBroadcastDraft(form, row);
+    });
   });
   workspace.querySelectorAll<HTMLButtonElement>('[data-archive-notification]').forEach((button) =>
     button.addEventListener('click', async () => {
       try {
+        if (!window.confirm('Archiver cette campagne ? Une campagne programmée ne sera alors plus diffusée.')) return;
         await rpc('admin_archive_system_notification', { p_notification: button.dataset.archiveNotification });
-        feedback('Notification archivée.');
+        feedback('Campagne archivée.');
         await loadView();
       } catch (error) { feedback(error instanceof Error ? error.message : 'Archivage impossible.', true); }
     }),
   );
+  updatePreview();
 }
 
-async function publishNotification(form: HTMLFormElement): Promise<void> {
-  const data = new FormData(form);
-  const asDate = (key: string): string | null => {
-    const value = String(data.get(key) ?? '');
-    return value ? new Date(value).toISOString() : null;
-  };
+function broadcastKindLabel(kind: string): string {
+  return ({
+    announcement: 'Annonce', event: 'Événement', promotion: 'Promotion',
+    advertisement: 'Publicité', maintenance: 'Information importante',
+  })[kind] ?? kind;
+}
+
+function broadcastStatus(row: Row): { label: string; className: string } {
+  if (row.status === 'draft') return { label: 'Brouillon', className: 'status-draft' };
+  if (row.status === 'archived') return { label: 'Archivé', className: 'status-archived' };
+  const startsAt = new Date(String(row.starts_at));
+  if (row.status === 'published' && !Number.isNaN(startsAt.getTime()) && startsAt.getTime() > Date.now()) {
+    return { label: 'Programmé', className: 'status-scheduled' };
+  }
+  return { label: 'Publié', className: 'status-published' };
+}
+
+function allowedBroadcastUrl(value: string, media = false): boolean {
   try {
-    await rpc('admin_publish_system_notification', {
+    const urlValue = new URL(value);
+    return (media ? urlValue.protocol === 'https:' : ['https:', 'zaya:'].includes(urlValue.protocol)) &&
+      !/\s/.test(value);
+  } catch {
+    return false;
+  }
+}
+
+function richTextSegments(node: Node, marks: Omit<BroadcastSegment, 'text'> = {}): BroadcastSegment[] {
+  if (node.nodeType === Node.TEXT_NODE) {
+    const text = node.textContent ?? '';
+    return text ? [{ text, ...marks }] : [];
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) return [];
+  const element = node as HTMLElement;
+  const next = {
+    ...marks,
+    ...(element.tagName === 'B' || element.tagName === 'STRONG' ? { bold: true } : {}),
+    ...(element.tagName === 'I' || element.tagName === 'EM' ? { italic: true } : {}),
+    ...(element.tagName === 'U' ? { underline: true } : {}),
+  };
+  if (element.tagName === 'BR') return [{ text: '\n', ...marks }];
+  return Array.from(element.childNodes).flatMap((child) => richTextSegments(child, next));
+}
+
+function broadcastContent(form: HTMLFormElement): BroadcastBlock[] {
+  const editor = form.querySelector<HTMLDivElement>('#broadcast-editor')!;
+  const blocks: BroadcastBlock[] = [];
+  for (const child of Array.from(editor.childNodes)) {
+    if (child.nodeType === Node.TEXT_NODE && !child.textContent?.trim()) continue;
+    const format = child.nodeType === Node.ELEMENT_NODE &&
+      ['H1', 'H2'].includes((child as HTMLElement).tagName) ? 'heading' :
+      child.nodeType === Node.ELEMENT_NODE && ['H3', 'H4'].includes((child as HTMLElement).tagName) ? 'subheading' : 'paragraph';
+    const segments = richTextSegments(child).filter((segment) => segment.text.length > 0);
+    if (segments.length) blocks.push({ type: 'text', format, segments });
+  }
+  const data = new FormData(form);
+  const imageUrl = String(data.get('image_url') ?? '').trim();
+  const imageCaption = String(data.get('image_caption') ?? '').trim();
+  const imageLinkUrl = String(data.get('image_link_url') ?? '').trim();
+  if (imageUrl) blocks.push({ type: 'image', url: imageUrl, caption: imageCaption, ...(imageLinkUrl ? { link_url: imageLinkUrl } : {}) });
+  const videoUrl = String(data.get('video_url') ?? '').trim();
+  const videoCaption = String(data.get('video_caption') ?? '').trim();
+  if (videoUrl) blocks.push({ type: 'video', url: videoUrl, caption: videoCaption });
+  const buttonLabel = String(data.get('button_label') ?? '').trim();
+  const buttonUrl = String(data.get('button_url') ?? '').trim();
+  if (buttonLabel || buttonUrl) blocks.push({ type: 'button', label: buttonLabel, url: buttonUrl });
+  return blocks;
+}
+
+function broadcastBody(blocks: BroadcastBlock[]): string {
+  return blocks.filter((block): block is Extract<BroadcastBlock, { type: 'text' }> => block.type === 'text')
+    .map((block) => block.segments.map((segment) => segment.text).join('')).join('\n').trim();
+}
+
+function appendFormattedText(parent: HTMLElement, block: Extract<BroadcastBlock, { type: 'text' }>): void {
+  const node = document.createElement(block.format === 'heading' ? 'h3' : block.format === 'subheading' ? 'h4' : 'p');
+  for (const segment of block.segments) {
+    const span = document.createElement('span');
+    span.textContent = segment.text;
+    if (segment.bold) span.style.fontWeight = '700';
+    if (segment.italic) span.style.fontStyle = 'italic';
+    if (segment.underline) span.style.textDecoration = 'underline';
+    node.append(span);
+  }
+  parent.append(node);
+}
+
+function renderBroadcastPreview(workspace: HTMLDivElement, title: string, body: string, blocks: BroadcastBlock[]): void {
+  const screen = workspace.querySelector<HTMLDivElement>('#broadcast-phone-content');
+  if (!screen) return;
+  const isPush = workspace.querySelector('[data-preview-kind="push"]')?.classList.contains('active') === true;
+  screen.replaceChildren();
+  const heading = document.createElement('h3');
+  heading.textContent = title || 'Titre du Broadcast';
+  screen.append(heading);
+  if (isPush) {
+    const summary = document.createElement('p');
+    summary.className = 'broadcast-push-summary';
+    summary.textContent = body ? body.slice(0, 120) + (body.length > 120 ? '…' : '') : 'Aperçu compact de la notification.';
+    screen.append(summary);
+    return;
+  }
+  for (const block of blocks) {
+    if (block.type === 'text') {
+      appendFormattedText(screen, block);
+    } else if (block.type === 'image') {
+      if (!allowedBroadcastUrl(block.url, true)) continue;
+      const image = document.createElement('img');
+      image.className = 'broadcast-preview-image';
+      image.src = block.url;
+      image.alt = block.caption || 'Image du Broadcast';
+      if (block.link_url && allowedBroadcastUrl(block.link_url)) {
+        const link = document.createElement('a');
+        link.href = block.link_url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.append(image);
+        screen.append(link);
+      } else {
+        screen.append(image);
+      }
+      if (block.caption) {
+        const caption = document.createElement('small');
+        caption.textContent = block.caption;
+        screen.append(caption);
+      }
+    } else if (block.type === 'video') {
+      const video = document.createElement('a');
+      video.className = 'broadcast-preview-link';
+      video.textContent = block.caption || 'Voir la vidéo';
+      video.href = allowedBroadcastUrl(block.url, true) ? block.url : '#';
+      video.target = '_blank';
+      video.rel = 'noopener noreferrer';
+      screen.append(video);
+    } else {
+      const button = document.createElement('span');
+      button.className = 'broadcast-preview-button';
+      button.textContent = block.label || 'Bouton d’action';
+      screen.append(button);
+    }
+  }
+}
+
+function loadBroadcastDraft(form: HTMLFormElement, row: Row): void {
+  const content = Array.isArray(row.content) ? row.content as BroadcastBlock[] : [];
+  form.querySelector<HTMLInputElement>('[name="notification_id"]')!.value = String(row.id);
+  form.querySelector<HTMLSelectElement>('[name="kind"]')!.value = String(row.kind);
+  form.querySelector<HTMLInputElement>('[name="title"]')!.value = String(row.title);
+  form.querySelector<HTMLInputElement>('[name="image_url"]')!.value = content.find((block) => block.type === 'image')?.url ?? '';
+  form.querySelector<HTMLInputElement>('[name="image_caption"]')!.value = content.find((block) => block.type === 'image')?.caption ?? '';
+  form.querySelector<HTMLInputElement>('[name="image_link_url"]')!.value = content.find((block) => block.type === 'image')?.link_url ?? '';
+  form.querySelector<HTMLInputElement>('[name="video_url"]')!.value = content.find((block) => block.type === 'video')?.url ?? '';
+  form.querySelector<HTMLInputElement>('[name="video_caption"]')!.value = content.find((block) => block.type === 'video')?.caption ?? '';
+  const button = content.find((block) => block.type === 'button');
+  form.querySelector<HTMLInputElement>('[name="button_label"]')!.value = button?.type === 'button' ? button.label : '';
+  form.querySelector<HTMLInputElement>('[name="button_url"]')!.value = button?.type === 'button' ? button.url : '';
+  const editor = form.querySelector<HTMLDivElement>('#broadcast-editor')!;
+  editor.replaceChildren();
+  for (const block of content) {
+    if (block.type !== 'text') continue;
+    const node = document.createElement(block.format === 'heading' ? 'h2' : block.format === 'subheading' ? 'h3' : 'p');
+    for (const segment of block.segments) {
+      let child: HTMLElement = document.createElement('span');
+      child.textContent = segment.text;
+      if (segment.underline) { const underline = document.createElement('u'); underline.append(child); child = underline; }
+      if (segment.italic) { const italic = document.createElement('em'); italic.append(child); child = italic; }
+      if (segment.bold) { const bold = document.createElement('strong'); bold.append(child); child = bold; }
+      node.append(child);
+    }
+    editor.append(node);
+  }
+  const starts = new Date(String(row.starts_at));
+  form.querySelector<HTMLInputElement>('[name="starts_at"]')!.value =
+    Number.isNaN(starts.getTime()) ? '' : new Date(starts.getTime() - starts.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  const ends = row.ends_at ? new Date(String(row.ends_at)) : null;
+  form.querySelector<HTMLInputElement>('[name="ends_at"]')!.value =
+    !ends || Number.isNaN(ends.getTime()) ? '' : new Date(ends.getTime() - ends.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  form.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+async function handleBroadcastAction(form: HTMLFormElement, action: 'draft' | 'schedule' | 'send'): Promise<void> {
+  const data = new FormData(form);
+  const blocks = broadcastContent(form);
+  const title = String(data.get('title') ?? '').trim();
+  const body = broadcastBody(blocks);
+  const imageUrl = String(data.get('image_url') ?? '').trim();
+  const imageLinkUrl = String(data.get('image_link_url') ?? '').trim();
+  const videoUrl = String(data.get('video_url') ?? '').trim();
+  const buttonLabel = String(data.get('button_label') ?? '').trim();
+  const buttonUrl = String(data.get('button_url') ?? '').trim();
+  const startValue = String(data.get('starts_at') ?? '');
+  const endValue = String(data.get('ends_at') ?? '');
+  if (title.length < 3 || title.length > 100 || !body || body.length > 1200) {
+    feedback('Ajoutez un titre (3 à 100 caractères) et un message (1 à 1200 caractères).', true);
+    return;
+  }
+  if ((imageUrl && !allowedBroadcastUrl(imageUrl, true)) || (imageLinkUrl && !allowedBroadcastUrl(imageLinkUrl)) ||
+      (videoUrl && !allowedBroadcastUrl(videoUrl, true)) ||
+      ((buttonLabel || buttonUrl) && (!buttonLabel || !buttonUrl || !allowedBroadcastUrl(buttonUrl)))) {
+    feedback('Vérifiez les médias HTTPS et le libellé et la destination du bouton.', true);
+    return;
+  }
+  if (action === 'schedule' && !startValue) {
+    feedback('Choisissez une date et une heure pour programmer le Broadcast.', true);
+    return;
+  }
+  const startsAt = action === 'send' ? new Date() : startValue ? new Date(startValue) : new Date();
+  const endsAt = endValue ? new Date(endValue) : null;
+  if (Number.isNaN(startsAt.getTime()) || (endsAt && (Number.isNaN(endsAt.getTime()) || endsAt <= startsAt))) {
+    feedback('La date de fin doit être postérieure à la date de diffusion.', true);
+    return;
+  }
+  const buttons = Array.from(form.querySelectorAll<HTMLButtonElement>('[data-broadcast-action]'));
+  buttons.forEach((button) => { button.disabled = true; });
+  try {
+    if (action !== 'draft') {
+      const recipients = await rpc<number>('admin_estimate_system_notification_recipients');
+      const intent = action === 'send' ? 'envoyer maintenant' : 'programmer';
+      if (!window.confirm('Confirmer : ' + intent + ' ce Broadcast à environ ' + number(recipients) +
+          ' profils actifs dans le fil officiel ZAYA ?')) return;
+    }
+    const id = await rpc<string>('admin_save_system_notification_draft', {
+      p_notification: String(data.get('notification_id') ?? '') || null,
       p_kind: String(data.get('kind')),
-      p_title: String(data.get('title')).trim(),
-      p_body: String(data.get('body')).trim(),
-      p_target_url: String(data.get('target_url') ?? '').trim() || null,
-      p_starts_at: asDate('starts_at') ?? new Date().toISOString(),
-      p_ends_at: asDate('ends_at'),
+      p_title: title,
+      p_body: body,
+      p_target_url: buttonUrl || null,
+      p_content: blocks,
     });
-    feedback('Notification publiée.');
-    form.reset();
+    if (action === 'draft') {
+      form.querySelector<HTMLInputElement>('[name="notification_id"]')!.value = id;
+      feedback('Brouillon enregistré.');
+      await loadView();
+      return;
+    }
+    await rpc('admin_publish_system_notification_draft', {
+      p_notification: id,
+      p_starts_at: startsAt.toISOString(),
+      p_ends_at: endsAt?.toISOString() ?? null,
+    });
+    feedback(action === 'send' ? 'Broadcast publié dans le fil officiel.' : 'Broadcast programmé.');
     await loadView();
-  } catch (error) { feedback(error instanceof Error ? error.message : 'Publication impossible.', true); }
+  } catch (error) {
+    feedback(error instanceof Error ? error.message : 'Opération Broadcast impossible.', true);
+  } finally {
+    buttons.forEach((button) => { button.disabled = false; });
+  }
 }
 
 function renderSettings(workspace: HTMLDivElement): void {
-  const weights = runtime.destiny_weights ?? { same_city: 20, soon: 30, interest: 10, language: 5 };
   const boolField = (key: keyof Runtime, label: string): string =>
     '<label class="toggle"><span>' + label + '</span><input type="checkbox" data-config="' + key + '"' +
       (runtime[key] === true ? ' checked' : '') + '></label>';
   workspace.innerHTML =
-    '<div class="grid"><section class="panel"><h2>Recommandations Destiny</h2>' +
-      boolField('destiny_enabled', 'Activer Destiny') +
-      '<div class="field"><label>Profils maximum par recherche (1–5)</label><input type="number" min="1" max="5" value="' + esc(runtime.destiny_max_profiles ?? 5) + '" data-config-number="destiny_max_profiles"></div>' +
-      '<h3>Poids internes des critères non sensibles</h3><div class="weight-grid">' +
-      '<div class="field"><label>Même commune</label><input type="number" min="0" max="100" value="' + esc(weights.same_city ?? 20) + '" data-weight="same_city"></div>' +
-      '<div class="field"><label>Projet de mariage proche</label><input type="number" min="0" max="100" value="' + esc(weights.soon ?? 30) + '" data-weight="soon"></div>' +
-      '<div class="field"><label>Intérêts communs</label><input type="number" min="0" max="100" value="' + esc(weights.interest ?? 10) + '" data-weight="interest"></div>' +
-      '<div class="field"><label>Langues communes</label><input type="number" min="0" max="100" value="' + esc(weights.language ?? 5) + '" data-weight="language"></div>' +
-      '</div><button class="btn" id="save-destiny">Enregistrer Destiny</button></section>' +
-    '<section class="panel"><h2>Magic et compliments</h2>' + boolField('magic_enabled', 'Activer Magic (voix et texte)') +
+    '<div class="grid"><section class="panel"><h2>Compliments</h2>' +
       boolField('flowers_enabled', 'Autoriser la Fleur Premium') + boolField('flower_compliments_enabled', 'Autoriser le texte du compliment') +
       '<div class="field"><label>Fleurs par membre et par jour (0–50)</label><input type="number" min="0" max="50" value="' + esc(runtime.flowers_per_day ?? 3) + '" data-config-number="flowers_per_day"></div>' +
       '<button class="btn secondary" id="save-flags">Enregistrer les interrupteurs</button></section></div>' +
     '<section class="panel"><h2>Communauté</h2><p>Communauté est désactivée dans l’application. Son historique est conservé et aucun contenu n’est supprimé.</p><span class="pill">Désactivée côté serveur</span></section>' +
     '<section class="panel"><h2>Boost et achats</h2><p class="muted">Le parcours Boost est actuellement informatif. Le prix, la durée commerciale et le prestataire de paiement ne sont pas définis : aucun achat n’est activé ici.</p><span class="pill">À configurer avant commercialisation</span></section>';
-  workspace.querySelector('#save-destiny')!.addEventListener('click', () => { void saveDestinySettings(workspace); });
   workspace.querySelector('#save-flags')!.addEventListener('click', () => { void saveFlags(workspace); });
 }
 
@@ -789,23 +1100,9 @@ async function setConfig(name: string, value: unknown): Promise<void> {
   await rpc('admin_update_runtime_config', { p_key: name, p_value: value });
 }
 
-async function saveDestinySettings(workspace: HTMLDivElement): Promise<void> {
-  const weights: Record<string, number> = {};
-  workspace.querySelectorAll<HTMLInputElement>('[data-weight]').forEach((input) => { weights[input.dataset.weight!] = Number(input.value); });
-  const max = Number(workspace.querySelector<HTMLInputElement>('[data-config-number="destiny_max_profiles"]')!.value);
-  try {
-    await setConfig('destiny_enabled', workspace.querySelector<HTMLInputElement>('[data-config="destiny_enabled"]')!.checked);
-    await setConfig('destiny_max_profiles', max);
-    await setConfig('destiny_weights', weights);
-    runtime = await rpc<Runtime>('admin_get_runtime_config');
-    feedback('Réglages Destiny enregistrés et audités.');
-    renderSettings(workspace);
-  } catch (error) { feedback(error instanceof Error ? error.message : 'Enregistrement impossible.', true); }
-}
-
 async function saveFlags(workspace: HTMLDivElement): Promise<void> {
   try {
-    for (const keyName of ['magic_enabled', 'flowers_enabled', 'flower_compliments_enabled']) {
+    for (const keyName of ['flowers_enabled', 'flower_compliments_enabled']) {
       await setConfig(keyName, workspace.querySelector<HTMLInputElement>('[data-config="' + keyName + '"]')!.checked);
     }
     await setConfig('flowers_per_day', Number(workspace.querySelector<HTMLInputElement>('[data-config-number="flowers_per_day"]')!.value));

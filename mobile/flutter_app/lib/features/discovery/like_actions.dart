@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -179,39 +181,52 @@ Future<String?> composeFlowerCompliment(BuildContext context) async {
   try {
     return await showDialog<String>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) => AlertDialog(
-          icon: const Icon(Icons.volunteer_activism_rounded, color: ZColors.premium),
-          title: Text(dialogContext.s.flowerComplimentTitle),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(dialogContext.s.flowerComplimentHint),
-              const SizedBox(height: 12),
-              TextField(
-                controller: controller,
-                autofocus: true,
-                minLines: 2,
-                maxLines: 4,
-                maxLength: 160,
-                textCapitalization: TextCapitalization.sentences,
-                onChanged: (_) => setDialogState(() {}),
-                decoration: const InputDecoration(border: OutlineInputBorder()),
-              ),
-            ],
+      barrierColor: Colors.black.withValues(alpha: 0.16),
+      builder: (dialogContext) => Stack(children: [
+        Positioned.fill(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 9, sigmaY: 9),
+            child: const ColoredBox(color: Colors.transparent),
           ),
-          actions: [
-            FilledButton.icon(
-              onPressed: controller.text.trim().isEmpty
-                  ? null
-                  : () => Navigator.of(dialogContext).pop(controller.text.trim()),
-              icon: const Icon(Icons.volunteer_activism_rounded),
-              label: Text(dialogContext.s.flowerComplimentAction),
-            ),
-          ],
         ),
-      ),
+        Center(
+          child: StatefulBuilder(
+            builder: (dialogContext, setDialogState) => Dialog(
+              backgroundColor: Colors.white.withValues(alpha: 0.78),
+              surfaceTintColor: Colors.transparent,
+              child: Padding(
+                padding: const EdgeInsets.all(22),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.volunteer_activism_rounded, color: ZColors.premium),
+                  const SizedBox(height: 10),
+                  Text(dialogContext.s.flowerComplimentTitle, style: Theme.of(dialogContext).textTheme.titleLarge),
+                  const SizedBox(height: 18),
+                  TextField(
+                    controller: controller,
+                    autofocus: true,
+                    minLines: 2,
+                    maxLines: 4,
+                    maxLength: 160,
+                    textCapitalization: TextCapitalization.sentences,
+                    onChanged: (_) => setDialogState(() {}),
+                    decoration: const InputDecoration(border: InputBorder.none),
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton.icon(
+                      onPressed: controller.text.trim().isEmpty
+                          ? null
+                          : () => Navigator.of(dialogContext).pop(controller.text.trim()),
+                      icon: const Icon(Icons.volunteer_activism_rounded),
+                      label: Text(dialogContext.s.flowerComplimentAction),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ]),
     );
   } finally {
     controller.dispose();

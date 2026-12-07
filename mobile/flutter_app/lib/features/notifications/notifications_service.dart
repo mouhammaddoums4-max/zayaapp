@@ -21,6 +21,7 @@ class NotificationItem {
     this.title,
     this.body,
     this.targetUrl,
+    this.content = const [],
   });
 
   factory NotificationItem.fromJson(Map<String, dynamic> j) => NotificationItem(
@@ -38,6 +39,11 @@ class NotificationItem {
         title: j['title'] as String?,
         body: j['body'] as String?,
         targetUrl: j['target_url'] as String?,
+        content: (j['content'] as List?)
+                ?.whereType<Map>()
+                .map((block) => Map<String, dynamic>.from(block))
+                .toList(growable: false) ??
+            const [],
       );
 
   final String id;
@@ -55,6 +61,7 @@ class NotificationItem {
   final String? title;
   final String? body;
   final String? targetUrl;
+  final List<Map<String, dynamic>> content;
 }
 
 /// Réglages de livraison push. Ils ne masquent jamais les notifications de l'historique dans l'application.

@@ -600,6 +600,7 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
       displayName: d.displayName.trim(),
       status: 'active',
       verificationStatus: 'not_requested',
+      contactEmail: d.contactEmail.trim().isEmpty ? null : d.contactEmail.trim().toLowerCase(),
       isPhoneVerified: true,
       age: ageFrom(birth),
       city: city,
@@ -1314,7 +1315,13 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   }
 
   @override
-  Future<SendResult> sendChatMedia(String matchId, String localFilePath, String fileName, String mimeType) async {
+  Future<SendResult> sendChatMedia(
+    String matchId,
+    String localFilePath,
+    String fileName,
+    String mimeType, {
+    String? mediaGroupId,
+  }) async {
     if (!_matches.any((m) => m.matchId == matchId)) throw Exception('Cette conversation est terminée.');
     final slots = await conversationSlots();
     if ((_messages[matchId] ?? const <ChatMessage>[]).isEmpty && slots.active >= slots.limit) {
@@ -1326,10 +1333,11 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
           ChatMessage(
             id: 'local-${_seq++}',
             senderId: _me,
-            body: fileName,
+            body: mimeType.startsWith('image/') ? 'Photo' : 'Vidéo',
             createdAt: DateTime.now(),
             kind: 'media',
             mediaPath: 'local:$localFilePath',
+            mediaGroupId: mediaGroupId,
             mediaMimeType: mimeType,
             mediaFileName: fileName,
           ),

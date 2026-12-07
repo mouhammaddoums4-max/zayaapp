@@ -178,13 +178,30 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
     if (uid == null) return null;
     final row = await _db.from('profiles').select('*, cities(name)').eq('id', uid).maybeSingle();
     if (row == null || row['display_name'] == null) return null;
-    final premium = await _db.rpc('is_premium', params: {'p_user': uid});
-    final photos = await _db.from('profile_photos').select('storage_path').eq('user_id', uid).order('position');
-    final deletion = await _db
-        .from('account_deletion_requests')
-        .select('scheduled_for')
-        .eq('user_id', uid)
-        .maybeSingle();
+    // Ces lectures enrichissent le profil mais ne doivent pas empêcher l'accès
+    // au compte si une migration annexe manque ou si une table secondaire est
+    // momentanément indisponible sur l'environnement connecté.
+    var premium = false;
+    try {
+      premium = await _db.rpc('is_premium', params: {'p_user': uid}) == true;
+    } catch (_) {}
+    List<dynamic> photos = const [];
+    try {
+      photos = await _db.from('profile_photos').select('storage_path').eq('user_id', uid).order('position');
+    } catch (_) {}
+    Map<String, dynamic>? deletion;
+    try {
+      final value = await _db
+          .from('account_deletion_requests')
+          .select('scheduled_for')
+          .eq('user_id', uid)
+          .maybeSingle();
+      if (value != null) deletion = Map<String, dynamic>.from(value);
+    } catch (_) {}
+    String? contactEmail;
+    try {
+      contactEmail = await _loadContactEmail(uid);
+    } catch (_) {}
     _fireAndForget('touch_last_active');
 
     final birth = row['birth_date'] == null ? null : DateTime.parse(row['birth_date'] as String);
@@ -194,8 +211,9 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
       displayName: row['display_name'] as String,
       status: row['status'] as String,
       verificationStatus: row['verification_status'] as String,
+      contactEmail: contactEmail,
       isPhoneVerified: row['is_phone_verified'] == true,
-      isPremium: premium == true,
+      isPremium: premium,
       presenceCheckedAt: row['presence_checked_at'] == null
           ? null
           : DateTime.tryParse(row['presence_checked_at'] as String),
@@ -223,14 +241,29 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
     );
   }
 
+  Future<String?> _loadContactEmail(String uid) async {
+    try {
+      final row = await _db.from('profile_contact_details').select('email').eq('user_id', uid).maybeSingle();
+      return row?['email'] as String?;
+    } on PostgrestException catch (error) {
+      // Migration 0129 is optional until applied to the connected environment.
+      if (error.code == '42P01' || error.code == 'PGRST205') return null;
+      rethrow;
+    }
+  }
+
   String _date(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   @override
   Future<void> saveOnboarding(OnboardingDraft d) async {
     final uid = _uid;
+    await _db.rpc('assert_signup_profile_available');
     final birth = d.birthDate;
     if (birth == null || !isAdult(birth)) throw Exception('ZAYA est réservé aux personnes de 18 ans et plus.');
+    if (!isValidOptionalContactEmail(d.contactEmail)) {
+      throw Exception('Saisissez une adresse e-mail valide ou laissez le champ vide.');
+    }
     final bio = d.bio.trim();
     await _db.from('profiles').upsert({
       'id': uid,
@@ -252,6 +285,9 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
       'children_count': d.childrenCount,
       'bio': bio.isEmpty ? null : bio,
     });
+
+    final contactEmail = d.contactEmail.trim().toLowerCase();
+    await _db.rpc('set_my_contact_email', params: {'p_email': contactEmail.isEmpty ? null : contactEmail});
 
     final docs = await _db.from('legal_documents').select('kind, version').order('published_at');
     final versions = <String, String>{for (final r in docs) r['kind'] as String: r['version'] as String};
@@ -717,8 +753,7 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   }
 
   @override
-  Future<bool> birthdaySharingEnabled() async =>
-      await _db.rpc('my_birthday_sharing') as bool? ?? false;
+  Future<bool> birthdaySharingEnabled() async => await _db.rpc('my_birthday_sharing') as bool? ?? false;
 
   @override
   Future<void> setBirthdaySharingEnabled(bool enabled) async =>
@@ -857,6 +892,7 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
                   unsent: r['unsent_at'] != null,
                   kind: (r['message_kind'] as String?) ?? 'text',
                   mediaPath: r['media_path'] as String?,
+                  mediaGroupId: r['media_group_id'] as String?,
                   mediaDurationSeconds: (r['media_duration_seconds'] as num?)?.toInt(),
                   mediaMimeType: r['media_mime_type'] as String?,
                   mediaFileName: r['media_file_name'] as String?,
@@ -1085,7 +1121,13 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   }
 
   @override
-  Future<SendResult> sendChatMedia(String matchId, String localFilePath, String fileName, String mimeType) async {
+  Future<SendResult> sendChatMedia(
+    String matchId,
+    String localFilePath,
+    String fileName,
+    String mimeType, {
+    String? mediaGroupId,
+  }) async {
     final file = File(localFilePath);
     final extension = fileName.contains('.') ? fileName.split('.').last.toLowerCase() : 'bin';
     final safeExtension = RegExp(r'^[a-z0-9]{1,8}$').hasMatch(extension) ? extension : 'bin';
@@ -1097,7 +1139,13 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
       final result = Map<String, dynamic>.from(
         await _db.rpc(
               'submit_chat_media',
-              params: {'p_match': matchId, 'p_storage_path': path, 'p_file_name': fileName, 'p_mime_type': mimeType},
+              params: {
+                'p_match': matchId,
+                'p_storage_path': path,
+                'p_file_name': fileName,
+                'p_mime_type': mimeType,
+                if (mediaGroupId != null) 'p_media_group_id': mediaGroupId,
+              },
             )
             as Map,
       );

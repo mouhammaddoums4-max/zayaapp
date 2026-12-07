@@ -92,6 +92,9 @@ const marqueurs = {
   '0119_djomy_premium_sandbox': "to_regprocedure('public.djomy_settle_premium_payment(text,text,text,bigint,text,text,text,text)') is not null",
   '0122_djomy_boost_sandbox': "to_regclass('public.profile_boosts') is not null and to_regprocedure('public.djomy_create_boost_order(uuid)') is not null",
   '0124_credits_djomy': "to_regclass('public.credit_ledger') is not null and to_regprocedure('public.credit_store()') is not null",
+  '0128_minimum_une_photo': "exists (select 1 from public.app_config where key = 'min_profile_photos' and value = '1'::jsonb)",
+  '0129_email_contact_prive': "to_regclass('public.profile_contact_details') is not null and to_regprocedure('public.export_my_data_without_contact()') is not null",
+  '0137_chat_photo_stacks': "exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'messages' and column_name = 'media_group_id') and to_regprocedure('public.submit_chat_media(uuid,text,text,text,uuid)') is not null",
 };
 
 const lots = [
@@ -478,6 +481,62 @@ const lots = [
       ["to_regclass('public.profile_boosts') is null", "La mise a jour 0122 (Boost Djomy) doit d'abord etre appliquee."],
     ],
     migrations: ['0124_credits_djomy'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0128_0129.sql',
+    titre: 'migrations 0128-0129 (minimum d’une photo pour la verification, e-mail de contact prive)',
+    prealable: [
+      [`to_regclass('public.app_config') is null`, `La base ZAYA doit etre installee avant cette mise a jour.`],
+      [`to_regprocedure('public.export_my_data()') is null`, `La migration 0008 (export des donnees) doit etre appliquee avant cette mise a jour.`],
+    ],
+    migrations: ['0128_minimum_une_photo', '0129_email_contact_prive'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0137_0137.sql',
+    titre: 'migration 0137 (photos empilées dans les messages)',
+    prealable: [
+      [`to_regclass('public.messages') is null or to_regclass('public.app_config') is null`,
+        `La base ZAYA doit etre installee avant cette mise a jour.`],
+      [`to_regprocedure('public.submit_chat_media(uuid,text,text,text)') is null`,
+        `La migration 0126 (livraison immédiate des médias de conversation) doit d'abord etre appliquee.`],
+    ],
+    migrations: ['0137_chat_photo_stacks'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0138_0138.sql',
+    titre: 'migration 0138 (fil unique du Foyer)',
+    prealable: [
+      [`to_regclass('public.posts') is null or to_regclass('public.app_config') is null`,
+        `La base ZAYA doit etre installee avant cette mise a jour.`],
+      [`to_regprocedure('public.post_query(uuid,uuid,uuid,boolean,boolean,timestamp with time zone,integer)') is null`,
+        `La migration 0006 (publications du Foyer) doit d'abord etre appliquee.`],
+    ],
+    migrations: ['0138_foyer_fil_unique'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0139_0139.sql',
+    titre: 'migration 0139 (accès gratuit à la découverte après inscription)',
+    prealable: [
+      [`to_regclass('public.profiles') is null or to_regclass('public.discovery_preferences') is null`,
+        `La base ZAYA doit etre installee avant cette mise a jour.`],
+      [`to_regprocedure('public.complete_onboarding()') is null`,
+        `La migration 0002 (inscription) doit d'abord etre appliquee.`],
+    ],
+    migrations: ['0139_signup_free_browse'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0140_0140.sql',
+    titre: 'migration 0140 (unicité des e-mails de contact et garde-fou de l’inscription)',
+    prealable: [
+      [`to_regclass('public.profiles') is null or to_regclass('public.profile_contact_details') is null`,
+        `Les migrations 0001 (profils) et 0129 (e-mail de contact privé) doivent d'abord etre appliquees.`],
+    ],
+    migrations: ['0140_signup_unique_phone_email'],
     apres: [],
   },
 ];

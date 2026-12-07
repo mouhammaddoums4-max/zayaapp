@@ -22,9 +22,16 @@ String maskedPhone(String phone) {
 /// (un seul code pour tout, décision partagée avec la session « verrouillage »).
 /// Sans attendre : le stockage sécurisé du téléphone peut être lent ou absent, la connexion n'en dépend pas.
 void _rememberForLock(String pin) {
-  unawaited(AppLock.instance.rememberLoginCode(pin).then((_) {}, onError: (Object _) {
-    // Verrou local indisponible (simulateur, test) : la connexion reste valable.
-  }));
+  unawaited(
+    AppLock.instance
+        .rememberLoginCode(pin)
+        .then(
+          (_) {},
+          onError: (Object _) {
+            // Verrou local indisponible (simulateur, test) : la connexion reste valable.
+          },
+        ),
+  );
 }
 
 /// Connexion par numéro + code à 4 chiffres (0071). « Code oublié ? » passe par une vérification SMS.
@@ -60,11 +67,25 @@ class _PinLoginScreenState extends State<PinLoginScreen> {
       if (r.ok) {
         _rememberForLock(pin);
         await session.refresh();
+        if (session.me == null) {
+          // Le PIN a ouvert la session, mais l'accueil ne peut pas être aiguillé
+          // tant que le profil n'a pas été lu. Rester sur cet écran évite une
+          // boucle silencieuse vers l'accueil de première ouverture.
+          if (mounted) {
+            setState(
+              () => _message =
+                  'Connexion reconnue, mais votre profil ne se charge pas. Vérifiez votre connexion puis réessayez.',
+            );
+          }
+          return;
+        }
         if (r.mustChange) {
           // Code imposé (6236) : remplacé tout de suite par un code personnel.
-          await nav.pushReplacement(MaterialPageRoute<void>(
-            builder: (_) => PinSetupScreen(mode: PinSetupMode.change, oldPin: pin, forced: true),
-          ));
+          await nav.pushReplacement(
+            MaterialPageRoute<void>(
+              builder: (_) => PinSetupScreen(mode: PinSetupMode.change, oldPin: pin, forced: true),
+            ),
+          );
         } else {
           nav.popUntil((route) => route.isFirst);
         }
@@ -73,12 +94,14 @@ class _PinLoginScreenState extends State<PinLoginScreen> {
       _pad.currentState?.shake();
       setState(() {
         _message = switch (r.status) {
-          'wrong' => (r.remaining ?? 0) <= 1
-              ? 'Code incorrect. Dernier essai avant le blocage temporaire.'
-              : 'Code incorrect. Encore ${r.remaining} essais avant le blocage temporaire.',
-          'locked' => r.lockedUntil == null
-              ? 'Trop d’erreurs : votre compte est bloqué un moment. Vous pouvez réinitialiser votre code.'
-              : 'Trop d’erreurs : réessayez après ${_hour(r.lockedUntil!)}, ou réinitialisez votre code.',
+          'wrong' =>
+            (r.remaining ?? 0) <= 1
+                ? 'Code incorrect. Dernier essai avant le blocage temporaire.'
+                : 'Code incorrect. Encore ${r.remaining} essais avant le blocage temporaire.',
+          'locked' =>
+            r.lockedUntil == null
+                ? 'Trop d’erreurs : votre compte est bloqué un moment. Vous pouvez réinitialiser votre code.'
+                : 'Trop d’erreurs : réessayez après ${_hour(r.lockedUntil!)}, ou réinitialisez votre code.',
           'rate_limited' => 'Trop de tentatives depuis ce réseau. Réessayez dans un moment.',
           'disabled' => 'La connexion par code est momentanément indisponible : utilisez « Code oublié ? ».',
           'unknown' || 'no_pin' => 'Ce numéro n’a pas encore de code : utilisez « Code oublié ? » pour en créer un.',
@@ -95,44 +118,49 @@ class _PinLoginScreenState extends State<PinLoginScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        // Aucun champ texte ici : l'écran ne suit pas la fermeture du clavier de l'écran du numéro (il glissait).
-        resizeToAvoidBottomInset: false,
-        appBar: AppBar(),
-        body: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-              child: Column(children: [
-                Text('Entrez votre code', style: Theme.of(context).textTheme.headlineMedium),
-                const SizedBox(height: 8),
-                Text(maskedPhone(widget.phone), style: Theme.of(context).textTheme.bodyLarge),
-                const SizedBox(height: 28),
-                PinPad(key: _pad, enabled: !_busy, onCompleted: _submit),
-                const SizedBox(height: 16),
-                SizedBox(
-                  height: 48,
-                  child: _busy
-                      ? const Center(
-                          child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.4)))
-                      : _message == null
-                          ? null
-                          : Text(_message!,
-                              textAlign: TextAlign.center,
-                              style:
-                                  GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600, color: ZColors.danger)),
-                ),
-                TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () => Navigator.of(context)
-                          .push(MaterialPageRoute<void>(builder: (_) => PinResetScreen(phone: widget.phone))),
-                  child: const Text('Code oublié ?'),
-                ),
-              ]),
-            ),
+    // Aucun champ texte ici : l'écran ne suit pas la fermeture du clavier de l'écran du numéro (il glissait).
+    resizeToAvoidBottomInset: false,
+    appBar: AppBar(),
+    body: SafeArea(
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          child: Column(
+            children: [
+              Text('Entrez votre code', style: Theme.of(context).textTheme.headlineMedium),
+              const SizedBox(height: 8),
+              Text(maskedPhone(widget.phone), style: Theme.of(context).textTheme.bodyLarge),
+              const SizedBox(height: 28),
+              PinPad(key: _pad, enabled: !_busy, onCompleted: _submit),
+              const SizedBox(height: 16),
+              SizedBox(
+                height: 48,
+                child: _busy
+                    ? const Center(
+                        child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.4)),
+                      )
+                    : _message == null
+                    ? null
+                    : Text(
+                        _message!,
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600, color: ZColors.danger),
+                      ),
+              ),
+              TextButton(
+                onPressed: _busy
+                    ? null
+                    : () => Navigator.of(
+                        context,
+                      ).push(MaterialPageRoute<void>(builder: (_) => PinResetScreen(phone: widget.phone))),
+                child: const Text('Code oublié ?'),
+              ),
+            ],
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 enum PinSetupMode { create, change, reset }
@@ -172,7 +200,7 @@ class _PinSetupScreenState extends State<PinSetupScreen> {
         '6543',
         '5432',
         '4321',
-        '3210'
+        '3210',
       }.contains(p);
 
   bool get _askOld => widget.mode == PinSetupMode.change && _old == null;
@@ -271,60 +299,68 @@ class _PinSetupScreenState extends State<PinSetupScreen> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-        canPop: !widget.forced,
-        child: Scaffold(
-          // Aucun champ texte ici : l'écran ne suit pas la fermeture du clavier de l'écran précédent (il glissait).
-          resizeToAvoidBottomInset: false,
-          appBar: AppBar(automaticallyImplyLeading: !widget.forced),
-          body: SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                child: Column(children: [
-                  const Icon(Icons.lock_outline_rounded, size: 38, color: ZColors.primary),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    height: 40,
-                    child: Center(
-                      child: Text(_title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.headlineMedium,
-                          textAlign: TextAlign.center),
+    canPop: !widget.forced,
+    child: Scaffold(
+      // Aucun champ texte ici : l'écran ne suit pas la fermeture du clavier de l'écran précédent (il glissait).
+      resizeToAvoidBottomInset: false,
+      appBar: AppBar(automaticallyImplyLeading: !widget.forced),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+            child: Column(
+              children: [
+                const Icon(Icons.lock_outline_rounded, size: 38, color: ZColors.primary),
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 40,
+                  child: Center(
+                    child: Text(
+                      _title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.headlineMedium,
+                      textAlign: TextAlign.center,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    height: 76,
-                    child: Center(
-                      child: Text(_hint,
-                          maxLines: 4,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodyLarge,
-                          textAlign: TextAlign.center),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 76,
+                  child: Center(
+                    child: Text(
+                      _hint,
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodyLarge,
+                      textAlign: TextAlign.center,
                     ),
                   ),
-                  const SizedBox(height: 28),
-                  PinPad(key: _pad, enabled: !_busy, onCompleted: _onCode),
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    height: 48,
-                    child: _busy
-                        ? const Center(
-                            child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.4)))
-                        : _message == null
-                            ? null
-                            : Text(_message!,
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.inter(
-                                    fontSize: 14, fontWeight: FontWeight.w600, color: ZColors.danger)),
-                  ),
-                ]),
-              ),
+                ),
+                const SizedBox(height: 28),
+                PinPad(key: _pad, enabled: !_busy, onCompleted: _onCode),
+                const SizedBox(height: 16),
+                SizedBox(
+                  height: 48,
+                  child: _busy
+                      ? const Center(
+                          child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.4)),
+                        )
+                      : _message == null
+                      ? null
+                      : Text(
+                          _message!,
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600, color: ZColors.danger),
+                        ),
+                ),
+              ],
             ),
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// Code oublié : vérification du numéro par SMS (code valable 5 minutes), puis choix d'un nouveau code.
@@ -334,42 +370,47 @@ class PinResetScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Code oublié')),
-        body: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                SizedBox(
-                  height: 40,
-                  child: Center(
-                    child: Text('Vérifions votre numéro',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.headlineMedium,
-                        textAlign: TextAlign.center),
+    appBar: AppBar(title: const Text('Code oublié')),
+    body: SafeArea(
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                height: 40,
+                child: Center(
+                  child: Text(
+                    'Vérifions votre numéro',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.headlineMedium,
+                    textAlign: TextAlign.center,
                   ),
                 ),
-                const SizedBox(height: 8),
-                const SizedBox(
-                  height: 72,
-                  child: Center(
-                    child: Text(
-                      'Nous vous envoyons un code par SMS, valable 5 minutes. Vous choisirez ensuite un nouveau code.',
-                      textAlign: TextAlign.center,
-                    ),
+              ),
+              const SizedBox(height: 8),
+              const SizedBox(
+                height: 72,
+                child: Center(
+                  child: Text(
+                    'Nous vous envoyons un code par SMS, valable 5 minutes. Vous choisirez ensuite un nouveau code.',
+                    textAlign: TextAlign.center,
                   ),
                 ),
-                const SizedBox(height: 24),
-                PhoneOtpForm(
-                  initialPhone: phone,
-                  onVerified: (_) => Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
-                    builder: (_) => const PinSetupScreen(mode: PinSetupMode.reset, forced: true),
-                  )),
+              ),
+              const SizedBox(height: 24),
+              PhoneOtpForm(
+                initialPhone: phone,
+                onVerified: (_) => Navigator.of(context).pushReplacement(
+                  MaterialPageRoute<void>(builder: (_) => const PinSetupScreen(mode: PinSetupMode.reset, forced: true)),
                 ),
-              ]),
-            ),
+              ),
+            ],
           ),
         ),
-      );
+      ),
+    ),
+  );
 }

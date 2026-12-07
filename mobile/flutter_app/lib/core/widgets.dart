@@ -651,6 +651,9 @@ void showZayaSnack(BuildContext context, String message, {bool error = false}) {
 
 /// Messages compréhensibles pour les erreurs connues du serveur ; jamais de détail technique affiché.
 const _knownErrors = <String, String>{
+  'PHONE_ALREADY_REGISTERED': 'Ce numéro est déjà associé à un compte. Connectez-vous avec ce numéro.',
+  'EMAIL_ALREADY_REGISTERED': 'Cette adresse e-mail est déjà associée à un compte.',
+  'PHONE_LOOKUP_RATE_LIMITED': 'Trop de vérifications de numéro. Réessayez dans quelques minutes.',
   'AGE_MINIMUM_18': 'ZAYA est réservé aux personnes de 18 ans et plus.',
   'PROFILE_NOT_ACTIVE': 'Votre profil doit être actif pour effectuer cette action.',
   'PROFILE_NOT_READY': 'Complétez et faites valider votre profil et vos photos avant d’envoyer un like.',

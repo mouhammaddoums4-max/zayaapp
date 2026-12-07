@@ -3,11 +3,11 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app.dart';
+import '../../core/l10n/l10n.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/models.dart';
-import '../profile/verification_screen.dart';
 import 'community_media.dart';
 import 'community_widgets.dart';
 
@@ -60,29 +60,9 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
     return value is num ? value.toInt().clamp(5, 600) : 60;
   }
 
-  String get _hint => switch (_kind) {
-    'advice' => 'Partagez un conseil qui vous a aidé, une idée pour le mariage…',
-    'experience' => 'Racontez votre expérience, votre parcours…',
-    _ => 'Posez votre question à la communauté…',
-  };
-
-  List<String> get _starters => switch (_kind) {
-    'advice' => const ['Un conseil qui m’a aidé : ', 'Avant le mariage, pensez à ', 'Notre idée de mariage : '],
-    'experience' => const ['Notre rencontre s’est faite ', 'Ce que j’ai appris : ', 'Le jour où '],
-    _ => const ['Comment avez-vous abordé ', 'Quels conseils pour ', 'Avez-vous déjà vécu '],
-  };
+  String get _hint => 'Quoi de neuf ?';
 
   bool get _canSubmit => !_busy && _communityId != null && _body.text.trim().isNotEmpty;
-
-  void _useStarter(String starter) {
-    final text = _body.text;
-    final next = text.trim().isEmpty ? starter : '${text.trimRight()}\n$starter';
-    _body.value = TextEditingValue(
-      text: next,
-      selection: TextSelection.collapsed(offset: next.length),
-    );
-    setState(() {});
-  }
 
   Future<void> _pickPhotos() async {
     final room = _mediaMax - _media.length;
@@ -195,311 +175,167 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
         ),
         centerTitle: true,
         title: Text(_isEditing ? 'Modifier la publication' : 'Nouvelle publication'),
+        actions: [
+          TextButton(
+            onPressed: _canSubmit ? _submit : null,
+            child: _busy
+                ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : Text(_isEditing ? 'Enregistrer' : 'Publier'),
+          ),
+          const SizedBox(width: 8),
+        ],
       ),
       body: SafeArea(
-        child: Column(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
           children: [
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
-                children: [
-                  if (me != null && !me.isVerified) ...[
-                    InfoBanner(
-                      tone: BannerTone.warning,
-                      icon: Icons.verified_outlined,
-                      text: 'Pour publier, votre profil doit d’abord être vérifié.',
-                      action: TextButton(
-                        style: TextButton.styleFrom(
-                          padding: EdgeInsets.zero,
-                          minimumSize: const Size(0, 32),
-                          foregroundColor: ZColors.warning,
-                        ),
-                        onPressed: () => Navigator.of(context).push(zRoute<void>(const VerificationScreen())),
-                        child: const Text('Vérifier mon profil  →', style: TextStyle(fontWeight: FontWeight.w700)),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                  ],
-                  // Qui publie : nom de profil et badge, jamais la photo dans le fil (C15).
-                  Row(
-                    children: [
-                      ProfileAvatar(name: me?.displayName ?? '', size: 44),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              me?.displayName ?? '',
-                              style: GoogleFonts.sora(fontSize: 16, fontWeight: FontWeight.w700, color: ZColors.ink),
-                            ),
-                            Text(
-                              'Visible par la communauté : votre nom et votre badge, jamais votre photo.',
-                              style: GoogleFonts.inter(fontSize: 12.5, color: ZColors.muted, height: 1.3),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  if (editing == null)
-                    ZPickerField<String>(
-                      label: 'Choisir une communauté',
-                      options: {for (final c in widget.communities) c.id: c.name},
-                      value: _communityId,
-                      onChanged: (v) => setState(() => _communityId = v),
-                    )
-                  else
-                    Text('Dans « ${editing.communityName} »', style: Theme.of(context).textTheme.bodyMedium),
-                  const SizedBox(height: 18),
-                  Text('Type de publication', style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      for (final e in postKindLabels.entries) ...[
-                        if (e.key != postKindLabels.keys.first) const SizedBox(width: 8),
-                        Expanded(
-                          child: _KindCard(
-                            icon: postKindIcon(e.key),
-                            label: e.value,
-                            caption: switch (e.key) {
-                              'advice' => 'Ce qui vous a aidé',
-                              'experience' => 'Votre parcours',
-                              _ => 'L’avis des autres',
-                            },
-                            selected: _kind == e.key,
-                            onTap: _isEditing ? null : () => setState(() => _kind = e.key),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  // Grand champ sur un aplat sable, compteur discret.
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-                    decoration: BoxDecoration(
-                      color: ZColors.sand,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: blocked != null ? ZColors.danger : Colors.transparent, width: 1.4),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        TextField(
-                          controller: _body,
-                          minLines: 6,
-                          maxLines: 14,
-                          maxLength: _maxLength,
-                          autofocus: _isEditing,
-                          textCapitalization: TextCapitalization.sentences,
-                          style: GoogleFonts.inter(
-                            fontSize: 16,
-                            height: 1.45,
-                            color: blocked != null ? ZColors.danger : ZColors.ink,
-                          ),
-                          decoration: InputDecoration(
-                            hintText: _hint,
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            filled: false,
-                            counterText: '',
-                            contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                          ),
-                          onChanged: (_) => setState(() {
-                            _blockedCategory = null;
-                            _error = null;
-                          }),
-                        ),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: Text(
-                            '$length / $_maxLength',
-                            style: GoogleFonts.inter(fontSize: 12, color: ZColors.muted),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (!_isEditing) ...[
-                    const SizedBox(height: 12),
-                    Text('Pour bien commencer', style: Theme.of(context).textTheme.labelLarge),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final starter in _starters)
-                          ActionChip(
-                            avatar: const Icon(Icons.auto_awesome_rounded, size: 16, color: ZColors.primaryDark),
-                            label: Text(starter.trim()),
-                            onPressed: () => _useStarter(starter),
-                          ),
-                      ],
-                    ),
-                    if (_mediaEnabled) ...[
-                      const SizedBox(height: 18),
-                      Text('Photos ou vidéo', style: Theme.of(context).textTheme.titleMedium),
-                      const SizedBox(height: 4),
-                      Text(
-                        '$_mediaMax photos au plus, ou une vidéo de $_videoMaxSeconds secondes. Pas de visage d’une '
-                        'autre personne sans son accord.',
-                        style: GoogleFonts.inter(fontSize: 12.5, color: ZColors.muted, height: 1.35),
-                      ),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        height: 96,
-                        child: ListView(
-                          scrollDirection: Axis.horizontal,
-                          children: [
-                            for (var i = 0; i < _media.length; i++)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: _PickedThumb(
-                                  media: _media[i],
-                                  onRemove: _busy ? null : () => setState(() => _media.removeAt(i)),
-                                ),
-                              ),
-                            if (_media.length < _mediaMax && !_media.any((m) => m.isVideo)) ...[
-                              _AddMediaButton(
-                                icon: Icons.add_photo_alternate_outlined,
-                                label: 'Photo',
-                                onTap: _pickPhotos,
-                              ),
-                              if (_media.isEmpty) ...[
-                                const SizedBox(width: 8),
-                                _AddMediaButton(icon: Icons.videocam_outlined, label: 'Vidéo', onTap: _pickVideo),
-                              ],
-                            ],
-                          ],
-                        ),
-                      ),
-                    ],
-                  ],
-                  if (_error != null) ...[
-                    const SizedBox(height: 12),
-                    InfoBanner(tone: BannerTone.danger, icon: Icons.error_outline, text: _error!),
-                  ],
-                  if (blocked != null) ...[
-                    const SizedBox(height: 12),
-                    InfoBanner(
-                      tone: BannerTone.danger,
-                      icon: Icons.error_outline,
-                      text:
-                          'Votre publication n’a pas été publiée : la charte ZAYA interdit '
-                          '${blockedCategoryLabels[blocked] ?? 'ce type de contenu'}. Modifiez-la avant de la publier.',
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  Row(
+            // Identité ZAYA : le nom apparaît dans le Foyer, jamais la photo (C15).
+            Row(
+              children: [
+                ProfileAvatar(name: me?.displayName ?? '', size: 44),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.shield_outlined, size: 18, color: ZColors.muted),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Restez bienveillant. Pas de coordonnées (numéro, e-mail, lien) ni de demande d’argent : '
-                          'les échanges privés commencent après un match.',
-                          style: GoogleFonts.inter(fontSize: 12.5, color: ZColors.muted, height: 1.4),
-                        ),
+                      Text(
+                        me?.displayName ?? '',
+                        style: GoogleFonts.sora(fontSize: 17, fontWeight: FontWeight.w700, color: ZColors.ink),
                       ),
-                      TextButton(onPressed: () => showCommunityRules(context), child: const Text('Règles')),
                     ],
+                  ),
+                ),
+                if (me?.isVerified == true) const Icon(Icons.verified_rounded, size: 18, color: ZColors.verified),
+              ],
+            ),
+            const SizedBox(height: 16),
+            const SizedBox(height: 18),
+            const SizedBox(height: 8),
+            // Grand champ sur un aplat sable, compteur discret.
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              decoration: BoxDecoration(
+                color: ZColors.sand,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: blocked != null ? ZColors.danger : Colors.transparent, width: 1.4),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: _body,
+                    minLines: 8,
+                    maxLines: 16,
+                    maxLength: _maxLength,
+                    autofocus: _isEditing,
+                    textCapitalization: TextCapitalization.sentences,
+                    style: GoogleFonts.inter(
+                      fontSize: 16,
+                      height: 1.45,
+                      color: blocked != null ? ZColors.danger : ZColors.ink,
+                    ),
+                    decoration: InputDecoration(
+                      hintText: _hint,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      filled: false,
+                      counterText: '',
+                      contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                    ),
+                    onChanged: (_) => setState(() {
+                      _blockedCategory = null;
+                      _error = null;
+                    }),
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Text('$length / $_maxLength', style: GoogleFonts.inter(fontSize: 12, color: ZColors.muted)),
                   ),
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
-              child: GradientButton(
-                label: _isEditing ? 'Enregistrer' : 'Publier',
-                icon: _isEditing ? Icons.check : Icons.send,
-                busy: _busy,
-                onPressed: _canSubmit ? _submit : null,
+            if (!_isEditing) ...[
+              if (_mediaEnabled) ...[
+                const SizedBox(height: 18),
+                Text('Photos ou vidéo', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 4),
+                if (_media.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 96,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        for (var i = 0; i < _media.length; i++)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: _PickedThumb(
+                              media: _media[i],
+                              onRemove: _busy ? null : () => setState(() => _media.removeAt(i)),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              InfoBanner(tone: BannerTone.danger, icon: Icons.error_outline, text: _error!),
+            ],
+            if (blocked != null) ...[
+              const SizedBox(height: 12),
+              InfoBanner(
+                tone: BannerTone.danger,
+                icon: Icons.error_outline,
+                text:
+                    'Votre publication n’a pas été publiée : la charte ZAYA interdit '
+                    '${blockedCategoryLabels[blocked] ?? 'ce type de contenu'}. Modifiez-la avant de la publier.',
               ),
-            ),
+            ],
           ],
         ),
       ),
+      bottomNavigationBar: !_isEditing && _mediaEnabled
+          ? SafeArea(
+              top: false,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                decoration: const BoxDecoration(
+                  color: ZColors.surface,
+                  border: Border(top: BorderSide(color: ZColors.line, width: 0.8)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _busy || _media.length >= _mediaMax || _media.any((m) => m.isVideo)
+                            ? null
+                            : _pickPhotos,
+                        icon: const Icon(Icons.add_photo_alternate_outlined),
+                        label: Text(context.s.communityComposerAddPhotos),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _busy || _media.isNotEmpty ? null : _pickVideo,
+                        icon: const Icon(Icons.videocam_outlined),
+                        label: Text(context.s.communityComposerAddVideo),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : null,
     );
   }
 }
 
-/// Carte de type de publication : pictogramme, nom et raison d'être ; lilas une fois choisie.
-class _KindCard extends StatelessWidget {
-  const _KindCard({required this.icon, required this.label, required this.caption, required this.selected, this.onTap});
-  final IconData icon;
-  final String label;
-  final String caption;
-  final bool selected;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    selected: selected,
-    child: PressScale(
-      onTap: onTap ?? () {},
-      child: AnimatedContainer(
-        duration: ZMotion.of(context, ZMotion.fast),
-        padding: const EdgeInsets.fromLTRB(10, 12, 10, 12),
-        decoration: BoxDecoration(
-          color: selected ? ZColors.lilac : ZColors.surface,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: selected ? ZColors.ink : ZColors.line, width: selected ? 1.8 : 1),
-        ),
-        child: Column(
-          children: [
-            Icon(icon, size: 24, color: ZColors.ink),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w700, color: ZColors.ink),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              caption,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              style: GoogleFonts.inter(fontSize: 11.5, color: ZColors.muted, height: 1.25),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-class _AddMediaButton extends StatelessWidget {
-  const _AddMediaButton({required this.icon, required this.label, required this.onTap});
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => PressScale(
-    onTap: onTap,
-    child: Container(
-      width: 96,
-      height: 96,
-      decoration: BoxDecoration(color: ZColors.primarySoft, borderRadius: BorderRadius.circular(18)),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, size: 28, color: ZColors.primaryDark),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700, color: ZColors.primaryDark),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
+/// Type de publication présenté en choix compact pour garder le champ de rédaction au premier plan.
 /// Aperçu d'un média choisi, avec sa croix pour le retirer.
 class _PickedThumb extends StatelessWidget {
   const _PickedThumb({required this.media, this.onRemove});

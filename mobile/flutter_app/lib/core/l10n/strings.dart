@@ -79,6 +79,7 @@ abstract class ZStrings {
   String get settingsEntrySubtitle;
   String get settingsPersonalInfo;
   String get settingsDisplayName;
+  String get settingsEmail;
   String get settingsBirthDate;
   String get settingsGender;
   String get settingsPhone;
@@ -234,6 +235,11 @@ abstract class ZStrings {
   String get flowerComplimentFiltered;
   String get flowerComplimentUnavailable;
   String get notifTitle;
+  String get notifTabAll;
+  String get notifTabActivity;
+  String get notifTabEvents;
+  String get notifTabSystem;
+  String get notifNoCategoryItems;
   String get notifEmptyTitle;
   String get notifEmptyBody;
   String notifLike(int count);
@@ -274,6 +280,7 @@ abstract class ZStrings {
   String get notifCategoryVisits;
   String get notifCategoryPremium;
   String get notifCategoryVerification;
+  String get notifCallTitle;
   String get notifPreferencesSaved;
   String get notifPreferencesFailed;
   String inviteMessage(String url);
@@ -433,6 +440,13 @@ abstract class ZStrings {
   String get signupDoneBody;
   List<String> get photoTips;
   String get signupDoneAddPhotos;
+  String get signupDoneEnterApp;
+  String get onboardingEmailTitle;
+  String get onboardingEmailSubtitle;
+  String get onboardingEmailLabel;
+  String get onboardingEmailHint;
+  String get onboardingEmailNote;
+  String get onboardingEmailInvalid;
   String otpResendIn(int seconds);
   String get otpResend;
   String get otpResent;
@@ -452,8 +466,13 @@ abstract class ZStrings {
   String get chatFileAction;
   String get chatVideoAction;
   String get chatMediaPreview;
-  String get chatMediaSent;
   String get chatMediaTooLarge;
+  String chatMediaMaxFiles(int max);
+  String chatMediaSelected(int count);
+  String chatMediaPartialSent(int sent);
+  String chatPhotoCount(int count);
+  String get chatMediaUnavailable;
+  String get chatVideoPlay;
   String get chatMediaFileHint;
   String get chatQuickLike;
   String get chatPlusAction;
@@ -619,6 +638,9 @@ abstract class ZStrings {
   String get communitiesUnavailableTitle;
   String get communitiesUnavailableBody;
   String get communityRetryAction;
+  String get communityComposerPhotoPrivacy;
+  String get communityComposerAddPhotos;
+  String get communityComposerAddVideo;
   String get countryGuinea;
   String get distanceUnder5Km;
   String distanceApproximateKm(int distance);

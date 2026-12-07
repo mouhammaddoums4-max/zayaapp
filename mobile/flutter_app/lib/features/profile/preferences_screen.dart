@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app.dart';
 import '../../core/l10n/l10n.dart';
@@ -53,18 +56,71 @@ class _FiltersSheetState extends State<_FiltersSheet> {
 
   Future<void> _load() async {
     final repo = Session.read(context).repo;
+    final cacheKey = 'zaya_discovery_filters_${repo.userId ?? 'unknown'}';
+    var restoredCache = false;
     setState(() => _error = null);
     try {
-      final prefs = await repo.loadPreferences();
-      final cities = await repo.cities();
+      final store = await SharedPreferences.getInstance();
+      final raw = store.getString(cacheKey);
+      if (raw != null) {
+        final cached = jsonDecode(raw) as Map<String, dynamic>;
+        final cachedPrefs = cached['prefs'] as Map<String, dynamic>;
+        final cachedCities = cached['cities'] as List<dynamic>;
+        if (!mounted) return;
+        setState(() {
+          _prefs = DiscoveryPrefs(
+            ageMin: (cachedPrefs['ageMin'] as num?)?.toInt() ?? 18,
+            ageMax: (cachedPrefs['ageMax'] as num?)?.toInt() ?? 60,
+            confessionMode: cachedPrefs['confessionMode'] as String? ?? 'no_filter',
+            confessions: (cachedPrefs['confessions'] as List<dynamic>? ?? const []).cast<String>(),
+            cityIds: (cachedPrefs['cityIds'] as List<dynamic>? ?? const []).map((v) => (v as num).toInt()).toList(),
+            languages: (cachedPrefs['languages'] as List<dynamic>? ?? const []).cast<String>(),
+            horizons: (cachedPrefs['horizons'] as List<dynamic>? ?? const []).cast<String>(),
+            maritalStatuses: (cachedPrefs['maritalStatuses'] as List<dynamic>? ?? const []).cast<String>(),
+            educationKeys: (cachedPrefs['educationKeys'] as List<dynamic>? ?? const []).cast<String>(),
+            childrenMax: (cachedPrefs['childrenMax'] as num?)?.toInt(),
+          );
+          _cities = [for (final row in cachedCities)
+            City((row['id'] as num).toInt(), row['name'] as String)];
+        });
+        restoredCache = true;
+      }
+    } catch (_) {
+      // Cache absente ou illisible : la lecture serveur continue.
+    }
+    try {
+      final result = await Future.wait<Object>([repo.loadPreferences(), repo.cities()]);
+      final prefs = result[0] as DiscoveryPrefs;
+      final cities = result[1] as List<City>;
       if (!mounted) return;
       setState(() {
         _prefs = prefs;
         _cities = cities;
       });
+      try {
+        final store = await SharedPreferences.getInstance();
+        await store.setString(cacheKey, jsonEncode({
+          'prefs': {
+            'ageMin': prefs.ageMin,
+            'ageMax': prefs.ageMax,
+            'confessionMode': prefs.confessionMode,
+            'confessions': prefs.confessions,
+            'cityIds': prefs.cityIds,
+            'languages': prefs.languages,
+            'horizons': prefs.horizons,
+            'maritalStatuses': prefs.maritalStatuses,
+            'educationKeys': prefs.educationKeys,
+            'childrenMax': prefs.childrenMax,
+          },
+          'cities': [for (final city in cities) {'id': city.id, 'name': city.name}],
+        }));
+      } catch (_) {
+        // Le réglage serveur reste la source de vérité si le cache local ne peut pas être écrit.
+      }
       if (widget.openMore) _openMore();
     } catch (e) {
-      if (mounted) setState(() => _error = friendlyError(e));
+      if (mounted && !restoredCache) setState(() => _error = friendlyError(e));
+      if (mounted && restoredCache && widget.openMore) _openMore();
     }
   }
 

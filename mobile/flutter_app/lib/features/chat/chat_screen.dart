@@ -3,10 +3,10 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
-import 'package:just_audio/just_audio.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -19,7 +19,7 @@ import '../../core/phone_mask.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/models.dart';
-import 'chat_bubble.dart' show SwipeToReply;
+import 'swipe_to_reply.dart';
 import 'chat_panel.dart';
 import 'chat_stickers.dart';
 import 'emoji_rain.dart';
@@ -46,6 +46,16 @@ const _animatedStickerEmojis = <String, String>{
 /// trie par défaut du plus récent au plus ancien) : affichés en liste inversée, le dernier message reste en bas.
 List<ChatMessage> chronologique(List<ChatMessage> messages) =>
     [...messages]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+
+String _newMediaGroupId() {
+  final random = math.Random.secure();
+  final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  final hex = bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-'
+      '${hex.substring(16, 20)}-${hex.substring(20)}';
+}
 
 const _joursSemaine = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
 const _mois = [
@@ -164,8 +174,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   bool _voiceSending = false;
   bool _voiceFinalizing = false;
   int _recordSeconds = 0;
-  _PendingChatMedia? _pendingAttachment;
+  final List<_PendingChatMedia> _pendingAttachments = <_PendingChatMedia>[];
+  String? _pendingMediaGroupId;
   int _mediaMaxBytes = 10485760;
+  int _mediaMaxFiles = 10;
   bool _searchOpen = false;
   String _searchQuery = '';
 
@@ -234,11 +246,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       final seconds = config['voice_message_max_duration_seconds'];
       final bytes = config['voice_message_max_size_bytes'];
       final mediaBytes = config['chat_media_max_size_bytes'];
-      if (mounted && (seconds is num || bytes is num || mediaBytes is num)) {
+      final mediaFiles = config['chat_media_max_files'];
+      if (mounted && (seconds is num || bytes is num || mediaBytes is num || mediaFiles is num)) {
         setState(() {
           if (seconds is num) _voiceMaxSeconds = seconds.toInt().clamp(1, 60).toInt();
           if (bytes is num) _voiceMaxBytes = bytes.toInt().clamp(1, 1048576).toInt();
           if (mediaBytes is num) _mediaMaxBytes = mediaBytes.toInt().clamp(1, 10485760).toInt();
+          if (mediaFiles is num) _mediaMaxFiles = mediaFiles.toInt().clamp(1, 10).toInt();
         });
       }
     } catch (_) {
@@ -499,14 +513,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Future<void> _pickGalleryMedia() async {
     try {
-      // La galerie photo est compressée avant envoi ; les vidéos ont leur action dédiée.
-      final file = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 1920,
-        maxHeight: 1920,
-        imageQuality: 82,
-      );
-      if (file != null && mounted) await _stageAttachment(file.path, file.name);
+      final files = await ImagePicker().pickMultiImage(maxWidth: 1920, maxHeight: 1920, imageQuality: 82);
+      if (files.isNotEmpty && mounted) await _stageAttachments(files);
     } catch (error) {
       if (mounted) showZayaSnack(context, friendlyError(error), error: true);
     }
@@ -547,37 +555,70 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         if (mounted) showZayaSnack(context, context.s.chatMediaTooLarge, error: true);
         return;
       }
-      if (mounted) setState(() => _pendingAttachment = _PendingChatMedia(path, name, mime, bytes));
+      if (!mounted) return;
+      if (_pendingAttachments.length >= _mediaMaxFiles) {
+        showZayaSnack(context, context.s.chatMediaMaxFiles(_mediaMaxFiles), error: true);
+        return;
+      }
+      setState(() => _pendingAttachments.add(_PendingChatMedia(path, name, mime, bytes)));
     } catch (error) {
       if (mounted) showZayaSnack(context, friendlyError(error), error: true);
     }
   }
 
+  Future<void> _stageAttachments(List<XFile> files) async {
+    final remaining = _mediaMaxFiles - _pendingAttachments.length;
+    if (files.length > remaining && mounted) {
+      showZayaSnack(context, context.s.chatMediaMaxFiles(_mediaMaxFiles), error: true);
+    }
+    for (final file in files.take(remaining)) {
+      await _stageAttachment(file.path, file.name);
+    }
+  }
+
   Future<void> _sendAttachment() async {
-    final media = _pendingAttachment;
-    if (media == null || _sending || _voiceSending) return;
+    if (_pendingAttachments.isEmpty || _sending || _voiceSending) return;
+    if (_pendingAttachments.length > 1 && _pendingAttachments.every((media) => media.mimeType.startsWith('image/'))) {
+      _pendingMediaGroupId ??= _newMediaGroupId();
+    }
+    var sent = 0;
     setState(() => _sending = true);
     try {
-      final result = await Session.read(
-        context,
-      ).repo.sendChatMedia(widget.match.matchId, media.path, media.name, media.mimeType);
-      if (!mounted) return;
-      if (result.isActiveLimit) {
-        await _showActiveLimit(result.activeLimit!);
-      } else {
-        setState(() => _pendingAttachment = null);
-        showZayaSnack(context, context.s.chatMediaSent);
-        _scrollToLatest();
+      final repo = Session.read(context).repo;
+      while (_pendingAttachments.isNotEmpty) {
+        final media = _pendingAttachments.first;
+        final groupId = _pendingMediaGroupId;
+        final result = await repo.sendChatMedia(
+          widget.match.matchId,
+          media.path,
+          media.name,
+          media.mimeType,
+          mediaGroupId: groupId,
+        );
+        if (!mounted) return;
+        if (result.isActiveLimit) {
+          await _showActiveLimit(result.activeLimit!);
+          break;
+        }
+        setState(() {
+          _pendingAttachments.removeAt(0);
+          if (_pendingAttachments.isEmpty) _pendingMediaGroupId = null;
+        });
+        sent++;
       }
+      if (sent > 0) _scrollToLatest();
     } catch (error) {
-      if (mounted) showZayaSnack(context, friendlyError(error), error: true);
+      if (mounted) {
+        final prefix = sent > 0 ? '${context.s.chatMediaPartialSent(sent)} ' : '';
+        showZayaSnack(context, '$prefix${friendlyError(error)}', error: true);
+      }
     } finally {
       if (mounted) setState(() => _sending = false);
     }
   }
 
   Future<void> _sendQuickLike() async {
-    if (_sending || _voiceSending || _pendingAttachment != null || _editing != null) return;
+    if (_sending || _voiceSending || _pendingAttachments.isNotEmpty || _editing != null) return;
     _input.text = '👍';
     setState(() => _composerHasText = true);
     await _send();
@@ -697,7 +738,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       child: Semantics(
                         button: true,
                         label: sheetContext.s.chatAnimatedStickerName(entry.key),
-                        child: Center(child: _AnimatedSticker(stickerId: entry.key, size: 62)),
+                        child: Center(child: StickerView(sticker: stickerById(entry.key), size: 62)),
                       ),
                     ),
                   ),
@@ -865,7 +906,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _send() async {
-    if (_pendingAttachment != null) return _sendAttachment();
+    if (_pendingAttachments.isNotEmpty) return _sendAttachment();
     final text = _input.text.trim();
     if (text.isEmpty || _sending) return;
     final repo = Session.read(context).repo;
@@ -1041,7 +1082,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   String _previewOf(ChatMessage m) {
     if (m.unsent) return 'Message retiré';
     if (m.isVoice) return 'Note vocale';
-    if (m.isMedia) return m.mediaMimeType!.startsWith('image/') ? 'Photo' : 'Fichier';
+    if (m.isMedia) return m.mediaMimeType!.startsWith('image/') ? 'Photo' : 'Vidéo';
     if (m.isAnimatedSticker) return 'Animation';
     return m.body;
   }
@@ -1355,7 +1396,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ),
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 250),
-              child: _showCallsUnlockedBanner &&
+              child:
+                  _showCallsUnlockedBanner &&
                       _callsUnlocked &&
                       !widget.ended &&
                       Session.read(context).publicConfigCache['calls_enabled'] == true
@@ -1437,13 +1479,35 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   // Séparateur de date avant le premier message de chaque jour (« Aujourd’hui », « Hier »…).
                   final lignes = <Object>[];
                   DateTime? jourPrecedent;
-                  for (final m in items) {
+                  for (var index = 0; index < items.length;) {
+                    final m = items[index];
                     final local = m.createdAt.toLocal();
                     final jour = DateTime(local.year, local.month, local.day);
                     if (jour != jourPrecedent) lignes.add(jour);
                     jourPrecedent = jour;
-                    if (m.id == _firstUnreadId && query.isEmpty) lignes.add(const _NonLus());
-                    lignes.add(m);
+                    if (m.mediaGroupId != null && m.isMedia && m.mediaMimeType!.startsWith('image/')) {
+                      final group = <ChatMessage>[m];
+                      index++;
+                      while (index < items.length) {
+                        final next = items[index];
+                        if (next.mediaGroupId != m.mediaGroupId ||
+                            next.senderId != m.senderId ||
+                            !next.isMedia ||
+                            !next.mediaMimeType!.startsWith('image/')) {
+                          break;
+                        }
+                        group.add(next);
+                        index++;
+                      }
+                      if (query.isEmpty && group.any((message) => message.id == _firstUnreadId)) {
+                        lignes.add(const _NonLus());
+                      }
+                      lignes.add(group.length == 1 ? m : _ChatMediaBatch(group));
+                    } else {
+                      if (m.id == _firstUnreadId && query.isEmpty) lignes.add(const _NonLus());
+                      lignes.add(m);
+                      index++;
+                    }
                   }
                   return StreamBuilder<List<MessageReaction>>(
                     stream: _reactions,
@@ -1461,7 +1525,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                 final ligne = lignes[lignes.length - 1 - i];
                                 if (ligne is DateTime) return _SeparateurJour(libelle: libelleJour(ligne));
                                 if (ligne is _NonLus) return ligne;
-                                final message = ligne as ChatMessage;
+                                final photoGroup = ligne is _ChatMediaBatch ? ligne.messages : const <ChatMessage>[];
+                                final message = ligne is _ChatMediaBatch ? ligne.messages.last : ligne as ChatMessage;
                                 final mine = message.senderId == myId;
                                 if (message.kind == 'call') {
                                   return _CallHistoryRow(message: message, mine: mine);
@@ -1469,6 +1534,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                 final cited = message.replyToId == null ? null : byId[message.replyToId];
                                 final bubble = _Bubble(
                                   message: message,
+                                  photoGroup: photoGroup,
                                   mine: mine,
                                   voiceAvatar: RemoteAvatar(
                                     name: mine ? (Session.read(context).me?.displayName ?? 'Vous') : match.displayName,
@@ -1503,14 +1569,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                   onReact: (emoji) => _react(message, emoji),
                                 );
                                 // Seuls les messages arrivés pendant la conversation s'animent : l'historique, lui, ne rejoue rien en défilant.
-                                if (_initialIds.contains(message.id)) {
-                                  return KeyedSubtree(
-                                    key: ValueKey<String>(message.id),
-                                    child: _withReplySwipe(message, bubble),
-                                  );
+                                final rowKey = ValueKey<String>(message.mediaGroupId ?? message.id);
+                                if (photoGroup.any((photo) => _initialIds.contains(photo.id)) ||
+                                    (photoGroup.isEmpty && _initialIds.contains(message.id))) {
+                                  return KeyedSubtree(key: rowKey, child: _withReplySwipe(message, bubble));
                                 }
                                 return FadeSlideIn(
-                                  key: ValueKey<String>(message.id),
+                                  key: rowKey,
                                   index: 0,
                                   distance: 10,
                                   child: _withReplySwipe(message, bubble),
@@ -1620,13 +1685,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     ],
                   ),
                 ),
-              if (_pendingAttachment != null)
+              if (_pendingAttachments.isNotEmpty)
                 Padding(
                   key: const ValueKey<String>('attachment-preview'),
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                   child: _AttachmentDraft(
-                    media: _pendingAttachment!,
-                    onRemove: () => setState(() => _pendingAttachment = null),
+                    media: _pendingAttachments,
+                    onRemove: _sending
+                        ? null
+                        : (index) => setState(() {
+                            _pendingAttachments.removeAt(index);
+                            if (_pendingAttachments.isEmpty) _pendingMediaGroupId = null;
+                          }),
                   ),
                 ),
               if (_recording)
@@ -1708,7 +1778,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         child: _composerAction(
                           icon: Icons.add_circle_outline_rounded,
                           tooltip: context.s.chatPlusAction,
-                          onPressed: _openPlusMenu,
+                          onPressed: _sending ? null : _openPlusMenu,
                           color: ZColors.primary,
                         ),
                       ),
@@ -1827,7 +1897,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                             : Icon(
                                 _editing != null
                                     ? Icons.check
-                                    : _pendingAttachment != null || _input.text.trim().isNotEmpty
+                                    : _pendingAttachments.isNotEmpty || _input.text.trim().isNotEmpty
                                     ? Icons.send_rounded
                                     : Icons.thumb_up_alt_rounded,
                                 color: ZColors.primary,
@@ -1835,12 +1905,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                               ),
                         tooltip: _editing != null
                             ? 'Enregistrer la modification'
-                            : _pendingAttachment != null || _input.text.trim().isNotEmpty
+                            : _pendingAttachments.isNotEmpty || _input.text.trim().isNotEmpty
                             ? 'Envoyer'
                             : context.s.chatQuickLike,
                         onPressed: _sending || _voiceSending
                             ? null
-                            : _pendingAttachment != null || _input.text.trim().isNotEmpty || _editing != null
+                            : _pendingAttachments.isNotEmpty || _input.text.trim().isNotEmpty || _editing != null
                             ? _send
                             : _sendQuickLike,
                       ),
@@ -1991,10 +2061,16 @@ class _SeparateurJour extends StatelessWidget {
   );
 }
 
+class _ChatMediaBatch {
+  const _ChatMediaBatch(this.messages);
+  final List<ChatMessage> messages;
+}
+
 class _Bubble extends StatelessWidget {
   const _Bubble({
     required this.message,
     required this.mine,
+    this.photoGroup = const <ChatMessage>[],
     this.voiceAvatar,
     required this.revealed,
     required this.onReveal,
@@ -2007,6 +2083,7 @@ class _Bubble extends StatelessWidget {
   });
   final ChatMessage message;
   final bool mine;
+  final List<ChatMessage> photoGroup;
   final Widget? voiceAvatar;
   final Set<String> revealed;
   final void Function(String key) onReveal;
@@ -2019,7 +2096,8 @@ class _Bubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foreground = mine ? Colors.white : ZColors.ink;
+    final isPhoto = message.isMedia && message.mediaMimeType!.startsWith('image/');
+    final foreground = isPhoto ? ZColors.ink : (mine ? Colors.white : ZColors.ink);
     final style = GoogleFonts.inter(fontSize: 15, color: foreground, height: 1.25);
     final time = formatTime(message.createdAt);
     final emojiOnly = !message.unsent && (message.isAnimatedSticker || queDesEmojis(message.body));
@@ -2031,6 +2109,8 @@ class _Bubble extends StatelessWidget {
         'Message retiré',
         style: style.copyWith(fontStyle: FontStyle.italic, color: foreground.withValues(alpha: 0.7)),
       );
+    } else if (message.isMedia) {
+      content = _ChatMediaContent(message: message, photoGroup: photoGroup);
     } else if (message.isLocation) {
       final latitude = message.locationLatitude!;
       final longitude = message.locationLongitude!;
@@ -2087,10 +2167,10 @@ class _Bubble extends StatelessWidget {
         ),
       );
     } else if (message.isAnimatedSticker) {
-      content = _AnimatedSticker(stickerId: message.stickerId!, size: 76);
+      content = StickerView(sticker: stickerById(message.stickerId!), size: 76, play: true);
     } else if (emojiOnly) {
       // Emojis seuls : animés, grands et sans bande d'arrière-plan.
-      content = _AnimatedSticker(stickerId: 'emoji', emoji: message.body.trim(), size: 56);
+      content = StickerView.emoji(message.body.trim(), size: 56, play: true);
     } else {
       // Chez le destinataire, un numéro de téléphone reste masqué jusqu'à une action volontaire.
       content = Text.rich(
@@ -2119,12 +2199,12 @@ class _Bubble extends StatelessWidget {
       child: Container(
         constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
         margin: const EdgeInsets.symmetric(vertical: 3),
-        padding: emojiOnly
+        padding: emojiOnly || isPhoto
             ? EdgeInsets.zero
             : (message.isVoice
                   ? const EdgeInsets.symmetric(horizontal: 8, vertical: 4)
                   : const EdgeInsets.fromLTRB(12, 7, 12, 6)),
-        decoration: emojiOnly
+        decoration: emojiOnly || isPhoto
             ? null
             : BoxDecoration(
                 // Bulle envoyée noire, reçue gris clair.
@@ -2247,46 +2327,389 @@ class _PendingChatMedia {
   final int bytes;
 }
 
-class _AttachmentDraft extends StatelessWidget {
-  const _AttachmentDraft({required this.media, required this.onRemove});
-  final _PendingChatMedia media;
-  final VoidCallback onRemove;
+class _ChatMediaContent extends StatelessWidget {
+  const _ChatMediaContent({required this.message, required this.photoGroup});
+  final ChatMessage message;
+  final List<ChatMessage> photoGroup;
 
   @override
   Widget build(BuildContext context) {
-    final isImage = media.mimeType.startsWith('image/');
-    return Container(
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(color: ZColors.surface, borderRadius: BorderRadius.circular(16)),
-      child: Row(
+    final path = message.mediaPath!;
+    if (message.mediaMimeType!.startsWith('image/')) {
+      return _ChatPhotoStack(photos: photoGroup.isEmpty ? [message] : photoGroup);
+    }
+    return _ChatVideoTile(path: path);
+  }
+}
+
+class _ChatPhotoStack extends StatelessWidget {
+  const _ChatPhotoStack({required this.photos});
+  final List<ChatMessage> photos;
+
+  @override
+  Widget build(BuildContext context) {
+    final visibleStart = math.max(0, photos.length - 3);
+    if (photos.length == 1) {
+      return _ChatMediaImage(path: photos.single.mediaPath!, onTap: () => _openChatPhotoViewer(context, photos, 0));
+    }
+    return SizedBox(
+      key: const ValueKey<String>('chat-photo-stack'),
+      width: 230 + (photos.length - visibleStart - 1) * 5,
+      height: 210 + (photos.length - visibleStart - 1) * 5,
+      child: Stack(
+        clipBehavior: Clip.none,
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: isImage
-                ? Image.file(File(media.path), width: 48, height: 48, fit: BoxFit.cover)
-                : Container(
-                    width: 48,
-                    height: 48,
-                    color: ZColors.primarySoft,
-                    alignment: Alignment.center,
-                    child: Icon(
-                      media.mimeType.startsWith('video/') ? Icons.play_circle_fill_rounded : Icons.insert_drive_file,
-                      color: ZColors.primary,
-                    ),
-                  ),
+          for (var index = visibleStart; index < photos.length - 1; index++)
+            Positioned(
+              left: (photos.length - 1 - index) * 5,
+              top: (photos.length - 1 - index) * 5,
+              child: _ChatMediaImage(
+                path: photos[index].mediaPath!,
+                onTap: () => _openChatPhotoViewer(context, photos, index),
+              ),
+            ),
+          _ChatMediaImage(
+            path: photos.last.mediaPath!,
+            onTap: () => _openChatPhotoViewer(context, photos, photos.length - 1),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          Positioned(
+            right: 10,
+            bottom: 10,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.65),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                  child: Text(
+                    context.s.chatPhotoCount(photos.length),
+                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ChatMediaImage extends StatefulWidget {
+  const _ChatMediaImage({required this.path, required this.onTap});
+  final String path;
+  final VoidCallback onTap;
+
+  @override
+  State<_ChatMediaImage> createState() => _ChatMediaImageState();
+}
+
+class _ChatMediaImageState extends State<_ChatMediaImage> {
+  late Future<String?> _url;
+
+  @override
+  void initState() {
+    super.initState();
+    _url = _resolveUrl();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ChatMediaImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.path != widget.path) _url = _resolveUrl();
+  }
+
+  Future<String?> _resolveUrl() {
+    if (widget.path.startsWith('local:')) return Future<String?>.value(null);
+    return Session.read(context).repo.chatMediaUrl(widget.path);
+  }
+
+  Widget _placeholder({bool unavailable = false}) => SizedBox(
+    width: 230,
+    height: 170,
+    child: ColoredBox(
+      color: ZColors.sand,
+      child: unavailable
+          ? const Center(child: Icon(Icons.image_not_supported_outlined, color: ZColors.muted))
+          : const Center(child: SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2))),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final localPath = widget.path.startsWith('local:') ? widget.path.substring('local:'.length) : null;
+    final Widget image = localPath != null
+        ? Image.file(
+            File(localPath),
+            width: 230,
+            height: 210,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => _placeholder(unavailable: true),
+          )
+        : FutureBuilder<String?>(
+            future: _url,
+            builder: (context, snapshot) {
+              final url = snapshot.data;
+              if (url == null) return _placeholder(unavailable: snapshot.connectionState == ConnectionState.done);
+              return CachedNetworkImage(
+                imageUrl: url,
+                cacheKey: 'chat-media/${widget.path}',
+                width: 230,
+                height: 210,
+                fit: BoxFit.cover,
+                placeholder: (_, _) => _placeholder(),
+                errorWidget: (_, _, _) => _placeholder(unavailable: true),
+              );
+            },
+          );
+    return GestureDetector(
+      onTap: widget.onTap,
+      child: ClipRRect(borderRadius: BorderRadius.circular(14), child: image),
+    );
+  }
+}
+
+Future<void> _openChatPhotoViewer(BuildContext context, List<ChatMessage> photos, int initialIndex) => showDialog<void>(
+  context: context,
+  builder: (_) => _ChatPhotoViewer(photos: photos, initialIndex: initialIndex),
+);
+
+class _ChatPhotoViewer extends StatefulWidget {
+  const _ChatPhotoViewer({required this.photos, required this.initialIndex});
+  final List<ChatMessage> photos;
+  final int initialIndex;
+
+  @override
+  State<_ChatPhotoViewer> createState() => _ChatPhotoViewerState();
+}
+
+class _ChatPhotoViewerState extends State<_ChatPhotoViewer> {
+  late final _pages = PageController(initialPage: widget.initialIndex);
+  late int _currentPage = widget.initialIndex;
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Dialog.fullscreen(
+    backgroundColor: Colors.black,
+    child: SafeArea(
+      child: Column(
+        children: [
+          SizedBox(
+            height: 52,
+            child: Row(
               children: [
-                Text(context.s.chatMediaPreview, style: Theme.of(context).textTheme.labelMedium),
-                Text(media.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                Text('${(media.bytes / 1024).ceil()} KB', style: Theme.of(context).textTheme.bodySmall),
+                IconButton(
+                  tooltip: context.s.close,
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close_rounded, color: Colors.white),
+                ),
+                const Spacer(),
+                if (widget.photos.length > 1)
+                  Text(
+                    '${_currentPage + 1}/${widget.photos.length}',
+                    style: const TextStyle(color: Colors.white, fontSize: 14),
+                  ),
+                const SizedBox(width: 16),
               ],
             ),
           ),
-          IconButton(onPressed: onRemove, tooltip: 'Retirer le fichier', icon: const Icon(Icons.close_rounded)),
+          Expanded(
+            child: PageView.builder(
+              controller: _pages,
+              itemCount: widget.photos.length,
+              onPageChanged: (page) => setState(() => _currentPage = page),
+              itemBuilder: (context, index) => _ChatPhotoFullImage(message: widget.photos[index]),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _ChatPhotoFullImage extends StatefulWidget {
+  const _ChatPhotoFullImage({required this.message});
+  final ChatMessage message;
+
+  @override
+  State<_ChatPhotoFullImage> createState() => _ChatPhotoFullImageState();
+}
+
+class _ChatPhotoFullImageState extends State<_ChatPhotoFullImage> {
+  late Future<String?> _url;
+
+  @override
+  void initState() {
+    super.initState();
+    _url = _resolveUrl();
+  }
+
+  Future<String?> _resolveUrl() => widget.message.mediaPath!.startsWith('local:')
+      ? Future<String?>.value(null)
+      : Session.read(context).repo.chatMediaUrl(widget.message.mediaPath!);
+
+  @override
+  Widget build(BuildContext context) {
+    final path = widget.message.mediaPath!;
+    if (path.startsWith('local:')) {
+      return _viewerImage(Image.file(File(path.substring('local:'.length)), fit: BoxFit.contain));
+    }
+    return FutureBuilder<String?>(
+      future: _url,
+      builder: (context, snapshot) {
+        final url = snapshot.data;
+        if (url == null) {
+          if (snapshot.connectionState == ConnectionState.done) {
+            return Center(
+              child: Text(context.s.chatMediaUnavailable, style: const TextStyle(color: Colors.white)),
+            );
+          }
+          return const Center(child: CircularProgressIndicator(color: Colors.white));
+        }
+        return _viewerImage(CachedNetworkImage(imageUrl: url, fit: BoxFit.contain));
+      },
+    );
+  }
+
+  Widget _viewerImage(Widget image) => Center(
+    child: InteractiveViewer(minScale: 0.8, maxScale: 4, child: SizedBox.expand(child: image)),
+  );
+}
+
+class _ChatVideoTile extends StatelessWidget {
+  const _ChatVideoTile({required this.path});
+  final String path;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: context.s.chatVideoPlay,
+    child: InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: () => _openChatVideo(context, path),
+      child: Ink(
+        width: 230,
+        height: 150,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF2A1B2E), Color(0xFF111114)],
+          ),
+          borderRadius: BorderRadius.all(Radius.circular(10)),
+        ),
+        child: Center(
+          child: Container(
+            width: 54,
+            height: 54,
+            decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+            child: const Icon(Icons.play_arrow_rounded, size: 34, color: Color(0xFF111114)),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+Future<void> _openChatVideo(BuildContext context, String path) async {
+  try {
+    final localPath = path.startsWith('local:') ? path.substring('local:'.length) : null;
+    final mediaUrl = localPath == null ? await Session.read(context).repo.chatMediaUrl(path) : null;
+    final uri = localPath != null ? Uri.file(localPath) : (mediaUrl == null ? null : Uri.tryParse(mediaUrl));
+    if (uri == null) {
+      if (context.mounted) showZayaSnack(context, context.s.chatMediaUnavailable, error: true);
+      return;
+    }
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && context.mounted) showZayaSnack(context, context.s.chatMediaUnavailable, error: true);
+  } catch (error) {
+    if (context.mounted) showZayaSnack(context, friendlyError(error), error: true);
+  }
+}
+
+class _AttachmentDraft extends StatelessWidget {
+  const _AttachmentDraft({required this.media, required this.onRemove});
+  final List<_PendingChatMedia> media;
+  final void Function(int index)? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(color: ZColors.surface, borderRadius: BorderRadius.circular(16)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(context.s.chatMediaSelected(media.length), style: Theme.of(context).textTheme.labelMedium),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 58,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: media.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final item = media[index];
+                final isImage = item.mimeType.startsWith('image/');
+                return SizedBox(
+                  width: 58,
+                  height: 58,
+                  child: Stack(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: isImage
+                            ? Image.file(
+                                File(item.path),
+                                width: 58,
+                                height: 58,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => const ColoredBox(
+                                  color: ZColors.primarySoft,
+                                  child: Icon(Icons.image_not_supported_outlined, color: ZColors.primary),
+                                ),
+                              )
+                            : ColoredBox(
+                                color: ZColors.primarySoft,
+                                child: Center(
+                                  child: Icon(
+                                    item.mimeType.startsWith('video/')
+                                        ? Icons.play_circle_fill_rounded
+                                        : Icons.insert_drive_file,
+                                    color: ZColors.primary,
+                                  ),
+                                ),
+                              ),
+                      ),
+                      Positioned(
+                        top: 0,
+                        right: 0,
+                        child: Material(
+                          color: Colors.black54,
+                          shape: const CircleBorder(),
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: onRemove == null ? null : () => onRemove!(index),
+                            child: const Padding(
+                              padding: EdgeInsets.all(2),
+                              child: Icon(Icons.close_rounded, size: 15, color: Colors.white),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
         ],
       ),
     );
@@ -2409,80 +2832,6 @@ class _NonLus extends StatelessWidget {
   );
 }
 
-class _AnimatedSticker extends StatefulWidget {
-  const _AnimatedSticker({required this.stickerId, required this.size, this.emoji});
-  final String stickerId;
-  final double size;
-  final String? emoji;
-
-  @override
-  State<_AnimatedSticker> createState() => _AnimatedStickerState();
-}
-
-class _AnimatedStickerState extends State<_AnimatedSticker> with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1500),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (ZMotion.reduced(context)) {
-      _controller.stop();
-    } else if (!_controller.isAnimating) {
-      // Une boucle continue évite l'inversion de vitesse qui faisait trembler les stickers.
-      _controller.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _controller,
-    builder: (context, _) {
-      final phase = _controller.value * math.pi * 2;
-      final pulse = math.sin(phase);
-      final scale = switch (widget.stickerId) {
-        'laugh_shake' || 'rose_sway' || 'party_spin' => 1.0,
-        'fire_flicker' => 1 + pulse * 0.025,
-        _ => 1 + pulse * 0.04,
-      };
-      final angle = switch (widget.stickerId) {
-        'laugh_shake' => math.sin(phase * 2) * 0.045,
-        'party_spin' => phase,
-        'rose_sway' => pulse * 0.12,
-        'fire_flicker' => math.sin(phase * 4) * 0.02,
-        _ => pulse * 0.015,
-      };
-      final x = widget.stickerId == 'laugh_shake' ? math.sin(phase * 2) * 1.5 : 0.0;
-      final y = widget.stickerId == 'party_spin' ? -3 * (1 - math.cos(phase)) : 0.0;
-      final emoji = widget.emoji ?? _animatedStickerEmojis[widget.stickerId] ?? '✨';
-      return SizedBox(
-        width: widget.size,
-        height: widget.size,
-        child: Center(
-          child: Transform.translate(
-            offset: Offset(x, y),
-            child: Transform.rotate(
-              angle: angle,
-              child: Transform.scale(
-                scale: scale.toDouble(),
-                child: Text(emoji, style: TextStyle(fontSize: widget.size * 0.7, height: 1)),
-              ),
-            ),
-          ),
-        ),
-      );
-    },
-  );
-}
-
 class _SuggestedReplies extends StatelessWidget {
   const _SuggestedReplies({required this.suggestions, required this.onSelect});
   final List<String> suggestions;
@@ -2525,133 +2874,6 @@ class _SuggestedReplies extends StatelessWidget {
       ],
     ),
   );
-}
-
-class _VoiceMessagePlayer extends StatefulWidget {
-  const _VoiceMessagePlayer({required this.message, required this.mine, required this.resolveUrl});
-  final ChatMessage message;
-  final bool mine;
-  final Future<String?> Function() resolveUrl;
-
-  @override
-  State<_VoiceMessagePlayer> createState() => _VoiceMessagePlayerState();
-}
-
-class _VoiceMessagePlayerState extends State<_VoiceMessagePlayer> {
-  final _player = AudioPlayer();
-  bool _loaded = false;
-  bool _loading = false;
-  String? _error;
-
-  Future<void> _toggle() async {
-    if (_player.playing) {
-      await _player.pause();
-      return;
-    }
-    if (_loading) return;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      if (!_loaded) {
-        final url = await widget.resolveUrl();
-        if (url == null) throw Exception('Impossible de charger cette note vocale.');
-        await _player.setUrl(url);
-        _loaded = true;
-      }
-      if (_player.processingState == ProcessingState.completed) await _player.seek(Duration.zero);
-      unawaited(_player.play());
-    } catch (error) {
-      _error = friendlyError(error);
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  @override
-  void dispose() {
-    unawaited(_player.dispose());
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final foreground = widget.mine ? Colors.white : ZColors.ink;
-    final duration = Duration(seconds: widget.message.mediaDurationSeconds ?? 0);
-    return SizedBox(
-      width: 230,
-      child: Row(
-        children: [
-          StreamBuilder<PlayerState>(
-            stream: _player.playerStateStream,
-            builder: (context, snapshot) {
-              final playing = snapshot.data?.playing == true;
-              return IconButton(
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(width: 38, height: 38),
-                tooltip: playing ? 'Mettre en pause' : 'Écouter la note vocale',
-                onPressed: _toggle,
-                icon: _loading
-                    ? SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: foreground),
-                      )
-                    : Icon(
-                        playing ? Icons.pause_circle_filled_rounded : Icons.play_circle_fill_rounded,
-                        color: foreground,
-                        size: 32,
-                      ),
-              );
-            },
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'Note vocale',
-                  style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: foreground),
-                ),
-                const SizedBox(height: 5),
-                StreamBuilder<Duration>(
-                  stream: _player.positionStream,
-                  builder: (context, snapshot) {
-                    final totalMs = (_player.duration ?? duration).inMilliseconds;
-                    final positionMs = snapshot.data?.inMilliseconds ?? 0;
-                    final progress = totalMs <= 0 ? 0.0 : (positionMs / totalMs).clamp(0.0, 1.0).toDouble();
-                    return LinearProgressIndicator(
-                      value: progress,
-                      minHeight: 3,
-                      color: foreground,
-                      backgroundColor: foreground.withValues(alpha: 0.25),
-                    );
-                  },
-                ),
-                const SizedBox(height: 4),
-                if (_error != null)
-                  Text(
-                    _error!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.inter(fontSize: 10, color: foreground),
-                  )
-                else
-                  Text(
-                    '${duration.inMinutes.toString().padLeft(2, '0')}:${(duration.inSeconds % 60).toString().padLeft(2, '0')}',
-                    style: GoogleFonts.inter(fontSize: 10, color: foreground.withValues(alpha: 0.8)),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _MaskedPhone extends StatelessWidget {

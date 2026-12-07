@@ -1,11 +1,34 @@
 # Plan des lots — ZAYA
 
+### Inscription et découverte gratuites — 07/12/2026
+
+- Une inscription complète ouvre maintenant le compte actif en lecture seule : accès aux menus et consultation de
+  profils sans paiement. Les actions de mise en relation restent protégées par la vérification existante côté serveur.
+- Écran de fin d'inscription : bouton d'accès direct à ZAYA ; la vérification du profil est proposée séparément.
+- Migration `0139_signup_free_browse.sql` préparée ; non appliquée.
+- Non vérifié : parcours d'inscription réel, ouverture d'une session fraîche, lecture des profils sur préproduction et
+  tests/analyse mobile.
+- Blocage opérationnel : l'envoi SMS aux numéros ordinaires reste indisponible tant que le crédit Nimba (B3) et son
+  budget ne sont pas configurés. Aucun achat de crédit ni envoi SMS réel n'a été effectué.
+
+### Ajustements Foyer — 07/12/2026
+
+- Interface mobile rapprochée de la maquette fournie : composeur compact, pastilles circulaires de publications média,
+  cartes sans contour, publication par icône plume et suppression des choix de communauté et des types de publication.
+- Le fil serveur agrège les publications sans filtre d'adhésion (migration `0138_foyer_fil_unique.sql`) ; les contrôles
+  de blocage, visibilité et modération restent appliqués par `post_visible`.
+- Compliment : retrait du texte d'aide et arrière-plan flouté avec panneau translucide.
+- Non vérifié : tests, analyse Flutter, exécution de la migration et rendu sur appareil.
+- À faire / décision requise : les stories vidéo éphémères et les compteurs de vues, partages et enregistrements
+  nécessitent des données et règles serveur absentes. La décision C33 laisse encore la modération vidéo à confirmer.
+  L'interface circulaire actuelle ouvre les publications média du fil ; elle ne crée pas encore de stories éphémères.
+
 Suivi demandé par [AGENTS.md](../AGENTS.md) : lot en cours, critères d'acceptation, ce qui est vérifié et ce qui ne
 l'est pas. Lots et priorités : cahier des charges V6.4 §22.18 (lots A à D), §17 (phases) et §37 (à livrer avant
 l'ouverture publique). Décisions en attente : [DECISIONS_A_CONFIRMER.md](DECISIONS_A_CONFIRMER.md).
 Écrans : [CARTE_ECRANS.md](design/CARTE_ECRANS.md).
 
-Mis à jour le 01/12/2026.
+Mis à jour le 03/12/2026.
 
 Mise à jour du 01/12/2026 : migration 0116 appliquée au projet Supabase `wocgmmwwopzrgleeevof` ; une lecture distante
 a confirmé Premium à 6 250 / 25 000 / 75 000 GNF et Boost à 5 000 GNF. Les achats Premium/Boost restent fermés :
@@ -49,9 +72,9 @@ Critères d'acceptation : cahier des charges §18 (tests fonctionnels), §36 et 
 |---|---|---|---|---|
 | A1 | Socle : dépôt GitHub, application Flutter (Android d'abord, iOS compatible), migrations `0001` à `0010`, fichier d'installation unique, tests | Vérifié | 80 tests SQL, 61 tests Flutter ; APK release construit | Intégration continue (§17, phase 1) ; build iOS jamais lancé (pas de Mac) ; branches `lot/<nom>` et relecture Codex (jusqu'ici, tout est poussé sur `main`) |
 | A2 | Connexion par téléphone et code ; compte à rebours avant renvoi (`app_config.otp_resend_seconds`) | Vérifié sur le serveur et sur téléphone avec un numéro de test | Appel réel à la préproduction (§1) ; profil créé depuis le téléphone ; Flutter : compte à rebours affiché | Envoi réel du code (B3) ; récupération du compte (CARTE_ECRANS, Q2) |
-| A3 | Inscription et consentements : 18 ans minimum, reprise du brouillon, conditions jamais restaurées ; nationalité et profession avec recherche (facultatives) ; fin d'inscription vers photos et selfie | Vérifié | SQL : moins de 18 ans refusé, consentements non modifiables, date de naissance et genre figés. Flutter : parcours d'inscription, contrôle de majorité | Textes juridiques définitifs (B1) |
-| A4 | Profil, photos, données sensibles à part (`profile_sensitive`) | Règles existantes vérifiées ; changement 0127 local, tests à exécuter | SQL existant : confession d'autrui illisible, photos privées masquées. 0127 prévoit la publication immédiate puis modération après publication ; résultat pas encore vérifié | Exécuter `npm test`, puis essai d'envoi réel sur le stockage |
-| A5 | Vérification de présence et badge « Profil vérifié » | Changement du seuil à une photo et indépendance du badge non vérifiés | 0127 prévoit l'apparition sans badge ; les actions restent bloquées côté serveur jusqu'à vérification. Vérification automatique à exécuter | Exécuter `npm test` ; essai téléphone ; revue/modération dans la console (A12) |
+| A3 | Inscription et consentements : 18 ans minimum, reprise du brouillon, conditions jamais restaurées ; e-mail de contact facultatif, connexion par téléphone | Vérifié localement après tests ciblés | Le téléphone reste le seul identifiant de connexion dans l'application ; l'e-mail est privé, séparé d'Auth et inclus dans l'export | Confirmer le fournisseur e-mail Supabase si l'interdiction doit aussi s'appliquer aux appels directs de l'API ; textes juridiques définitifs (B1) |
+| A4 | Profil, photos, données sensibles à part (`profile_sensitive`) | Règles existantes vérifiées ; changements 0127 à 0129 locaux | 0128 règle le minimum à une photo ; 0129 ajoute l'e-mail privé, chargé et affiché dans les informations personnelles. Tests Flutter ciblés modèle/l10n réussis ; lecture réelle Supabase non vérifiée | Exécuter `npm test`, vérifier le chargement de l'e-mail sur préproduction après migration, puis essai d'envoi réel sur le stockage |
+| A5 | Vérification de présence et badge « Profil vérifié » | Seuil à une photo vérifié localement ; déploiement non effectué | Une photo suffit au contrôle côté serveur ; les changements de visibilité de 0127 restent locaux | Essai sur téléphone ; revue/modération dans la console (A12) |
 | A6 | Découverte et filtres réciproques (genre, âge, confession) | Comportement 0127 local, tests à exécuter | Le profil actif sans badge avec une photo doit apparaître ; pause, blocage et filtres réciproques restent appliqués | Exécuter `npm test`, puis essai sur Android d'entrée de gamme et réseau lent (A16) |
 | A7 | Likes et Match réciproque ; quota quotidien côté serveur | Vérifié | SQL : like unilatéral sans match, insertion directe interdite, liste des likes reçus réservée à Premium, quota | — |
 | A8 | Messagerie texte entre matchs : contrôle avant envoi, modifier, supprimer pour moi, annuler l'envoi, numéros masqués | Vérifié côté serveur et en démo ; temps réel non vérifié | SQL : 6 tests de messagerie. Flutter : message refusé, modifier / annuler / supprimer, masquage des numéros | Essai entre deux téléphones sur la préproduction |
@@ -66,7 +89,7 @@ Critères d'acceptation : cahier des charges §18 (tests fonctionnels), §36 et 
 | A16 | Essais sur Android d'entrée de gamme et réseau lent ; accessibilité ; charge | À faire | — | Exigé avant l'activation de chaque lot (§22.18) |
 | A17 | Catalogue Premium/Boost : tarifs Guinée | Catalogue appliqué et tarifs vérifiés par lecture distante | Supabase `wocgmmwwopzrgleeevof` : Premium 7/30/90 j et Boost 5 000 GNF | Parcours serveur d'achat ; durée du Boost à confirmer |
 
-**Évolution demandée — profils et photos (0127).** Minimum configuré à une photo, profils actifs visibles sans badge, photos publiées à l’envoi puis modérées après publication. La migration, les textes Flutter et les tests sont locaux ; aucun déploiement Supabase ni installation APK n’a été effectué. Le seuil d’actions reste vérifié côté serveur.
+**Évolution demandée — profils, photos et contact (0127–0129).** Minimum de vérification à une photo ; e-mail facultatif stocké séparément et accessible à son propriétaire seulement ; connexion de l'application par téléphone. Les migrations, les textes et les tests sont locaux ; aucun déploiement Supabase ni installation APK n’a été effectué. Le fournisseur e-mail Auth n'a pas été modifié.
 
 ## 3. Lots suivants (§22.18)
 
@@ -390,3 +413,21 @@ Décisions du propriétaire (02/12/2026) : packs 1 crédit = 5 000 GNF ; 5 créd
 - Supabase : migrations 0125–0127 et fonctions modifiées restent locales. Aucun `db push` ni déploiement n’a été effectué ; l’historique distant doit être réconcilié avant application.
 | Position en messagerie | Action mobile retirée ; RPC serveur révoquée et désactivée. Les anciens messages restent lisibles. | Test PGlite de révocation réussi ; comportement sur téléphone non vérifié. |
 | Suite de tests | Les nouveaux tests 0126 passent au sein de `npm test`. | La suite globale échoue encore sur des tests préexistants indépendants ; ne pas considérer l'ensemble SQL comme validé. |
+
+### Correctifs mobiles demandés — 03/12/2026
+
+- Loader : la bande de navigation Android retrouve son fond normal après la transition de sortie.
+- Messagerie : les photos s'affichent dans la bulle, les vidéos s'ouvrent dans le lecteur externe ; l'aperçu utilise « Photo » ou « Vidéo », jamais le nom de fichier, et aucun message de succès intrusif n'est ajouté.
+- Foyer : composeur réorganisé avec aperçu des médias et actions photo/vidéo ; nom, initiale et badge vérifié conditionnellement, sans photo d'auteur (C15).
+- Informations personnelles : chargement et affichage de l'e-mail privé de `profile_contact_details`; l'authentification reste numéro de téléphone + PIN à quatre chiffres (A3/D16).
+- Vérifié : `dart analyze` sans diagnostic pour le composeur ; tests `l10n_settings_test.dart` et `models_test.dart` réussis (28 tests).
+- Non vérifié : test de conversation bloqué avant son scénario par l'ancien libellé d'inscription « Créer mon profil » ; affichage sur appareil, médias réels et lecture de l'e-mail en préproduction. L'asset `assets/destiny/` manque déjà au worktree ; aucun déploiement Supabase n'a été effectué.
+
+### Filtres, inscription et chargement simplifié — 07/12/2026
+
+- Filtres de découverte : ouverture immédiate depuis le cache local propre au compte, puis chargement parallèle des préférences et des villes depuis Supabase. Les dernières données disponibles restent consultables hors connexion ; leur modification n'est pas synchronisée avant le retour du réseau.
+- Chargement de retour dans l'application : écran réduit à un indicateur circulaire centré.
+- Inscription : vérification du numéro avant l'envoi du code OTP ; les numéros déjà liés à un compte sont rejetés. E-mail privé normalisé et unique côté base, avec fonction serveur dédiée. La migration 0140 et son fichier d'installation sont préparés, mais pas appliqués : les RPC doivent être installées avant que le nouveau parcours puisse fonctionner en ligne.
+- Hors connexion : le cache des filtres est ajouté. Une synchronisation hors ligne générale des publications, médias, profil et actions n'est pas réalisée.
+- Vérifié : génération du fichier SQL `mise_a_jour_0140_0140.sql` ; lecture statique des modifications uniquement.
+- Non vérifié : compilation Flutter, analyse/tests, inscription réelle, performances sur appareil, fonctionnement hors ligne global. Aucun APK de production n'a été construit ou installé. La configuration `env.production.json`, le projet Supabase de production et une signature Android de publication ne sont pas disponibles ; la release Android utilise encore la clé debug.

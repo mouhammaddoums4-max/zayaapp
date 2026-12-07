@@ -191,7 +191,13 @@ abstract class ZayaRepository {
   /// Pose ou remplace ma réaction ; le même emoji une seconde fois la retire.
   Future<void> reactToMessage(String messageId, String emoji);
   Future<SendResult> sendVoiceMessage(String matchId, String localFilePath, int durationSeconds);
-  Future<SendResult> sendChatMedia(String matchId, String localFilePath, String fileName, String mimeType);
+  Future<SendResult> sendChatMedia(
+    String matchId,
+    String localFilePath,
+    String fileName,
+    String mimeType, {
+    String? mediaGroupId,
+  });
   Future<SendResult> sendAnimatedSticker(String matchId, String stickerId);
   Future<String?> voiceMessageUrl(String storagePath);
   Future<String?> chatMediaUrl(String storagePath);

@@ -73,4 +73,38 @@ void main() {
     // La citation reprend le message d'origine (une fois dans le fil, une fois dans la citation).
     expect(find.textContaining('Heureux de ce match'), findsNWidgets(2));
   });
+
+  testWidgets('Un lot de photos apparaît empilé et peut être ouvert en plein écran', (tester) async {
+    usePhoneScreen(tester);
+    SharedPreferences.setMockInitialValues(draftAtHorizonStep());
+    final repository = DemoRepository();
+    await tester.pumpWidget(ZayaApp(repository: repository));
+    await settle(tester);
+    await finishOnboarding(tester);
+    await openMessages(tester);
+    await tapText(tester, 'Thierno');
+
+    final match = (await repository.matches()).firstWhere((item) => item.displayName == 'Thierno');
+    await repository.sendChatMedia(
+      match.matchId,
+      '/tmp/photo-one.jpg',
+      'photo-one.jpg',
+      'image/jpeg',
+      mediaGroupId: 'photo-group-test',
+    );
+    await repository.sendChatMedia(
+      match.matchId,
+      '/tmp/photo-two.jpg',
+      'photo-two.jpg',
+      'image/jpeg',
+      mediaGroupId: 'photo-group-test',
+    );
+    await settle(tester);
+
+    final stack = find.byKey(const ValueKey<String>('chat-photo-stack'));
+    expect(stack, findsOneWidget);
+    await tester.tap(stack);
+    await settle(tester);
+    expect(find.text('2/2'), findsOneWidget);
+  });
 }

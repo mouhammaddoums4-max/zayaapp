@@ -104,11 +104,19 @@ class _DailyMatchPanelState extends State<DailyMatchPanel> {
       padding: widget.padding,
       child: ZPanel(
         title: tr(context, 'Match du jour', 'Daily match'),
-        child: FutureBuilder<DailyMatch>(
+        child: AnimatedSize(
+          // Le squelette (420) laisse la place à une carte ou à une simple note : la hauteur change sans à-coup.
+          duration: ZMotion.of(context, ZMotion.medium),
+          curve: ZMotion.emphasized,
+          alignment: Alignment.topCenter,
+          child: FutureBuilder<DailyMatch>(
           future: future,
           builder: (context, snap) {
-            if (snap.connectionState != ConnectionState.done) return const Skeleton(height: 420, radius: 22);
-            if (snap.hasError) return _WhiteNote(icon: Icons.wifi_off_rounded, text: friendlyError(snap.error!));
+            // Squelette au premier chargement seulement : pendant une actualisation, la carte reste affichée.
+            if (!snap.hasData && !snap.hasError) return const Skeleton(height: 420, radius: 22);
+            if (snap.hasError && !snap.hasData) {
+              return _WhiteNote(icon: Icons.wifi_off_rounded, text: friendlyError(snap.error!));
+            }
             final m = snap.data!;
             if (m.status == 'done') {
               return _WhiteNote(
@@ -140,6 +148,7 @@ class _DailyMatchPanelState extends State<DailyMatchPanel> {
               onOpen: () => openProfileWithActions(context, p, heroTag: 'match-du-jour-${p.id}'),
             );
           },
+          ),
         ),
       ),
     );
@@ -362,8 +371,11 @@ class _DailyRitualsPanelState extends State<DailyRitualsPanel> {
   Widget _challengesCard() => FutureBuilder<(String, List<ChallengeItem>)>(
     future: _challenges,
     builder: (context, snap) {
-      if (snap.connectionState != ConnectionState.done) return const Skeleton(height: 150, radius: 20);
-      if (snap.hasError) return _WhiteNote(icon: Icons.wifi_off_rounded, text: friendlyError(snap.error!));
+      // Après un défi validé, la liste se recharge sans repasser par le squelette (plus de clignotement).
+      if (!snap.hasData && !snap.hasError) return const Skeleton(height: 150, radius: 20);
+      if (snap.hasError && !snap.hasData) {
+        return _WhiteNote(icon: Icons.wifi_off_rounded, text: friendlyError(snap.error!));
+      }
       final (status, items) = snap.data!;
       if (status != 'ready' || items.isEmpty) {
         return _WhiteNote(

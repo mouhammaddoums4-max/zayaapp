@@ -42,7 +42,7 @@ insert into app_config (key, value, description, is_public) values
   ('free_daily_likes', '20', 'Quota quotidien de likes gratuits', true),
   ('premium_daily_likes', '200', 'Plafond anti-abus des likes Premium', true),
   ('likes_reset_hour_utc', '0', 'Heure (UTC = Conakry) de renouvellement du quota', true),
-  ('min_profile_photos', '3', 'Nombre minimal de photos approuvées', true),
+  ('min_profile_photos', '1', 'Nombre minimum de photos pour demander la vérification du profil', true),
   ('message_edit_window_minutes', '15', 'Durée pour modifier ou annuler un message', true),
   ('payments_enabled', 'false', 'Achats désactivés tant que la conformité n''est pas validée', true),
   ('support_whatsapp', '""', 'Numéro WhatsApp officiel du support (vide = bouton masqué)', true),

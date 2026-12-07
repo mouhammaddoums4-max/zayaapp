@@ -22,9 +22,10 @@ bool isValidGuineaPhone(String input) => RegExp(r'^\+224[0-9]{9}$').hasMatch(nor
 
 /// Saisie du numéro + code OTP. Réutilisé par la connexion et par l'inscription.
 class PhoneOtpForm extends StatefulWidget {
-  const PhoneOtpForm({super.key, required this.onVerified, this.initialPhone = ''});
+  const PhoneOtpForm({super.key, required this.onVerified, this.initialPhone = '', this.beforeRequestOtp});
   final void Function(String phone) onVerified;
   final String initialPhone;
+  final Future<void> Function(String phone)? beforeRequestOtp;
 
   @override
   State<PhoneOtpForm> createState() => _PhoneOtpFormState();
@@ -91,87 +92,105 @@ class _PhoneOtpFormState extends State<PhoneOtpForm> {
     final s = context.s;
     final repo = Session.of(context).repo;
     final phone = normalizeGuineaPhone(_phone.text);
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      TextField(
-        controller: _phone,
-        enabled: !_codeSent,
-        keyboardType: TextInputType.phone,
-        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]'))],
-        decoration:
-            const InputDecoration(labelText: 'Numéro de téléphone', prefixText: '+224  ', hintText: '6XX XX XX XX'),
-        onChanged: (_) => setState(() {}),
-      ),
-      const SizedBox(height: 8),
-      Text('Votre numéro sert uniquement à sécuriser votre compte. Il n’apparaît jamais sur votre profil.',
-          style: Theme.of(context).textTheme.bodyMedium),
-      if (_codeSent) ...[
-        const SizedBox(height: 20),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         TextField(
-          controller: _code,
-          keyboardType: TextInputType.number,
-          maxLength: 6,
-          autofocus: true,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: InputDecoration(
-            labelText: 'Code reçu par SMS',
-            counterText: '',
-            helperText: repo.isDemo ? 'Mode démo : saisissez 123456' : 'Ne communiquez jamais ce code.',
+          controller: _phone,
+          enabled: !_codeSent,
+          keyboardType: TextInputType.phone,
+          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]'))],
+          decoration: const InputDecoration(
+            labelText: 'Numéro de téléphone',
+            prefixText: '+224  ',
+            hintText: '6XX XX XX XX',
           ),
           onChanged: (_) => setState(() {}),
         ),
-        Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
-          TextButton(
-            onPressed: _busy ? null : () => setState(() => _codeSent = false),
-            child: const Text('Modifier le numéro'),
-          ),
-          if (_resendIn > 0)
-            Text(s.otpResendIn(_resendIn), style: Theme.of(context).textTheme.bodySmall)
-          else
-            TextButton(
-              onPressed: _busy
-                  ? null
-                  : () => _run(() async {
-                        final messenger = ScaffoldMessenger.of(context);
-                        await repo.requestOtp(phone);
-                        if (!mounted) return;
-                        messenger
-                            .showSnackBar(SnackBar(content: Text(s.otpResent), behavior: SnackBarBehavior.floating));
-                        await _startCountdown();
-                      }),
-              child: Text(s.otpResend),
-            ),
-        ]),
-      ],
-      if (_error != null) ...[
         const SizedBox(height: 8),
-        Text(_error!, style: const TextStyle(color: ZColors.danger, fontWeight: FontWeight.w600)),
-      ],
-      const SizedBox(height: 20),
-      if (!_codeSent)
-        GradientButton(
-          label: 'Recevoir le code',
-          busy: _busy,
-          onPressed: isValidGuineaPhone(_phone.text)
-              ? () => _run(() async {
+        Text(
+          'Votre numéro sert uniquement à sécuriser votre compte. Il n’apparaît jamais sur votre profil.',
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+        if (_codeSent) ...[
+          const SizedBox(height: 20),
+          TextField(
+            controller: _code,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            autofocus: true,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: InputDecoration(
+              labelText: 'Code reçu par SMS',
+              counterText: '',
+              helperText: repo.isDemo ? 'Mode démo : saisissez 123456' : 'Ne communiquez jamais ce code.',
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            children: [
+              TextButton(
+                onPressed: _busy ? null : () => setState(() => _codeSent = false),
+                child: const Text('Modifier le numéro'),
+              ),
+              if (_resendIn > 0)
+                Text(s.otpResendIn(_resendIn), style: Theme.of(context).textTheme.bodySmall)
+              else
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => _run(() async {
+                          final messenger = ScaffoldMessenger.of(context);
+                          await widget.beforeRequestOtp?.call(phone);
+                          await repo.requestOtp(phone);
+                          if (!mounted) return;
+                          messenger.showSnackBar(
+                            SnackBar(content: Text(s.otpResent), behavior: SnackBarBehavior.floating),
+                          );
+                          await _startCountdown();
+                        }),
+                  child: Text(s.otpResend),
+                ),
+            ],
+          ),
+        ],
+        if (_error != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            _error!,
+            style: const TextStyle(color: ZColors.danger, fontWeight: FontWeight.w600),
+          ),
+        ],
+        const SizedBox(height: 20),
+        if (!_codeSent)
+          GradientButton(
+            label: 'Recevoir le code',
+            busy: _busy,
+            onPressed: isValidGuineaPhone(_phone.text)
+                ? () => _run(() async {
+                    await widget.beforeRequestOtp?.call(phone);
                     await repo.requestOtp(phone);
                     if (!mounted) return;
                     setState(() => _codeSent = true);
                     await _startCountdown();
                   })
-              : null,
-        )
-      else
-        GradientButton(
-          label: 'Vérifier',
-          busy: _busy,
-          onPressed: _code.text.length == 6
-              ? () => _run(() async {
+                : null,
+          )
+        else
+          GradientButton(
+            label: 'Vérifier',
+            busy: _busy,
+            onPressed: _code.text.length == 6
+                ? () => _run(() async {
                     await repo.verifyOtp(phone, _code.text);
                     widget.onVerified(phone);
                   })
-              : null,
-        ),
-    ]);
+                : null,
+          ),
+      ],
+    );
   }
 }
 
@@ -216,8 +235,9 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     try {
       status = await Session.read(context).repo.phoneStatus(phone);
     } catch (_) {
-      // Serveur sans la connexion par code : la vérification par SMS reste possible.
-      status = 'no_pin';
+      // La connexion se fait par numéro + code PIN. Une indisponibilité du RPC
+      // de statut ne doit jamais renvoyer l'utilisateur vers un OTP.
+      status = 'pin';
     }
     if (!mounted) return;
     setState(() => _busy = false);
@@ -229,7 +249,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
       case 'rate_limited':
         setState(() => _error = 'Trop de tentatives depuis ce réseau. Réessayez dans un moment.');
       default:
-        setState(() => _otpPhone = phone);
+        await nav.push(MaterialPageRoute<void>(builder: (_) => PinLoginScreen(phone: phone)));
     }
   }
 
@@ -238,8 +258,10 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
       context: context,
       builder: (d) => AlertDialog(
         title: const Text('Aucun compte avec ce numéro'),
-        content: const Text('Créez votre profil : votre numéro sera vérifié une seule fois par SMS, '
-            'puis vous choisirez votre code de connexion.'),
+        content: const Text(
+          'Créez votre profil : votre numéro sera vérifié une seule fois par SMS, '
+          'puis vous choisirez votre code de connexion.',
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.of(d).pop(false), child: const Text('Annuler')),
           TextButton(onPressed: () => Navigator.of(d).pop(true), child: const Text('Créer mon profil')),
@@ -270,42 +292,45 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Connexion')),
       body: SafeArea(
-        child: ListView(padding: const EdgeInsets.all(24), children: [
-          Text('Bon retour sur ZAYA', style: Theme.of(context).textTheme.headlineMedium),
-          const SizedBox(height: 8),
-          if (otpPhone == null) ...[
-            Text('Entrez votre numéro de téléphone.', style: Theme.of(context).textTheme.bodyLarge),
-            const SizedBox(height: 24),
-            TextField(
-              controller: _phone,
-              keyboardType: TextInputType.phone,
-              autofillHints: const [AutofillHints.telephoneNumber],
-              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9 +]'))],
-              onSubmitted: (_) => _continue(),
-              decoration: InputDecoration(
-                prefixText: '+224 ',
-                hintText: '622 11 22 33',
-                errorText: _error,
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            Text('Bon retour sur ZAYA', style: Theme.of(context).textTheme.headlineMedium),
+            const SizedBox(height: 8),
+            if (otpPhone == null) ...[
+              Text('Entrez votre numéro de téléphone.', style: Theme.of(context).textTheme.bodyLarge),
+              const SizedBox(height: 24),
+              TextField(
+                controller: _phone,
+                keyboardType: TextInputType.phone,
+                autofillHints: const [AutofillHints.telephoneNumber],
+                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9 +]'))],
+                onSubmitted: (_) => _continue(),
+                decoration: InputDecoration(prefixText: '+224 ', hintText: '622 11 22 33', errorText: _error),
               ),
-            ),
-            const SizedBox(height: 20),
-            FilledButton(
-              onPressed: _busy ? null : _continue,
-              child: _busy
-                  ? const SizedBox(
-                      width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
-                  : const Text('Continuer'),
-            ),
-          ] else ...[
-            const InfoBanner(
-              icon: Icons.sms_outlined,
-              text: 'Ce compte n’a pas encore de code de connexion. Confirmez votre numéro par SMS, '
-                  'puis vous choisirez votre code : les prochaines fois, plus besoin de SMS.',
-            ),
-            const SizedBox(height: 20),
-            PhoneOtpForm(initialPhone: otpPhone, onVerified: (_) => _afterOtp()),
+              const SizedBox(height: 20),
+              FilledButton(
+                onPressed: _busy ? null : _continue,
+                child: _busy
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white),
+                      )
+                    : const Text('Continuer'),
+              ),
+            ] else ...[
+              const InfoBanner(
+                icon: Icons.sms_outlined,
+                text:
+                    'Ce compte n’a pas encore de code de connexion. Confirmez votre numéro par SMS, '
+                    'puis vous choisirez votre code : les prochaines fois, plus besoin de SMS.',
+              ),
+              const SizedBox(height: 20),
+              PhoneOtpForm(initialPhone: otpPhone, onVerified: (_) => _afterOtp()),
+            ],
           ],
-        ]),
+        ),
       ),
     );
   }

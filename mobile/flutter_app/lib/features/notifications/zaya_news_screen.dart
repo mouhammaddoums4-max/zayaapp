@@ -82,6 +82,104 @@ class _ZayaNewsScreenState extends State<ZayaNewsScreen> {
     }
   }
 
+  String? _safeBroadcastUrl(Object? raw, {bool media = false}) {
+    if (raw is! String) return null;
+    final uri = Uri.tryParse(raw);
+    if (uri == null || uri.hasAuthority == false) return null;
+    if (media) return uri.scheme == 'https' ? raw : null;
+    return uri.scheme == 'https' || uri.scheme == 'zaya' ? raw : null;
+  }
+
+  Widget _broadcastText(Map<String, dynamic> block) {
+    final rawSegments = block['segments'];
+    final segments = rawSegments is List ? rawSegments.whereType<Map>().toList() : const [];
+    final heading = block['format'] == 'heading' || block['format'] == 'subheading';
+    final spans = <TextSpan>[];
+    for (final raw in segments) {
+      final segment = Map<String, dynamic>.from(raw);
+      final text = segment['text'];
+      if (text is! String || text.isEmpty) continue;
+      spans.add(TextSpan(
+        text: text,
+        style: TextStyle(
+          fontWeight: segment['bold'] == true ? FontWeight.w700 : FontWeight.normal,
+          fontStyle: segment['italic'] == true ? FontStyle.italic : FontStyle.normal,
+          decoration: segment['underline'] == true ? TextDecoration.underline : TextDecoration.none,
+        ),
+      ));
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Text.rich(
+        TextSpan(children: spans),
+        style: GoogleFonts.inter(
+          fontSize: block['format'] == 'heading' ? 19 : block['format'] == 'subheading' ? 16 : 15,
+          height: 1.42,
+          fontWeight: heading ? FontWeight.w700 : FontWeight.normal,
+          color: heading ? ZColors.brandDark : ZColors.ink2,
+        ),
+      ),
+    );
+  }
+
+  Widget _broadcastBlock(Map<String, dynamic> block) {
+    final type = block['type'];
+    if (type == 'text') return _broadcastText(block);
+    if (type == 'image') {
+      final url = _safeBroadcastUrl(block['url'], media: true);
+      if (url == null) return const SizedBox.shrink();
+      final link = _safeBroadcastUrl(block['link_url']);
+      final image = ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Image.network(
+          url,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => Container(
+            height: 150,
+            color: ZColors.fill,
+            alignment: Alignment.center,
+            child: Icon(Icons.broken_image_outlined, color: ZColors.muted, size: 30),
+          ),
+        ),
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (link == null) image else InkWell(onTap: () => _openLink(link), child: image),
+          if (block['caption'] is String && (block['caption'] as String).isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(block['caption'] as String, style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ],
+      );
+    }
+    if (type == 'video') {
+      final url = _safeBroadcastUrl(block['url'], media: true);
+      if (url == null) return const SizedBox.shrink();
+      return OutlinedButton.icon(
+        onPressed: () => _openLink(url),
+        icon: const Icon(Icons.play_circle_outline_rounded),
+        label: Text(block['caption'] is String && (block['caption'] as String).isNotEmpty
+            ? block['caption'] as String
+            : context.s.zayaNewsOpenLink),
+      );
+    }
+    if (type == 'button') {
+      final url = _safeBroadcastUrl(block['url']);
+      final label = block['label'];
+      if (url == null || label is! String || label.isEmpty) return const SizedBox.shrink();
+      return SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          onPressed: () => _openLink(url),
+          icon: const Icon(Icons.arrow_forward_rounded),
+          label: Text(label),
+        ),
+      );
+    }
+    return const SizedBox.shrink();
+  }
+
   String _dateLabel(DateTime value) {
     final date = value.toLocal();
     final hour = date.hour.toString().padLeft(2, '0');
@@ -152,6 +250,8 @@ class _ZayaNewsScreenState extends State<ZayaNewsScreen> {
                 );
               }
               final item = items[index - 1];
+              final hasRichText = item.content.any((block) => block['type'] == 'text');
+              final hasActionButton = item.content.any((block) => block['type'] == 'button');
               return Align(
                 alignment: Alignment.centerLeft,
                 child: ConstrainedBox(
@@ -165,7 +265,6 @@ class _ZayaNewsScreenState extends State<ZayaNewsScreen> {
                       bottomRight: Radius.circular(20),
                     ),
                     child: InkWell(
-                      onTap: item.targetUrl == null ? null : () => _openLink(item.targetUrl),
                       borderRadius: const BorderRadius.only(
                         topLeft: Radius.circular(6),
                         topRight: Radius.circular(20),
@@ -182,10 +281,21 @@ class _ZayaNewsScreenState extends State<ZayaNewsScreen> {
                               style: GoogleFonts.inter(fontSize: 17, fontWeight: FontWeight.w700, color: ZColors.ink),
                             ),
                             const SizedBox(height: 8),
-                            Text(
-                              item.body ?? '',
-                              style: GoogleFonts.inter(fontSize: 15, height: 1.42, color: ZColors.ink2),
-                            ),
+                            if (!hasRichText && (item.body?.isNotEmpty ?? false))
+                              Text(
+                                item.body!,
+                                style: GoogleFonts.inter(fontSize: 15, height: 1.42, color: ZColors.ink2),
+                              ),
+                            for (final block in item.content) _broadcastBlock(block),
+                            if (item.targetUrl != null && !hasActionButton)
+                              SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton.icon(
+                                  onPressed: () => _openLink(item.targetUrl),
+                                  icon: const Icon(Icons.arrow_forward_rounded),
+                                  label: Text(context.s.zayaNewsOpenLink),
+                                ),
+                              ),
                             const SizedBox(height: 10),
                             Row(
                               mainAxisSize: MainAxisSize.min,

@@ -42,6 +42,8 @@ Les migrations précédentes (0001 à 0006) sont comprises dans l'installation d
 
 Si Supabase demande les identifiants d'un fournisseur SMS pour enregistrer, les numéros de test n'envoient de toute façon aucun SMS ; les vrais numéros ne fonctionneront qu'après l'étape 4.
 
+Dans l'application, la connexion se fait par numéro de téléphone, puis par code SMS ou code personnel. L'e-mail facultatif de l'inscription est conservé comme adresse de contact privée, séparée de l'identité Supabase Auth : il ne sert pas à se connecter. Le réglage du fournisseur e-mail dans Supabase Auth est indépendant ; vérifiez-le si la connexion par e-mail doit aussi être interdite via l'API.
+
 ## 3. Lancer l'application connectée
 
 Le fichier `mobile/flutter_app/env.staging.json` contient déjà l'adresse du projet et la clé publique. Il reste sur votre ordinateur : il n'est **pas** envoyé sur GitHub.
@@ -70,9 +72,11 @@ npx supabase secrets set --project-ref wocgmmwwopzrgleeevof NIMBA_SERVICE_ID=...
 ```
 
 Puis **Authentication → Hooks → Send SMS hook** : type HTTPS, adresse
-`https://wocgmmwwopzrgleeevof.supabase.co/functions/v1/send-sms-hook`. Générez le secret proposé, puis enregistrez-le :
+`https://wocgmmwwopzrgleeevof.supabase.co/functions/v1/send-sms-hook`. C'est l'URL appelée par Supabase Auth pour remettre un code OTP à la fonction qui envoie le SMS via l'API Nimba ; ce n'est pas un webhook de réception ou d'accusé de livraison Nimba. Un webhook de retour Nimba nécessiterait le contrat de callback du fournisseur et n'est pas configuré par cette fonction. Générez le secret proposé, puis enregistrez-le :
 `npx supabase secrets set --project-ref wocgmmwwopzrgleeevof SEND_SMS_HOOK_SECRET="v1,whsec_..."`.
 Une fois le hook actif, les champs Twilio du fournisseur Phone ne servent plus : c'est le hook qui envoie le SMS.
+
+Avant de configurer les secrets, révoquez et remplacez tout identifiant Nimba partagé dans un canal de discussion. Ne copiez jamais ces valeurs dans Git, dans `mobile/` ou dans un fichier de configuration versionné.
 
 Enfin, dans **SQL Editor**, fixez le budget SMS : tant qu'il vaut 0, aucun SMS n'est envoyé.
 

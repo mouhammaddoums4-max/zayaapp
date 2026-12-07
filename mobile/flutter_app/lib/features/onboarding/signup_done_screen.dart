@@ -49,11 +49,17 @@ class SignupDoneScreen extends StatelessWidget {
               const Spacer(),
               const SizedBox(height: 20),
               GradientButton(
-                label: s.signupDoneAddPhotos,
-                icon: Icons.add_a_photo_outlined,
+                label: s.signupDoneEnterApp,
+                icon: Icons.arrow_forward_rounded,
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+              const SizedBox(height: 8),
+              TextButton.icon(
                 onPressed: () => Navigator.of(
                   context,
                 ).pushReplacement(zRoute<void>(const VerificationScreen(requiredAtSignup: true))),
+                icon: const Icon(Icons.add_a_photo_outlined),
+                label: Text(s.signupDoneAddPhotos),
               ),
             ],
           ),

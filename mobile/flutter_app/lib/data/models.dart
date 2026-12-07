@@ -136,6 +136,7 @@ class OnboardingDraft {
   int ageMax = 45;
   String bio = '';
   String phone = '';
+  String contactEmail = '';
   bool acceptedTerms = false;
   bool marketingConsent = false;
   int step = 0;
@@ -161,6 +162,7 @@ class OnboardingDraft {
     'ageMax': ageMax,
     'bio': bio,
     'phone': phone,
+    'contactEmail': contactEmail,
     'step': step,
   };
 
@@ -185,7 +187,13 @@ class OnboardingDraft {
     ..ageMax = (j['ageMax'] as num?)?.toInt() ?? 45
     ..bio = (j['bio'] as String?) ?? ''
     ..phone = (j['phone'] as String?) ?? ''
+    ..contactEmail = (j['contactEmail'] as String?) ?? ''
     ..step = (j['step'] as num?)?.toInt() ?? 0;
+}
+
+bool isValidOptionalContactEmail(String value) {
+  final email = value.trim();
+  return email.isEmpty || (email.length <= 254 && RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email));
 }
 
 /// Âge révolu à la date [now].
@@ -204,6 +212,7 @@ class MyProfile {
     required this.displayName,
     required this.status,
     required this.verificationStatus,
+    this.contactEmail,
     this.isPhoneVerified = false,
     this.isPremium = false,
     this.presenceCheckedAt,
@@ -231,6 +240,9 @@ class MyProfile {
   });
 
   final String id;
+
+  /// Adresse de contact privée, visible uniquement dans les informations personnelles du titulaire.
+  final String? contactEmail;
 
   /// Niveau d'études (clé de education_levels) et nombre d'enfants (0 à 20), facultatifs (0052).
   String? educationKey;
@@ -1063,6 +1075,7 @@ class ChatMessage {
     this.unsent = false,
     this.kind = 'text',
     this.mediaPath,
+    this.mediaGroupId,
     this.mediaDurationSeconds,
     this.mediaMimeType,
     this.mediaFileName,
@@ -1094,6 +1107,7 @@ class ChatMessage {
   final bool unsent;
   final String kind;
   final String? mediaPath;
+  final String? mediaGroupId;
   final int? mediaDurationSeconds;
   final String? mediaMimeType;
   final String? mediaFileName;

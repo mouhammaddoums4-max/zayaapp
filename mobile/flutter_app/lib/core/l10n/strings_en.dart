@@ -177,6 +177,8 @@ class ZStringsEn extends ZStrings {
   @override
   String get settingsDisplayName => 'Display name';
   @override
+  String get settingsEmail => 'Contact email';
+  @override
   String get settingsBirthDate => 'Date of birth';
   @override
   String get settingsGender => 'Gender';
@@ -500,6 +502,16 @@ class ZStringsEn extends ZStrings {
   @override
   String get notifTitle => 'Notifications';
   @override
+  String get notifTabAll => 'All';
+  @override
+  String get notifTabActivity => 'Activity';
+  @override
+  String get notifTabEvents => 'Events';
+  @override
+  String get notifTabSystem => 'System';
+  @override
+  String get notifNoCategoryItems => 'No notifications in this category.';
+  @override
   String get notifEmptyTitle => 'No notifications';
   @override
   String get notifEmptyBody => 'New likes, matches and messages will appear here.';
@@ -582,6 +594,8 @@ class ZStringsEn extends ZStrings {
   String get notifCategoryPremium => 'Account and Premium';
   @override
   String get notifCategoryVerification => 'Profile verification';
+  @override
+  String get notifCallTitle => 'Call';
   @override
   String get notifPreferencesSaved => 'Preferences saved.';
   @override
@@ -905,12 +919,11 @@ class ZStringsEn extends ZStrings {
 
   // ── End of sign-up and sign-in code
   @override
-  String get signupDoneTitle => 'One last required step';
+  String get signupDoneTitle => 'Sign-up complete';
   @override
   String get signupDoneBody =>
-      'Add your profile photos, then confirm your live presence with the camera. '
-      'The check runs on your phone: no video, face measurements, or selfie photo is sent. '
-      'Photos are visible on upload and may be moderated afterwards. The “Verified profile” badge is not required to appear.';
+      'Sign-up is free. You can open the app and browse profiles now. '
+      'Add a photo and complete the presence check later to use matching actions.';
   @override
   List<String> get photoTips => const [
     'Your face clearly visible, no sunglasses',
@@ -919,7 +932,21 @@ class ZStringsEn extends ZStrings {
     'Nothing suggestive, and no contact details in photos',
   ];
   @override
-  String get signupDoneAddPhotos => 'Continue verification';
+  String get signupDoneAddPhotos => 'Verify my profile';
+  @override
+  String get signupDoneEnterApp => 'Open ZAYA';
+  @override
+  String get onboardingEmailTitle => 'Add an email address?';
+  @override
+  String get onboardingEmailSubtitle => 'Optional. Your phone number remains the only way to sign in.';
+  @override
+  String get onboardingEmailLabel => 'Contact email (optional)';
+  @override
+  String get onboardingEmailHint => 'name@example.com';
+  @override
+  String get onboardingEmailNote => 'This address is private and is not used to sign in.';
+  @override
+  String get onboardingEmailInvalid => 'Enter a valid email address or leave this field empty.';
   @override
   String otpResendIn(int seconds) => 'You can request a new code in $seconds s';
   @override
@@ -961,9 +988,19 @@ class ZStringsEn extends ZStrings {
   @override
   String get chatMediaPreview => 'Ready to send';
   @override
-  String get chatMediaSent => 'Photo or video sent.';
-  @override
   String get chatMediaTooLarge => 'This file is larger than the chat limit.';
+  @override
+  String chatMediaMaxFiles(int max) => 'You can select up to $max media items per message.';
+  @override
+  String chatMediaSelected(int count) => '$count item${count == 1 ? '' : 's'} selected';
+  @override
+  String chatMediaPartialSent(int sent) => '$sent media item(s) sent. The remaining items are still selected.';
+  @override
+  String chatPhotoCount(int count) => '$count photos';
+  @override
+  String get chatMediaUnavailable => 'This media is unavailable right now.';
+  @override
+  String get chatVideoPlay => 'Play video';
   @override
   String get chatMediaFileHint => 'Photos and videos only';
   @override
@@ -1371,6 +1408,12 @@ class ZStringsEn extends ZStrings {
   String get communitiesUnavailableBody => 'Discussion spaces will appear here when they are available.';
   @override
   String get communityRetryAction => 'Retry';
+  @override
+  String get communityComposerPhotoPrivacy => 'Your profile photo stays private in the Foyer.';
+  @override
+  String get communityComposerAddPhotos => 'Add photos';
+  @override
+  String get communityComposerAddVideo => 'Add a video';
   @override
   String get countryGuinea => 'Guinea';
   @override

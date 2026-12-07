@@ -13770,6 +13770,577 @@ select set_config('zaya.internal', '1', true);
 update public.profile_photos set moderation = 'approved' where moderation = 'pending';
 select set_config('zaya.internal', '0', true);
 
+-- ════════════════════════ 0128_minimum_une_photo.sql
+insert into public.app_config (key, value, description, is_public)
+values (
+  'min_profile_photos',
+  '1'::jsonb,
+  'Nombre minimum de photos pour demander la vérification du profil',
+  true
+)
+on conflict (key) do update set
+  value = excluded.value,
+  description = excluded.description,
+  is_public = excluded.is_public;
+
+-- ════════════════════════ 0129_email_contact_prive.sql
+create table public.profile_contact_details (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  email text not null,
+  created_at timestamptz not null default now(),
+  constraint profile_contact_details_email_check check (
+    char_length(email) between 3 and 254
+    and email = lower(btrim(email))
+    and email ~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$'
+  )
+);
+
+alter table public.profile_contact_details enable row level security;
+
+create policy profile_contact_details_own on public.profile_contact_details
+  for all to authenticated
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid());
+
+revoke all on public.profile_contact_details from public, anon;
+grant select, insert, update, delete on public.profile_contact_details to authenticated;
+
+alter function public.export_my_data() rename to export_my_data_without_contact;
+
+create function public.export_my_data() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  return public.export_my_data_without_contact() || jsonb_build_object(
+    'contact_email', (select email from public.profile_contact_details where user_id = auth.uid())
+  );
+end;
+$$;
+
+revoke execute on function public.export_my_data_without_contact() from public, anon, authenticated;
+revoke execute on function public.export_my_data() from public, anon;
+grant execute on function public.export_my_data() to authenticated;
+
+-- ════════════════════════ 0135_foyer_medias.sql
+-- 0135 : photos et vidéos dans les publications du Foyer (demande du propriétaire, 03/12/2026 : « possible de
+-- publier des multimédia »).
+--
+-- • Bucket privé « community-media » : chaque membre n'envoie que dans son propre dossier (<son id>/…), en JPEG,
+--   PNG, WebP ou MP4, 15 Mo au plus par fichier.
+-- • Table post_media : jusqu'à community_post_media_max médias par publication (4 par défaut), rattachés une seule
+--   fois par l'auteur, juste après la création de la publication (attach_post_media). Aucun accès direct.
+-- • Lecture : post_media_for(ids) ne renvoie que les médias des publications visibles par le lecteur
+--   (post_visible : publiée, communauté ouverte, auteur actif, pas de blocage ni de masquage) ; la politique de
+--   stockage applique la même règle aux fichiers (liens signés de courte durée côté application).
+-- • Une publication retirée ou supprimée rend aussitôt ses médias illisibles (post_visible devient faux).
+-- • Interrupteur community_media_enabled (vrai) et plafonds dans app_config ; les signalements et la modération des
+--   publications s'appliquent aux médias. Pas de modération préalable, comme les photos de profil depuis 0125.
+
+begin;
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('community-media', 'community-media', false, 15728640,
+        array['image/jpeg', 'image/png', 'image/webp', 'video/mp4'])
+on conflict (id) do update
+set public = false,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+create table public.post_media (
+  id uuid primary key default gen_random_uuid(),
+  post_id uuid not null references public.posts (id) on delete cascade,
+  author_id uuid not null references public.profiles (id) on delete cascade,
+  storage_path text not null unique,
+  kind text not null check (kind in ('image', 'video')),
+  width int check (width is null or width between 1 and 10000),
+  height int check (height is null or height between 1 and 10000),
+  duration_ms int check (duration_ms is null or duration_ms between 0 and 600000),
+  position smallint not null default 0 check (position between 0 and 9),
+  created_at timestamptz not null default now()
+);
+create index post_media_post_idx on public.post_media (post_id, position);
+alter table public.post_media enable row level security;
+revoke all on public.post_media from public, anon, authenticated;
+
+insert into public.app_config (key, value, description, is_public) values
+  ('community_media_enabled', 'true', 'Photos et vidéos dans les publications du Foyer (0135)', true),
+  ('community_post_media_max', '4', 'Nombre maximal de médias par publication du Foyer', true),
+  ('community_video_max_seconds', '60', 'Durée maximale d’une vidéo publiée dans le Foyer, en secondes', true)
+on conflict (key) do nothing;
+
+-- Fichier lisible par le membre connecté : média rattaché à une publication qu'il peut voir. Fonction à droits
+-- élevés : la politique de stockage ne demande aucun droit sur post_media aux membres (toutes les politiques de
+-- lecture du stockage sont évaluées ensemble, y compris pour les photos de profil).
+create function public.community_media_readable(p_name text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1
+    from public.post_media m
+    join public.posts p on p.id = m.post_id
+    where m.storage_path = p_name
+      and public.post_visible(p, auth.uid())
+  );
+$$;
+revoke execute on function public.community_media_readable(text) from public, anon;
+grant execute on function public.community_media_readable(text) to authenticated;
+
+-- Envoi : uniquement dans son dossier. Lecture : son dossier, ou un média rattaché à une publication visible.
+-- Suppression : son dossier (fichier envoyé puis abandonné si la publication est refusée).
+drop policy if exists community_media_insert on storage.objects;
+create policy community_media_insert on storage.objects for insert to authenticated
+  with check (bucket_id = 'community-media' and (storage.foldername(name))[1] = auth.uid()::text);
+
+drop policy if exists community_media_select on storage.objects;
+create policy community_media_select on storage.objects for select to authenticated
+  using (
+    bucket_id = 'community-media'
+    and (
+      (storage.foldername(name))[1] = auth.uid()::text
+      or public.community_media_readable(name)
+    )
+  );
+
+drop policy if exists community_media_delete on storage.objects;
+create policy community_media_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'community-media' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- Rattache les médias envoyés à une publication de l'auteur, une seule fois, dans l'ordre donné.
+-- p_media : [{"path": "<id>/<fichier>", "kind": "image"|"video", "width": …, "height": …, "duration_ms": …}]
+create function public.attach_post_media(p_post uuid, p_media jsonb) returns integer
+language plpgsql security definer set search_path = public as $$
+declare
+  v_me uuid := auth.uid();
+  v_item jsonb;
+  v_path text;
+  v_kind text;
+  v_position int := 0;
+  v_max int := public.cfg_int('community_post_media_max', 4);
+  v_video_max int := public.cfg_int('community_video_max_seconds', 60);
+begin
+  if v_me is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  if not public.cfg_bool('community_media_enabled', true) then raise exception 'MEDIA_DISABLED'; end if;
+  if not exists (select 1 from public.posts p where p.id = p_post and p.author_id = v_me and p.status = 'published') then
+    raise exception 'POST_NOT_FOUND';
+  end if;
+  if exists (select 1 from public.post_media m where m.post_id = p_post) then raise exception 'MEDIA_ALREADY_ATTACHED'; end if;
+  if coalesce(jsonb_typeof(p_media), '') <> 'array' or jsonb_array_length(p_media) = 0
+     or jsonb_array_length(p_media) > v_max then
+    raise exception 'INVALID_MEDIA';
+  end if;
+  for v_item in select value from jsonb_array_elements(p_media) loop
+    v_path := v_item ->> 'path';
+    v_kind := coalesce(v_item ->> 'kind', 'image');
+    if v_path is null or split_part(v_path, '/', 1) <> v_me::text or v_kind not in ('image', 'video')
+       or (v_kind = 'video' and coalesce((v_item ->> 'duration_ms')::int, 0) > v_video_max * 1000) then
+      raise exception 'INVALID_MEDIA';
+    end if;
+    if not exists (select 1 from storage.objects o where o.bucket_id = 'community-media' and o.name = v_path) then
+      raise exception 'MEDIA_NOT_UPLOADED';
+    end if;
+    insert into public.post_media (post_id, author_id, storage_path, kind, width, height, duration_ms, position)
+    values (p_post, v_me, v_path, v_kind, (v_item ->> 'width')::int, (v_item ->> 'height')::int,
+            (v_item ->> 'duration_ms')::int, v_position);
+    v_position := v_position + 1;
+  end loop;
+  return v_position;
+end;
+$$;
+
+-- Médias des publications visibles par le lecteur (100 publications au plus par appel).
+create function public.post_media_for(p_posts uuid[])
+returns table (post_id uuid, storage_path text, kind text, width int, height int, duration_ms int, "position" smallint)
+language sql stable security definer set search_path = public as $$
+  select m.post_id, m.storage_path, m.kind, m.width, m.height, m.duration_ms, m.position
+  from public.post_media m
+  join public.posts p on p.id = m.post_id
+  where auth.uid() is not null
+    and cardinality(p_posts) <= 100
+    and m.post_id = any (p_posts)
+    and public.post_visible(p, auth.uid())
+  order by m.post_id, m.position;
+$$;
+
+revoke execute on function public.attach_post_media(uuid, jsonb) from public, anon;
+revoke execute on function public.post_media_for(uuid[]) from public, anon;
+grant execute on function public.attach_post_media(uuid, jsonb) to authenticated;
+grant execute on function public.post_media_for(uuid[]) to authenticated;
+
+commit;
+
+-- ════════════════════════ 0136_admin_broadcast_studio.sql
+alter table public.system_notifications
+  add column content jsonb not null default '[]'::jsonb,
+  add column updated_at timestamptz not null default now();
+
+alter table public.system_notifications
+  drop constraint if exists system_notifications_status_check,
+  add constraint system_notifications_status_check
+    check (status in ('draft', 'published', 'archived')),
+  add constraint system_notifications_content_check
+    check (case
+      when jsonb_typeof(content) = 'array' then jsonb_array_length(content) <= 30
+      else false
+    end);
+
+create or replace function public.admin_save_system_notification_draft(
+  p_notification uuid default null,
+  p_kind text default null,
+  p_title text default null,
+  p_body text default null,
+  p_target_url text default null,
+  p_content jsonb default '[]'::jsonb
+) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  v_me uuid := auth.uid();
+  v_id uuid;
+  v_old jsonb;
+  v_block jsonb;
+  v_segment jsonb;
+  v_type text;
+  v_url text;
+begin
+  if v_me is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  if not public.can_manage_system_notifications() then raise exception 'FORBIDDEN'; end if;
+  if p_kind not in ('promotion', 'advertisement', 'announcement', 'maintenance', 'event')
+     or p_title is null or char_length(btrim(p_title)) not between 3 and 100
+     or p_body is null or char_length(btrim(p_body)) not between 1 and 1200
+     or (p_target_url is not null and (char_length(p_target_url) > 2048
+         or p_target_url !~ '^(https://|zaya://)[^[:space:]]+$')) then
+    raise exception 'INVALID_SYSTEM_NOTIFICATION';
+  end if;
+  if jsonb_typeof(p_content) is distinct from 'array' then
+    raise exception 'INVALID_SYSTEM_NOTIFICATION_CONTENT';
+  end if;
+  if jsonb_array_length(p_content) > 30 then
+    raise exception 'INVALID_SYSTEM_NOTIFICATION_CONTENT';
+  end if;
+
+  for v_block in select value from jsonb_array_elements(p_content) loop
+    if jsonb_typeof(v_block) is distinct from 'object' then
+      raise exception 'INVALID_SYSTEM_NOTIFICATION_CONTENT';
+    end if;
+    v_type := v_block ->> 'type';
+    if v_type = 'text' then
+      if jsonb_typeof(v_block -> 'segments') is distinct from 'array'
+         or jsonb_array_length(v_block -> 'segments') > 100 then
+        raise exception 'INVALID_SYSTEM_NOTIFICATION_CONTENT';
+      end if;
+      for v_segment in select value from jsonb_array_elements(v_block -> 'segments') loop
+        if jsonb_typeof(v_segment) is distinct from 'object'
+           or jsonb_typeof(v_segment -> 'text') is distinct from 'string'
+           or char_length(v_segment ->> 'text') > 1000 then
+          raise exception 'INVALID_SYSTEM_NOTIFICATION_CONTENT';
+        end if;
+      end loop;
+      if coalesce(v_block ->> 'format', 'paragraph') not in ('paragraph', 'heading', 'subheading') then
+        raise exception 'INVALID_SYSTEM_NOTIFICATION_CONTENT';
+      end if;
+    elsif v_type in ('image', 'video') then
+      v_url := v_block ->> 'url';
+      if v_url is null or char_length(v_url) > 2048 or v_url !~ '^https://[^[:space:]]+$'
+         or char_length(coalesce(v_block ->> 'caption', '')) > 200
+         or (v_type = 'image' and v_block ->> 'link_url' is not null
+             and (char_length(v_block ->> 'link_url') > 2048
+               or v_block ->> 'link_url' !~ '^(https://|zaya://)[^[:space:]]+$')) then
+        raise exception 'INVALID_SYSTEM_NOTIFICATION_CONTENT';
+      end if;
+    elsif v_type = 'button' then
+      v_url := v_block ->> 'url';
+      if char_length(btrim(coalesce(v_block ->> 'label', ''))) not between 1 and 40
+         or v_url is null or char_length(v_url) > 2048
+         or v_url !~ '^(https://|zaya://)[^[:space:]]+$' then
+        raise exception 'INVALID_SYSTEM_NOTIFICATION_CONTENT';
+      end if;
+    else
+      raise exception 'INVALID_SYSTEM_NOTIFICATION_CONTENT';
+    end if;
+  end loop;
+
+  if p_notification is null then
+    insert into public.system_notifications(kind, title, body, target_url, content, status, created_by)
+    values (p_kind, btrim(p_title), btrim(p_body), nullif(btrim(p_target_url), ''), p_content, 'draft', v_me)
+    returning id into v_id;
+    perform public.write_audit('system_notification.draft_save', 'system_notifications', v_id::text, null,
+      jsonb_build_object('kind', p_kind, 'title', btrim(p_title)), null);
+    return v_id;
+  end if;
+
+  select to_jsonb(s) into v_old
+  from public.system_notifications s
+  where s.id = p_notification and s.status = 'draft'
+  for update;
+  if v_old is null then raise exception 'DRAFT_NOT_EDITABLE'; end if;
+
+  update public.system_notifications
+  set kind = p_kind,
+      title = btrim(p_title),
+      body = btrim(p_body),
+      target_url = nullif(btrim(p_target_url), ''),
+      content = p_content,
+      updated_at = now()
+  where id = p_notification and status = 'draft'
+  returning id into v_id;
+  if v_id is null then raise exception 'DRAFT_NOT_EDITABLE'; end if;
+  perform public.write_audit('system_notification.draft_save', 'system_notifications', v_id::text, v_old,
+    jsonb_build_object('kind', p_kind, 'title', btrim(p_title)), null);
+  return v_id;
+end;
+$$;
+revoke execute on function public.admin_save_system_notification_draft(uuid, text, text, text, text, jsonb)
+  from public, anon;
+grant execute on function public.admin_save_system_notification_draft(uuid, text, text, text, text, jsonb)
+  to authenticated;
+
+create or replace function public.admin_publish_system_notification_draft(
+  p_notification uuid,
+  p_starts_at timestamptz default now(),
+  p_ends_at timestamptz default null
+) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  v_old jsonb;
+  v_status text;
+  v_starts_at timestamptz;
+begin
+  if auth.uid() is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  if not public.can_manage_system_notifications() then raise exception 'FORBIDDEN'; end if;
+  if p_starts_at is null or (p_ends_at is not null and p_ends_at <= p_starts_at) then
+    raise exception 'INVALID_SYSTEM_NOTIFICATION';
+  end if;
+
+  select to_jsonb(s), s.status into v_old, v_status
+  from public.system_notifications s
+  where s.id = p_notification
+  for update;
+  if v_old is null then raise exception 'SYSTEM_NOTIFICATION_NOT_FOUND'; end if;
+  if v_status = 'published' then return p_notification; end if;
+  if v_status <> 'draft' then raise exception 'DRAFT_NOT_EDITABLE'; end if;
+
+  update public.system_notifications
+  set status = 'published', starts_at = p_starts_at, ends_at = p_ends_at, updated_at = now()
+  where id = p_notification;
+  perform public.write_audit('system_notification.publish', 'system_notifications', p_notification::text, v_old,
+    jsonb_build_object('status', 'published', 'starts_at', p_starts_at, 'ends_at', p_ends_at), null);
+  return p_notification;
+end;
+$$;
+revoke execute on function public.admin_publish_system_notification_draft(uuid, timestamptz, timestamptz)
+  from public, anon;
+grant execute on function public.admin_publish_system_notification_draft(uuid, timestamptz, timestamptz)
+  to authenticated;
+
+create or replace function public.admin_estimate_system_notification_recipients() returns integer
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  if not public.can_manage_system_notifications() then raise exception 'FORBIDDEN'; end if;
+  return (select count(*)::int from public.profiles where status = 'active');
+end;
+$$;
+revoke execute on function public.admin_estimate_system_notification_recipients() from public, anon;
+grant execute on function public.admin_estimate_system_notification_recipients() to authenticated;
+
+create or replace function public.admin_list_system_notifications(p_limit integer default 100) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  if not public.can_manage_system_notifications() then raise exception 'FORBIDDEN'; end if;
+  return coalesce((select jsonb_agg(to_jsonb(s) order by s.starts_at desc) from (
+    select id, kind, title, body, target_url, content, starts_at, ends_at, status, created_at, updated_at
+    from public.system_notifications
+    order by starts_at desc, created_at desc
+    limit greatest(1, least(coalesce(p_limit, 100), 200))
+  ) s), '[]'::jsonb);
+end;
+$$;
+revoke execute on function public.admin_list_system_notifications(integer) from public, anon;
+grant execute on function public.admin_list_system_notifications(integer) to authenticated;
+
+create or replace function public.admin_archive_system_notification(p_notification uuid) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare
+  v_old jsonb;
+begin
+  if auth.uid() is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  if not public.can_manage_system_notifications() then raise exception 'FORBIDDEN'; end if;
+  select to_jsonb(s) into v_old
+  from public.system_notifications s
+  where s.id = p_notification and s.status in ('draft', 'published')
+  for update;
+  if v_old is null then return false; end if;
+  update public.system_notifications
+  set status = 'archived', updated_at = now()
+  where id = p_notification and status in ('draft', 'published');
+  if not found then return false; end if;
+  perform public.write_audit('system_notification.archive', 'system_notifications', p_notification::text,
+    v_old, jsonb_build_object('status', 'archived'), null);
+  return true;
+end;
+$$;
+revoke execute on function public.admin_archive_system_notification(uuid) from public, anon;
+grant execute on function public.admin_archive_system_notification(uuid) to authenticated;
+
+create or replace function public.my_notifications(p_limit int default 50) returns jsonb
+language sql stable security definer set search_path = public as $$
+  with mine as (
+    select n.*,
+      case
+        when n.actor_id is null then false
+        when n.kind in ('message', 'match') then exists (
+          select 1 from matches m
+          where m.id = n.entity_id and m.ended_at is null
+            and auth.uid() in (m.user_a, m.user_b) and n.actor_id in (m.user_a, m.user_b)
+            and not blocked_between(m.user_a, m.user_b))
+        when n.kind = 'flower' then exists (
+          select 1 from interests i
+          where i.id = n.entity_id and i.to_user = auth.uid() and i.from_user = n.actor_id
+            and i.is_flower and not blocked_between(i.from_user, i.to_user))
+        when n.kind = 'call' then exists (
+          select 1 from call_invites c
+          join matches m on m.id = c.match_id and m.ended_at is null
+          where c.id = n.entity_id and c.callee_id = auth.uid() and c.caller_id = n.actor_id
+            and not blocked_between(c.caller_id, c.callee_id))
+        when n.kind = 'visit' then is_premium(auth.uid()) and exists (
+          select 1 from profile_views v
+          join profiles visitor on visitor.id = v.viewer
+          where v.viewed = auth.uid() and v.viewer = n.actor_id
+            and not v.discreet and not visitor.discreet_browsing
+            and v.viewed_at >= now() - interval '30 days'
+            and is_discoverable(v.viewer)
+            and not blocked_between(v.viewer, auth.uid()))
+        else false
+      end as source_visible
+    from member_notifications n
+    where n.user_id = auth.uid()
+    order by n.updated_at desc
+    limit greatest(1, least(coalesce(p_limit, 50), 200))
+  ),
+  rows as (
+    select m.updated_at as sort_at,
+      jsonb_build_object(
+        'id', m.id, 'kind', m.kind, 'count', m.count, 'at', m.updated_at, 'read', m.read_at is not null,
+        'entity_id', m.entity_id, 'system', false,
+        'source_name', case when m.source_visible then p.display_name end,
+        'source_photo_path', case when m.source_visible and p.id is not null then member_main_photo_path(p.id) end,
+        'call_type', c.call_type,
+        'call_status', case when c.id is not null then call_effective_status(c) end) as item
+    from mine m
+    left join profiles p on p.id = m.actor_id and p.status = 'active'
+    left join call_invites c on m.kind = 'call' and c.id = m.entity_id and c.callee_id = auth.uid()
+    union all
+    select s.starts_at as sort_at,
+      jsonb_build_object('id', s.id, 'kind', s.kind, 'count', 1, 'at', s.starts_at,
+        'read', r.notification_id is not null, 'system', true, 'title', s.title, 'body', s.body,
+        'target_url', s.target_url, 'content', s.content,
+        'source_name', null, 'source_photo_path', null, 'entity_id', null) as item
+    from system_notifications s
+    left join system_notification_reads r on r.notification_id = s.id and r.user_id = auth.uid()
+    where s.status = 'published' and s.starts_at <= now() and (s.ends_at is null or s.ends_at > now())
+  )
+  select coalesce(jsonb_agg(item order by sort_at desc), '[]'::jsonb)
+  from (select item, sort_at from rows order by sort_at desc
+        limit greatest(1, least(coalesce(p_limit, 50), 200))) recent;
+$$;
+revoke execute on function public.my_notifications(int) from public, anon;
+grant execute on function public.my_notifications(int) to authenticated;
+
+-- ════════════════════════ 0137_chat_photo_stacks.sql
+insert into public.app_config (key, value, description, is_public) values
+  ('chat_media_max_files', '10', 'Nombre maximal de médias dans un envoi groupé de messagerie', true)
+on conflict (key) do nothing;
+
+alter table public.messages add column media_group_id uuid;
+alter table public.messages add constraint messages_media_group_check check (
+  media_group_id is null or (message_kind = 'media' and media_mime_type like 'image/%')
+);
+create index messages_media_group_idx on public.messages (match_id, media_group_id, sender_id)
+  where media_group_id is not null;
+
+drop function public.submit_chat_media(uuid, text, text, text);
+
+create function public.submit_chat_media(
+  p_match uuid,
+  p_storage_path text,
+  p_file_name text,
+  p_mime_type text,
+  p_media_group_id uuid
+) returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_me uuid := auth.uid();
+  v_match public.matches;
+  v_size bigint;
+  v_message uuid;
+  v_group_count int;
+  v_max_size bigint := least(public.cfg_int('chat_media_max_size_bytes', 10485760), 10485760);
+  v_max_files int := greatest(least(public.cfg_int('chat_media_max_files', 10), 10), 1);
+begin
+  if v_me is null then raise exception 'NOT_AUTHENTICATED'; end if;
+  if not public.cfg_bool('chat_media_enabled', false) then raise exception 'MEDIA_DISABLED'; end if;
+  if p_file_name is null or char_length(btrim(p_file_name)) not between 1 and 180
+    or p_file_name ~ '[/\\]' then raise exception 'INVALID_MEDIA_NAME'; end if;
+  if p_mime_type not in (
+    'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif',
+    'video/mp4', 'video/quicktime'
+  ) then raise exception 'INVALID_MEDIA_TYPE'; end if;
+  if not (
+    (p_mime_type = 'image/jpeg' and p_file_name ~* '\.(jpe?g)$') or
+    (p_mime_type = 'image/png' and p_file_name ~* '\.png$') or
+    (p_mime_type = 'image/webp' and p_file_name ~* '\.webp$') or
+    (p_mime_type = 'image/heic' and p_file_name ~* '\.heic$') or
+    (p_mime_type = 'image/heif' and p_file_name ~* '\.heif$') or
+    (p_mime_type = 'video/mp4' and p_file_name ~* '\.mp4$') or
+    (p_mime_type = 'video/quicktime' and p_file_name ~* '\.mov$')
+  ) then raise exception 'MEDIA_EXTENSION_MISMATCH'; end if;
+  if p_media_group_id is not null and p_mime_type not like 'image/%' then
+    raise exception 'INVALID_MEDIA_GROUP';
+  end if;
+
+  select * into v_match from public.matches where id = p_match and v_me in (user_a, user_b);
+  if not found or v_match.ended_at is not null or public.blocked_between(v_match.user_a, v_match.user_b) then
+    raise exception 'MATCH_ENDED';
+  end if;
+  if not exists (select 1 from public.profiles where id = v_me and status = 'active') then
+    raise exception 'PROFILE_NOT_ACTIVE';
+  end if;
+  if not public.conversation_slot_available(v_me, p_match) then
+    return jsonb_build_object('status', 'active_limit', 'limit', public.active_conversations_limit(v_me));
+  end if;
+  if (select count(*) from public.messages where sender_id = v_me and created_at > now() - interval '1 minute')
+       + (select count(*) from public.chat_media_submissions where sender_id = v_me and submitted_at > now() - interval '1 minute')
+     >= public.cfg_int('message_rate_per_minute', 20) then raise exception 'MESSAGE_RATE_LIMITED'; end if;
+  if p_media_group_id is not null then
+    select count(*) into v_group_count from public.messages
+      where media_group_id = p_media_group_id and sender_id = v_me and match_id = p_match;
+    if v_group_count >= v_max_files then raise exception 'MEDIA_GROUP_LIMIT'; end if;
+  end if;
+  if p_storage_path is null or p_storage_path !~ ('^' || p_match::text || '/' || v_me::text || '/[0-9]+\.[a-z0-9]{1,8}$') then
+    raise exception 'INVALID_MEDIA_PATH';
+  end if;
+  select coalesce((o.metadata->>'size')::bigint, 0) into v_size from storage.objects o
+    where o.bucket_id = 'chat-media' and o.name = p_storage_path and o.owner_id = v_me::text
+      and o.metadata->>'mimetype' = p_mime_type;
+  if not found or v_size < 1 or v_size > v_max_size then raise exception 'INVALID_MEDIA_FILE'; end if;
+
+  insert into public.messages(
+    match_id, sender_id, body, message_kind, media_path, media_mime_type, media_file_name, media_group_id
+  ) values (
+    p_match, v_me, case when p_mime_type like 'image/%' then 'Photo' else 'Vidéo' end,
+    'media', p_storage_path, p_mime_type, btrim(p_file_name), p_media_group_id
+  ) returning id into v_message;
+  return jsonb_build_object('status', 'sent', 'message_id', v_message);
+end;
+$$;
+revoke execute on function public.submit_chat_media(uuid, text, text, text, uuid) from public, anon;
+grant execute on function public.submit_chat_media(uuid, text, text, text, uuid) to authenticated;
+
+create function public.submit_chat_media(p_match uuid, p_storage_path text, p_file_name text, p_mime_type text)
+returns jsonb language sql security definer set search_path = public as $$
+  select public.submit_chat_media(p_match, p_storage_path, p_file_name, p_mime_type, null::uuid);
+$$;
+revoke execute on function public.submit_chat_media(uuid, text, text, text) from public, anon;
+grant execute on function public.submit_chat_media(uuid, text, text, text) to authenticated;
+
 -- ════════════════════════ seed.sql
 -- ZAYA — données de référence (aucune donnée personnelle). Valeurs provisoires : voir DECISIONS_A_CONFIRMER.md
 
@@ -13815,7 +14386,7 @@ insert into app_config (key, value, description, is_public) values
   ('free_daily_likes', '20', 'Quota quotidien de likes gratuits', true),
   ('premium_daily_likes', '200', 'Plafond anti-abus des likes Premium', true),
   ('likes_reset_hour_utc', '0', 'Heure (UTC = Conakry) de renouvellement du quota', true),
-  ('min_profile_photos', '3', 'Nombre minimal de photos approuvées', true),
+  ('min_profile_photos', '1', 'Nombre minimum de photos pour demander la vérification du profil', true),
   ('message_edit_window_minutes', '15', 'Durée pour modifier ou annuler un message', true),
   ('payments_enabled', 'false', 'Achats désactivés tant que la conformité n''est pas validée', true),
   ('support_whatsapp', '""', 'Numéro WhatsApp officiel du support (vide = bouton masqué)', true),

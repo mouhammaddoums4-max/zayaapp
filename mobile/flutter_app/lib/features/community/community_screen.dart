@@ -2,10 +2,8 @@ import 'dart:async';
 
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app.dart';
-import '../../core/l10n/l10n.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -20,7 +18,6 @@ import 'compose_post_screen.dart';
 import 'post_detail_screen.dart';
 import 'saved_posts_screen.dart';
 
-const _rulesSeenKey = 'zaya_community_rules_seen';
 
 /// Foyer, l'espace communauté de ZAYA (CDC V2.3 §2–3, V6.0 §26 ; demande du propriétaire du 02/12/2026) : les
 /// membres partagent conseils, idées et projets de mariage, posent leurs questions, commentent et réagissent.
@@ -40,13 +37,11 @@ class _CommunityScreenState extends State<CommunityScreen> {
   static const _pageSize = 20;
 
   List<Community> _communities = const <Community>[];
-  String? _selected;
   List<CommunityPost> _posts = const <CommunityPost>[];
   bool _loading = true;
   bool _loadingMore = false;
   bool _hasMore = false;
   bool _disabled = false;
-  bool _showRules = false;
   String? _error;
   int _generation = 0;
 
@@ -66,9 +61,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
         ..addListener(_onAds)
         ..load();
     });
-    SharedPreferences.getInstance().then((prefs) {
-      if (mounted && prefs.getBool(_rulesSeenKey) != true) setState(() => _showRules = true);
-    }, onError: (_) {});
   }
 
   void _onAds() {
@@ -83,13 +75,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
     super.dispose();
   }
 
-  Community? get _selectedCommunity {
-    for (final c in _communities) {
-      if (c.id == _selected) return c;
-    }
-    return null;
-  }
-
   Future<void> _load() async {
     final repo = Session.read(context).repo;
     final generation = ++_generation;
@@ -99,7 +84,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
     });
     try {
       final communities = await repo.communities();
-      final posts = await repo.communityFeed(communityId: _selected);
+      final posts = await repo.communityFeed();
       if (!mounted || generation != _generation) return;
       setState(() {
         _communities = communities;
@@ -139,7 +124,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
     final repo = Session.read(context).repo;
     setState(() => _loadingMore = true);
     try {
-      final more = await repo.communityFeed(communityId: _selected, before: _posts.last.createdAt);
+      final more = await repo.communityFeed(before: _posts.last.createdAt);
       if (!mounted) return;
       setState(() {
         _posts = [..._posts, ...more];
@@ -153,40 +138,24 @@ class _CommunityScreenState extends State<CommunityScreen> {
     }
   }
 
-  void _select(String? communityId) {
-    if (communityId == _selected) return;
-    setState(() => _selected = communityId);
-    _load();
-  }
-
   void _apply(CommunityPost target, PostChange change) =>
       setState(() => _posts = applyPostChange(_posts, target, change));
-
-  Future<void> _dismissRules() async {
-    setState(() => _showRules = false);
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(_rulesSeenKey, true);
-    } catch (_) {
-      // Préférence non enregistrée : le message sera simplement réaffiché.
-    }
-  }
 
   Future<void> _compose() async {
     final published = await Navigator.of(
       context,
-    ).push<bool>(zRoute<bool>(ComposePostScreen(communities: _communities, initialCommunityId: _selected)));
+    ).push<bool>(
+      zRoute<bool>(
+        ComposePostScreen(
+          communities: _communities,
+          initialCommunityId: (_communities.isEmpty ? null : _communities.first.id),
+        ),
+      ),
+    );
     if (published == true && mounted) {
       showZayaSnack(context, 'Publication en ligne.');
       await _load();
     }
-  }
-
-  Future<void> _openCommunities() async {
-    final picked = await Navigator.of(context).push<String>(zRoute<String>(const CommunitiesScreen()));
-    if (!mounted) return;
-    if (picked != null) _selected = picked;
-    await _load();
   }
 
   Future<void> _open(CommunityPost post) async {
@@ -203,29 +172,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
     } catch (_) {
       if (mounted) _apply(post, PostChange.removed());
     }
-  }
-
-  Future<void> _toggleJoin(Community community) async {
-    final repo = Session.read(context).repo;
-    try {
-      if (community.joined) {
-        await repo.leaveCommunity(community.id);
-      } else {
-        await repo.joinCommunity(community.id);
-      }
-      final communities = await repo.communities();
-      if (mounted) setState(() => _communities = communities);
-    } catch (e) {
-      if (mounted) showZayaSnack(context, friendlyError(e), error: true);
-    }
-  }
-
-  Future<void> _notifications(Community community) async {
-    final level = await showCommunityNotifications(context, community);
-    if (level == null || !mounted) return;
-    setState(() {
-      _communities = [for (final c in _communities) c.id == community.id ? c.copyWith(notifLevel: level) : c];
-    });
   }
 
   @override
@@ -262,74 +208,21 @@ class _CommunityScreenState extends State<CommunityScreen> {
               onRefresh: _load,
               child: CustomScrollView(
                 slivers: [
-                  if (widget.asTab) SliverToBoxAdapter(child: _ShareCard(onCompose: _compose)),
-                  SliverToBoxAdapter(child: _filterRow()),
-                  if (_showRules)
+                  if (widget.asTab) ...[
                     SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                        child: InfoBanner(
-                          icon: Icons.waving_hand_outlined,
-                          text:
-                              'Bienvenue dans la communauté ZAYA : conseils, idées et projets de mariage, avec '
-                              'bienveillance. Pas de numéro ni de lien : les échanges privés commencent après un match.',
-                          action: Row(
-                            children: [
-                              TextButton(
-                                style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 32)),
-                                onPressed: () => showCommunityRules(context),
-                                child: const Text('Lire les règles', style: TextStyle(fontWeight: FontWeight.w700)),
-                              ),
-                              const SizedBox(width: 16),
-                              TextButton(
-                                style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 32)),
-                                onPressed: _dismissRules,
-                                child: const Text('J’ai compris', style: TextStyle(fontWeight: FontWeight.w700)),
-                              ),
-                            ],
-                          ),
-                        ),
+                      child: _StoryStrip(
+                        posts: _posts.where((post) => _media[post.id]?.isNotEmpty == true).toList(),
+                        onOpen: _open,
+                        onCreate: _compose,
                       ),
                     ),
-                  if (_selectedCommunity != null)
-                    SliverToBoxAdapter(
-                      child: _CommunityHeader(
-                        community: _selectedCommunity!,
-                        onToggle: () => _toggleJoin(_selectedCommunity!),
-                        onNotifications: () => _notifications(_selectedCommunity!),
-                      ),
-                    )
-                  else if (_communities.isNotEmpty && !_loading && _error == null && !_communities.any((c) => c.joined))
-                    SliverToBoxAdapter(child: _JoinPrompt(onTap: _openCommunities)),
+                    SliverToBoxAdapter(child: _QuickComposer(onTap: _compose)),
+                  ],
                   ..._feed(),
                   const SliverToBoxAdapter(child: SizedBox(height: 96)),
                 ],
               ),
             ),
-    );
-  }
-
-  Widget _filterRow() {
-    final joined = _communities.where((c) => c.joined).toList();
-    return SizedBox(
-      height: 56,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-        children: [
-          _Pill(label: 'Pour vous', icon: Icons.auto_awesome, selected: _selected == null, onTap: () => _select(null)),
-          for (final c in joined)
-            _Pill(label: c.name, icon: communityIcon(c.icon), selected: _selected == c.id, onTap: () => _select(c.id)),
-          if (_selected != null && !joined.any((c) => c.id == _selected) && _selectedCommunity != null)
-            _Pill(
-              label: _selectedCommunity!.name,
-              icon: communityIcon(_selectedCommunity!.icon),
-              selected: true,
-              onTap: () {},
-            ),
-          _Pill(label: 'Communautés', icon: Icons.add, selected: false, outlined: true, onTap: _openCommunities),
-        ],
-      ),
     );
   }
 
@@ -355,19 +248,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
         ),
       ];
     }
-    if (_communities.isEmpty) {
-      return [
-        SliverFillRemaining(
-          hasScrollBody: false,
-          child: EmptyState(
-            icon: Icons.groups_outlined,
-            title: context.s.communitiesUnavailableTitle,
-            message: context.s.communitiesUnavailableBody,
-            action: FilledButton(onPressed: _load, child: Text(context.s.communityRetryAction)),
-          ),
-        ),
-      ];
-    }
     if (_posts.isEmpty) {
       return [
         SliverFillRemaining(
@@ -375,7 +255,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
           child: EmptyState(
             icon: Icons.forum_outlined,
             title: 'Aucune publication',
-            message: 'Posez la première question ou partagez un conseil utile à la communauté.',
+            message: 'Les publications récentes apparaîtront ici.',
             action: IconButton.filled(tooltip: 'Publier', onPressed: _compose, icon: const Icon(Icons.add_rounded)),
           ),
         ),
@@ -427,60 +307,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
 }
 
 /// Pastille de filtre : la couleur pleine marque la sélection, avec une transition douce.
-class _Pill extends StatelessWidget {
-  const _Pill({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-    this.outlined = false,
-  });
-
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final bool outlined;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final foreground = selected ? ZColors.onInverse : (outlined ? ZColors.primaryDark : ZColors.ink);
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: Semantics(
-        button: true,
-        selected: selected,
-        child: PressScale(
-          onTap: onTap,
-          child: AnimatedContainer(
-            duration: ZMotion.of(context, ZMotion.fast),
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            decoration: BoxDecoration(
-              color: selected ? ZColors.inverse : ZColors.surface,
-              borderRadius: BorderRadius.circular(99),
-              border: Border.all(
-                color: selected ? ZColors.inverse : (outlined ? ZColors.primaryDark : ZColors.line),
-                width: outlined ? 1.4 : 1,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 17, color: foreground),
-                const SizedBox(width: 6),
-                Text(
-                  label,
-                  style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600, color: foreground),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Titre de l'onglet, à la même taille que les autres en-têtes (thème : zScreenTitle).
 class _FoyerTitle extends StatelessWidget {
   const _FoyerTitle();
@@ -489,97 +315,81 @@ class _FoyerTitle extends StatelessWidget {
   Widget build(BuildContext context) => const Text('Foyer');
 }
 
-/// Invitation à partager, en tête du fil : ma photo, une phrase d'appel et trois idées de sujets. Tout ouvre
-/// l'écran de publication ; les règles (vérification, quotas, filtres) restent celles du serveur.
-class _ShareCard extends StatelessWidget {
-  const _ShareCard({required this.onCompose});
-  final VoidCallback onCompose;
-
+/// Rangée circulaire du fil : chaque pastille ouvre une publication récente.
+class _StoryStrip extends StatelessWidget {
+  const _StoryStrip({required this.posts, required this.onOpen, required this.onCreate});
+  final List<CommunityPost> posts;
+  final ValueChanged<CommunityPost> onOpen;
+  final VoidCallback onCreate;
   @override
-  Widget build(BuildContext context) {
-    final me = Session.of(context).me;
-    const ideas = <(IconData, String)>[
-      (Icons.lightbulb_outline_rounded, 'Un conseil'),
-      (Icons.celebration_outlined, 'Une idée de mariage'),
-      (Icons.help_outline_rounded, 'Une question'),
-    ];
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-      child: FadeSlideIn(
-        child: Material(
-          color: ZColors.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(22),
-            side: const BorderSide(color: ZColors.line),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onCompose,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      RemoteAvatar(name: me?.displayName ?? '', photoPath: me?.mainPhotoPath, size: 42),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Container(
-                          height: 42,
-                          alignment: Alignment.centerLeft,
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          decoration: BoxDecoration(color: ZColors.sand, borderRadius: BorderRadius.circular(99)),
-                          child: Text(
-                            'Partagez avec la communauté…',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.inter(fontSize: 14.5, color: ZColors.muted),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final idea in ideas)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: ZColors.primarySoft,
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(idea.$1, size: 15, color: ZColors.primaryDark),
-                              const SizedBox(width: 5),
-                              Text(
-                                idea.$2,
-                                style: GoogleFonts.inter(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: ZColors.primaryDark,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+  Widget build(BuildContext context) => SizedBox(height: 112, child: ListView(
+    scrollDirection: Axis.horizontal,
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    children: [
+      _StoryBubble(name: 'Créer', onTap: onCreate, own: true),
+      for (final post in _uniqueAuthors(posts).take(12))
+        _StoryBubble(name: post.authorName, onTap: () => onOpen(post), verified: post.authorVerified),
+    ],
+  ));
+
+  List<CommunityPost> _uniqueAuthors(List<CommunityPost> items) {
+    final seen = <String>{};
+    return items.where((post) => seen.add(post.authorId)).toList();
   }
 }
 
+class _StoryBubble extends StatelessWidget {
+  const _StoryBubble({required this.name, required this.onTap, this.own = false, this.verified = false});
+  final String name;
+  final VoidCallback onTap;
+  final bool own;
+  final bool verified;
+  @override
+  Widget build(BuildContext context) => SizedBox(width: 82, child: InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(16),
+    child: Column(children: [
+      Stack(alignment: Alignment.bottomRight, children: [
+        Container(width: 68, height: 68, padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: ZColors.primary, width: 2.5)),
+          child: CircleAvatar(backgroundColor: ZColors.lilac, child: own
+            ? const Icon(Icons.add_rounded, color: ZColors.primary, size: 30)
+            : Text(name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+                style: GoogleFonts.sora(fontSize: 24, fontWeight: FontWeight.w700, color: ZColors.primaryDark))),
+        ),
+        if (verified) const Positioned(right: 0, bottom: 0, child: VerifiedBadge(size: 18)),
+      ]),
+      const SizedBox(height: 5),
+      Text(own ? name : name.split(' ').first, maxLines: 1, overflow: TextOverflow.ellipsis,
+        style: GoogleFonts.inter(fontSize: 11.5, fontWeight: FontWeight.w600, color: ZColors.ink)),
+    ]),
+  ));
+}
+
+class _QuickComposer extends StatelessWidget {
+  const _QuickComposer({required this.onTap});
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final me = Session.of(context).me;
+    return Padding(padding: const EdgeInsets.fromLTRB(16, 2, 16, 10), child: Material(
+      color: ZColors.primarySoft,
+      borderRadius: BorderRadius.circular(30),
+      child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(30), child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        child: Row(children: [
+          ProfileAvatar(name: me?.displayName ?? '', size: 40),
+          const SizedBox(width: 10),
+          const Expanded(child: Text('Quoi de neuf ? Partagez votre moment…', maxLines: 1, overflow: TextOverflow.ellipsis)),
+          const SizedBox(width: 8),
+          const Icon(Icons.image_outlined, color: ZColors.primary, size: 22),
+          const SizedBox(width: 12),
+          const Icon(Icons.videocam_outlined, color: ZColors.primary, size: 22),
+        ]),
+      )),
+    ));
+  }
+}
 /// Bouton « Publier » flottant, au dégradé de la marque ; il reste au-dessus de la barre des onglets.
 class _PublishButton extends StatelessWidget {
   const _PublishButton({required this.onTap});
@@ -592,7 +402,8 @@ class _PublishButton extends StatelessWidget {
       onTap: onTap,
       child: Container(
         height: 52,
-        padding: const EdgeInsets.symmetric(horizontal: 20),
+        width: 52,
+        padding: EdgeInsets.zero,
         decoration: BoxDecoration(
           gradient: ZColors.brandGradient,
           borderRadius: BorderRadius.circular(99),
@@ -600,141 +411,10 @@ class _PublishButton extends StatelessWidget {
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.edit_rounded, size: 20, color: Colors.white),
-            const SizedBox(width: 8),
-            Text(
-              'Publier',
-              style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white),
-            ),
-          ],
+          children: const [Icon(Icons.edit_rounded, size: 22, color: Colors.white)],
         ),
       ),
     ),
   );
 }
 
-class _CommunityHeader extends StatelessWidget {
-  const _CommunityHeader({required this.community, required this.onToggle, required this.onNotifications});
-  final Community community;
-  final VoidCallback onToggle;
-  final VoidCallback onNotifications;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = community;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      child: FadeSlideIn(
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(gradient: ZColors.brandGradient, borderRadius: BorderRadius.circular(20)),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.22), shape: BoxShape.circle),
-                    child: Icon(communityIcon(c.icon), color: Colors.white),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      c.name,
-                      style: GoogleFonts.sora(fontSize: 18, fontWeight: FontWeight.w700, color: Colors.white),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                c.description,
-                style: GoogleFonts.inter(fontSize: 14, color: Colors.white.withValues(alpha: 0.95), height: 1.4),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Text(
-                    c.memberCount <= 1 ? '${c.memberCount} membre' : '${c.memberCount} membres',
-                    style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white),
-                  ),
-                  const Spacer(),
-                  if (c.joined)
-                    IconButton(
-                      icon: Icon(
-                        c.notifLevel == 'none' ? Icons.notifications_off_outlined : Icons.notifications_outlined,
-                        color: Colors.white,
-                      ),
-                      tooltip: 'Notifications de cette communauté',
-                      onPressed: onNotifications,
-                    ),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 40),
-                      backgroundColor: ZColors.surface,
-                      foregroundColor: ZColors.primaryDark,
-                    ),
-                    onPressed: onToggle,
-                    child: Text(c.joined ? 'Membre ✓' : 'Rejoindre'),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _JoinPrompt extends StatelessWidget {
-  const _JoinPrompt({required this.onTap});
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-    child: Material(
-      color: ZColors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: const BorderSide(color: ZColors.line),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(color: ZColors.primarySoft, borderRadius: BorderRadius.circular(14)),
-                child: const Icon(Icons.groups_outlined, color: ZColors.primaryDark),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Choisissez vos communautés', style: Theme.of(context).textTheme.titleMedium),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Votre fil « Pour vous » montrera leurs publications.',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(Icons.chevron_right, color: ZColors.muted),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-}

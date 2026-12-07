@@ -30,7 +30,8 @@ enum _Step {
   discovery,
   bio,
   phone,
-  rules
+  contactEmail,
+  rules,
 }
 
 /// Inscription progressive : une question par écran, barre de progression animée,
@@ -56,6 +57,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   String _cityQuery = '';
   final _name = TextEditingController();
   final _bio = TextEditingController();
+  final _email = TextEditingController();
   final _professionOther = TextEditingController();
 
   _Step get _step => _Step.values[_d.step.clamp(0, _Step.values.length - 1).toInt()];
@@ -71,6 +73,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   void dispose() {
     _name.dispose();
     _bio.dispose();
+    _email.dispose();
     _professionOther.dispose();
     super.dispose();
   }
@@ -110,6 +113,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     _phoneVerified = repo.isSignedIn;
     _name.text = _d.displayName;
     _bio.text = _d.bio;
+    _email.text = _d.contactEmail;
     _professionOther.text = _d.professionOther;
     if (mounted) setState(() => _loaded = true);
   }
@@ -126,23 +130,24 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   bool get _hasConfession => _d.confession != null && _d.confession != 'undisclosed';
 
   bool get _canContinue => switch (_step) {
-        _Step.adult => _d.adultConfirmed,
-        _Step.name => _d.displayName.trim().length >= 2,
-        _Step.birth => _d.birthDate != null && isAdult(_d.birthDate!),
-        _Step.gender => _d.gender != null,
-        _Step.city => _d.cityId != null,
-        _Step.horizon => _d.horizon != null,
-        _Step.marital => true,
-        _Step.nationality => true,
-        _Step.profession => true,
-        _Step.education => true,
-        _Step.children => true,
-        _Step.confession => !_hasConfession || _d.confessionConsent,
-        _Step.discovery => _d.confessionMode != 'selected' || _d.selectedConfessions.isNotEmpty,
-        _Step.bio => true,
-        _Step.phone => _phoneVerified,
-        _Step.rules => _d.acceptedTerms,
-      };
+    _Step.adult => _d.adultConfirmed,
+    _Step.name => _d.displayName.trim().length >= 2,
+    _Step.birth => _d.birthDate != null && isAdult(_d.birthDate!),
+    _Step.gender => _d.gender != null,
+    _Step.city => _d.cityId != null,
+    _Step.horizon => _d.horizon != null,
+    _Step.marital => true,
+    _Step.nationality => true,
+    _Step.profession => true,
+    _Step.education => true,
+    _Step.children => true,
+    _Step.confession => !_hasConfession || _d.confessionConsent,
+    _Step.discovery => _d.confessionMode != 'selected' || _d.selectedConfessions.isNotEmpty,
+    _Step.bio => true,
+    _Step.phone => _phoneVerified,
+    _Step.contactEmail => isValidOptionalContactEmail(_d.contactEmail),
+    _Step.rules => _d.acceptedTerms,
+  };
 
   /// Sur une étape facultative restée vide, le bouton propose de passer.
   String get _buttonLabel {
@@ -155,6 +160,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       _Step.children => _d.childrenCount == null,
       _Step.confession => _d.confession == null,
       _Step.bio => _d.bio.trim().isEmpty,
+      _Step.contactEmail => _d.contactEmail.trim().isEmpty,
       _ => false,
     };
     return empty ? 'Passer cette étape' : 'Continuer';
@@ -236,8 +242,10 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       child: Scaffold(
         appBar: AppBar(
           leading: IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'Retour', onPressed: _back),
-          title: Text('Étape ${_step.index + 1} sur ${_Step.values.length}',
-              style: Theme.of(context).textTheme.bodyMedium),
+          title: Text(
+            'Étape ${_step.index + 1} sur ${_Step.values.length}',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(6),
             child: Padding(
@@ -261,55 +269,60 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
           ),
         ),
         body: SafeArea(
-          child: Column(children: [
-            Expanded(
-              child: AnimatedSwitcher(
-                duration: ZMotion.of(context, ZMotion.medium),
-                switchInCurve: ZMotion.emphasized,
-                switchOutCurve: Curves.easeIn,
-                transitionBuilder: (child, animation) {
-                  // L'étape entrante glisse depuis le côté correspondant au sens de navigation.
-                  final entering = child.key == ValueKey<_Step>(_step);
-                  final dx = (entering == _forward) ? 0.12 : -0.12;
-                  return FadeTransition(
-                    opacity: animation,
-                    child: SlideTransition(
-                      position: Tween<Offset>(begin: Offset(dx, 0), end: Offset.zero).animate(animation),
-                      child: child,
-                    ),
-                  );
-                },
-                child: ListView(
-                  key: ValueKey<_Step>(_step),
-                  padding: const EdgeInsets.fromLTRB(24, 28, 24, 16),
-                  children: _stepBody(context),
+          child: Column(
+            children: [
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: ZMotion.of(context, ZMotion.medium),
+                  switchInCurve: ZMotion.emphasized,
+                  switchOutCurve: Curves.easeIn,
+                  transitionBuilder: (child, animation) {
+                    // L'étape entrante glisse depuis le côté correspondant au sens de navigation.
+                    final entering = child.key == ValueKey<_Step>(_step);
+                    final dx = (entering == _forward) ? 0.12 : -0.12;
+                    return FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween<Offset>(begin: Offset(dx, 0), end: Offset.zero).animate(animation),
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: ListView(
+                    key: ValueKey<_Step>(_step),
+                    padding: const EdgeInsets.fromLTRB(24, 28, 24, 16),
+                    children: _stepBody(context),
+                  ),
                 ),
               ),
-            ),
-            if (showButton)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-                child: GradientButton(label: _buttonLabel, busy: _saving, onPressed: _canContinue ? _next : null),
-              ),
-          ]),
+              if (showButton)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+                  child: GradientButton(label: _buttonLabel, busy: _saving, onPressed: _canContinue ? _next : null),
+                ),
+            ],
+          ),
         ),
       ),
     );
   }
 
   List<Widget> _title(BuildContext context, String title, String subtitle) => [
-        Text(title, style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontSize: 26)),
-        const SizedBox(height: 8),
-        Text(subtitle, style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: ZColors.muted)),
-        const SizedBox(height: 24),
-      ];
+    Text(title, style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontSize: 26)),
+    const SizedBox(height: 8),
+    Text(subtitle, style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: ZColors.muted)),
+    const SizedBox(height: 24),
+  ];
 
   List<Widget> _stepBody(BuildContext context) {
     switch (_step) {
       case _Step.adult:
         return [
-          ..._title(context, 'Bienvenue sur ZAYA',
-              'ZAYA est destiné aux adultes qui recherchent une relation sérieuse en vue du mariage. Ce n’est pas un service de rencontres occasionnelles.'),
+          ..._title(
+            context,
+            'Bienvenue sur ZAYA',
+            'ZAYA est destiné aux adultes qui recherchent une relation sérieuse en vue du mariage. Ce n’est pas un service de rencontres occasionnelles.',
+          ),
           ChoiceTile(
             icon: Icons.cake_outlined,
             label: 'J’ai 18 ans ou plus',
@@ -321,8 +334,11 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
 
       case _Step.name:
         return [
-          ..._title(context, 'Comment vous appelez-vous ?',
-              'Votre prénom, ou le nom que vous souhaitez afficher sur votre profil.'),
+          ..._title(
+            context,
+            'Comment vous appelez-vous ?',
+            'Votre prénom, ou le nom que vous souhaitez afficher sur votre profil.',
+          ),
           TextField(
             controller: _name,
             autofocus: true,
@@ -340,8 +356,11 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       case _Step.birth:
         final birth = _d.birthDate;
         return [
-          ..._title(context, 'Quelle est votre date de naissance ?',
-              'Seul votre âge apparaît sur votre profil. Elle ne pourra plus être modifiée librement ensuite.'),
+          ..._title(
+            context,
+            'Quelle est votre date de naissance ?',
+            'Seul votre âge apparaît sur votre profil. Elle ne pourra plus être modifiée librement ensuite.',
+          ),
           InkWell(
             borderRadius: BorderRadius.circular(14),
             onTap: _pickBirthDate,
@@ -350,8 +369,9 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
               decoration: InputDecoration(
                 labelText: 'Date de naissance',
                 suffixIcon: const Icon(Icons.calendar_today_outlined),
-                errorText:
-                    birth != null && !isAdult(birth) ? 'ZAYA est réservé aux personnes de 18 ans et plus.' : null,
+                errorText: birth != null && !isAdult(birth)
+                    ? 'ZAYA est réservé aux personnes de 18 ans et plus.'
+                    : null,
               ),
               child: birth == null ? null : Text(formatDate(birth), style: const TextStyle(fontSize: 16)),
             ),
@@ -386,8 +406,11 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
             if (query.isEmpty || c.name.toLowerCase().contains(query)) c,
         ];
         return [
-          ..._title(context, 'Où habitez-vous ?',
-              'Seule votre ville est affichée, jamais votre adresse ni votre position exacte.'),
+          ..._title(
+            context,
+            'Où habitez-vous ?',
+            'Seule votre ville est affichée, jamais votre adresse ni votre position exacte.',
+          ),
           if (_cities.length > 8) ...[
             TextField(
               decoration: const InputDecoration(hintText: 'Rechercher une ville', prefixIcon: Icon(Icons.search)),
@@ -402,17 +425,16 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
               text: 'La liste des villes n’a pas pu être chargée. Vérifiez votre connexion puis revenez à cette étape.',
             ),
           for (final c in cities)
-            ChoiceTile(
-              label: c.name,
-              selected: _d.cityId == c.id,
-              onTap: () => setState(() => _d.cityId = c.id),
-            ),
+            ChoiceTile(label: c.name, selected: _d.cityId == c.id, onTap: () => setState(() => _d.cityId = c.id)),
         ];
 
       case _Step.horizon:
         return [
-          ..._title(context, 'Votre projet de mariage',
-              'Quel horizon envisagez-vous ? Vous pourrez le modifier à tout moment.'),
+          ..._title(
+            context,
+            'Votre projet de mariage',
+            'Quel horizon envisagez-vous ? Vous pourrez le modifier à tout moment.',
+          ),
           for (final e in horizonLabels.entries)
             ChoiceTile(label: e.value, selected: _d.horizon == e.key, onTap: () => setState(() => _d.horizon = e.key)),
         ];
@@ -420,7 +442,10 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       case _Step.marital:
         return [
           ..._title(
-              context, 'Votre situation matrimoniale', 'Facultatif. Vous choisissez ce que vous souhaitez indiquer.'),
+            context,
+            'Votre situation matrimoniale',
+            'Facultatif. Vous choisissez ce que vous souhaitez indiquer.',
+          ),
           for (final e in maritalLabels.entries)
             ChoiceTile(
               label: e.value,
@@ -526,29 +551,38 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
           ),
           // « 5 ou plus » : le nombre exact se règle ici (5 à 20), pour que la fiche affiche le bon chiffre.
           if (many)
-            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              IconButton.outlined(
-                icon: const Icon(Icons.remove),
-                tooltip: '−1',
-                onPressed: count > 5 ? () => setState(() => _d.childrenCount = count - 1) : null,
-              ),
-              SizedBox(
-                width: 120,
-                child: Text(s.childrenCount(count),
-                    textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
-              ),
-              IconButton.outlined(
-                icon: const Icon(Icons.add),
-                tooltip: '+1',
-                onPressed: count < 20 ? () => setState(() => _d.childrenCount = count + 1) : null,
-              ),
-            ]),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                IconButton.outlined(
+                  icon: const Icon(Icons.remove),
+                  tooltip: '−1',
+                  onPressed: count > 5 ? () => setState(() => _d.childrenCount = count - 1) : null,
+                ),
+                SizedBox(
+                  width: 120,
+                  child: Text(
+                    s.childrenCount(count),
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                IconButton.outlined(
+                  icon: const Icon(Icons.add),
+                  tooltip: '+1',
+                  onPressed: count < 20 ? () => setState(() => _d.childrenCount = count + 1) : null,
+                ),
+              ],
+            ),
         ];
 
       case _Step.confession:
         return [
-          ..._title(context, 'Votre confession',
-              'Facultatif. ZAYA accueille toutes les confessions et ne déduit jamais la vôtre.'),
+          ..._title(
+            context,
+            'Votre confession',
+            'Facultatif. ZAYA accueille toutes les confessions et ne déduit jamais la vôtre.',
+          ),
           for (final e in confessionLabels.entries)
             ChoiceTile(
               label: e.value,
@@ -577,8 +611,11 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
 
       case _Step.discovery:
         return [
-          ..._title(context, 'Qui souhaitez-vous découvrir ?',
-              'Ces réglages filtrent uniquement les profils qui vous sont proposés. Vous pourrez les changer à tout moment.'),
+          ..._title(
+            context,
+            'Qui souhaitez-vous découvrir ?',
+            'Ces réglages filtrent uniquement les profils qui vous sont proposés. Vous pourrez les changer à tout moment.',
+          ),
           Text('Âge recherché : ${_d.ageMin} – ${_d.ageMax} ans', style: Theme.of(context).textTheme.titleMedium),
           RangeSlider(
             min: 18,
@@ -602,27 +639,36 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                 onTap: () => setState(() => _d.confessionMode = e.key),
               ),
           if (_d.confessionMode == 'selected')
-            Wrap(spacing: 8, runSpacing: 4, children: [
-              for (final e in confessionLabels.entries)
-                if (e.key != 'undisclosed')
-                  FilterChip(
-                    label: Text(e.value),
-                    selected: _d.selectedConfessions.contains(e.key),
-                    selectedColor: ZColors.primarySoft,
-                    checkmarkColor: ZColors.primaryDark,
-                    onSelected: (on) =>
-                        setState(() => on ? _d.selectedConfessions.add(e.key) : _d.selectedConfessions.remove(e.key)),
-                  ),
-            ]),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final e in confessionLabels.entries)
+                  if (e.key != 'undisclosed')
+                    FilterChip(
+                      label: Text(e.value),
+                      selected: _d.selectedConfessions.contains(e.key),
+                      selectedColor: ZColors.primarySoft,
+                      checkmarkColor: ZColors.primaryDark,
+                      onSelected: (on) =>
+                          setState(() => on ? _d.selectedConfessions.add(e.key) : _d.selectedConfessions.remove(e.key)),
+                    ),
+              ],
+            ),
           const SizedBox(height: 10),
-          Text('Les personnes qui n’ont pas précisé leur confession restent proposées.',
-              style: Theme.of(context).textTheme.bodyMedium),
+          Text(
+            'Les personnes qui n’ont pas précisé leur confession restent proposées.',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
         ];
 
       case _Step.bio:
         return [
-          ..._title(context, 'Quelques mots sur vous',
-              'Facultatif. Une présentation sincère aide les autres à mieux vous connaître.'),
+          ..._title(
+            context,
+            'Quelques mots sur vous',
+            'Facultatif. Une présentation sincère aide les autres à mieux vous connaître.',
+          ),
           TextField(
             controller: _bio,
             maxLines: 6,
@@ -644,6 +690,11 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
           else
             PhoneOtpForm(
               initialPhone: _d.phone.replaceFirst('+224', ''),
+              beforeRequestOtp: (phone) async {
+                final status = await Session.read(context).repo.phoneStatus(phone);
+                if (status == 'pin' || status == 'no_pin') throw Exception('PHONE_ALREADY_REGISTERED');
+                if (status == 'rate_limited') throw Exception('PHONE_LOOKUP_RATE_LIMITED');
+              },
               onVerified: (phone) {
                 setState(() {
                   _d.phone = phone;
@@ -654,15 +705,50 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
             ),
         ];
 
+      case _Step.contactEmail:
+        final email = _d.contactEmail.trim();
+        return [
+          ..._title(context, context.s.onboardingEmailTitle, context.s.onboardingEmailSubtitle),
+          TextField(
+            controller: _email,
+            keyboardType: TextInputType.emailAddress,
+            autofillHints: const [AutofillHints.email],
+            autocorrect: false,
+            textCapitalization: TextCapitalization.none,
+            maxLength: 254,
+            decoration: InputDecoration(
+              labelText: context.s.onboardingEmailLabel,
+              hintText: context.s.onboardingEmailHint,
+              prefixIcon: const Icon(Icons.email_outlined),
+              counterText: '',
+              errorText: email.isNotEmpty && !isValidOptionalContactEmail(email)
+                  ? context.s.onboardingEmailInvalid
+                  : null,
+            ),
+            onChanged: (value) => setState(() => _d.contactEmail = value),
+          ),
+          const SizedBox(height: 8),
+          InfoBanner(icon: Icons.lock_outline, text: context.s.onboardingEmailNote),
+        ];
+
       case _Step.rules:
         return [
           ..._title(context, 'Les règles de ZAYA', 'Prenez-en connaissance avant d’entrer.'),
-          const _Rule(Icons.favorite_border, 'Respect et intentions sérieuses',
-              'Pas de harcèlement, d’insultes, de nudité ni de contenu sexuel.'),
-          const _Rule(Icons.payments_outlined, 'Jamais d’argent',
-              'N’envoyez jamais d’argent ni de code à une personne rencontrée en ligne.'),
-          const _Rule(Icons.shield_outlined, 'Signalez et bloquez librement',
-              'Ces protections sont gratuites et accessibles depuis chaque profil et conversation.'),
+          const _Rule(
+            Icons.favorite_border,
+            'Respect et intentions sérieuses',
+            'Pas de harcèlement, d’insultes, de nudité ni de contenu sexuel.',
+          ),
+          const _Rule(
+            Icons.payments_outlined,
+            'Jamais d’argent',
+            'N’envoyez jamais d’argent ni de code à une personne rencontrée en ligne.',
+          ),
+          const _Rule(
+            Icons.shield_outlined,
+            'Signalez et bloquez librement',
+            'Ces protections sont gratuites et accessibles depuis chaque profil et conversation.',
+          ),
           const SizedBox(height: 4),
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
@@ -697,22 +783,28 @@ class _Rule extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 16),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(color: ZColors.primarySoft, borderRadius: BorderRadius.circular(12)),
-            child: Icon(icon, color: ZColors.primary, size: 20),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(color: ZColors.primarySoft, borderRadius: BorderRadius.circular(12)),
+          child: Icon(icon, color: ZColors.primary, size: 20),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Text(title, style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 2),
               Text(text, style: Theme.of(context).textTheme.bodyMedium),
-            ]),
+            ],
           ),
-        ]),
-      );
+        ),
+      ],
+    ),
+  );
 }

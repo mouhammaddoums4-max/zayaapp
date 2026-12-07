@@ -284,14 +284,11 @@ class PostTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final meta = '${post.communityName} · ${formatRelative(post.createdAt)}${post.edited ? ' · modifié' : ''}';
+    final meta = '${formatRelative(post.createdAt)}${post.edited ? ' · modifié' : ''}';
     final commentLabel = post.commentCount == 0 ? 'Commenter' : '${post.commentCount}';
     return Material(
       color: ZColors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: const BorderSide(color: ZColors.line),
-      ),
+      shape: const RoundedRectangleBorder(),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onOpen,
@@ -357,8 +354,6 @@ class PostTile extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 10),
-              PostKindChip(kind: post.kind),
-              const SizedBox(height: 8),
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: Text(

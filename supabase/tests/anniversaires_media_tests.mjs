@@ -32,6 +32,46 @@ export async function anniversairesMediaTests({ db, test, assert, as, rpc, fails
     await db.query(`update profiles set verification_status = 'approved' where id = $1`, [A]);
   });
 
+  await test('les photos d’un envoi groupé partagent une bulle et respectent le plafond configurable', async () => {
+    const groupId = '00000000-0000-0000-0000-0000000137a1';
+    await db.query(`update app_config set value = '2'::jsonb where key = 'chat_media_max_files'`);
+    const messages = [];
+    for (const [index, path] of ['234567.jpg', '345678.jpg'].entries()) {
+      const storagePath = `${matchId}/${A}/${path}`;
+      await db.query(
+        `insert into storage.objects (bucket_id, name, owner_id, metadata)
+         values ('chat-media', $1, $2, $3::jsonb)`,
+        [storagePath, A, JSON.stringify({ size: 2048, mimetype: 'image/jpeg' })],
+      );
+      const result = await rpc(A, 'submit_chat_media', [
+        matchId,
+        storagePath,
+        `photo-${index}.jpg`,
+        'image/jpeg',
+        groupId,
+      ]);
+      assert(result.status === 'sent', JSON.stringify(result));
+      messages.push(result.message_id);
+    }
+    const group = await db.query(
+      `select count(*)::int as n, count(distinct media_group_id)::int as groups
+       from messages where id = any($1::uuid[]) and media_group_id = $2`,
+      [messages, groupId],
+    );
+    assert(group.rows[0].n === 2 && group.rows[0].groups === 1, JSON.stringify(group.rows[0]));
+
+    const overflowPath = `${matchId}/${A}/456789.jpg`;
+    await db.query(
+      `insert into storage.objects (bucket_id, name, owner_id, metadata)
+       values ('chat-media', $1, $2, $3::jsonb)`,
+      [overflowPath, A, JSON.stringify({ size: 2048, mimetype: 'image/jpeg' })],
+    );
+    await fails(
+      rpc(A, 'submit_chat_media', [matchId, overflowPath, 'photo-overflow.jpg', 'image/jpeg', groupId]),
+      /MEDIA_GROUP_LIMIT/,
+    );
+  });
+
   await test('le partage de position est désactivé côté serveur et son RPC inaccessible', async () => {
     assert((await db.query(`select value = 'false'::jsonb as disabled from app_config
       where key = 'chat_location_enabled'`)).rows[0].disabled);
