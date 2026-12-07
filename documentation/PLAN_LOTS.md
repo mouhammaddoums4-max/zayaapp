@@ -446,3 +446,10 @@ Décisions du propriétaire (02/12/2026) : packs 1 crédit = 5 000 GNF ; 5 créd
 - Hors connexion : le cache des filtres est ajouté. Une synchronisation hors ligne générale des publications, médias, profil et actions n'est pas réalisée.
 - Vérifié : génération du fichier SQL `mise_a_jour_0140_0140.sql` ; lecture statique des modifications uniquement.
 - Non vérifié : compilation Flutter, analyse/tests, inscription réelle, performances sur appareil, fonctionnement hors ligne global. Aucun APK de production n'a été construit ou installé. La configuration `env.production.json`, le projet Supabase de production et une signature Android de publication ne sont pas disponibles ; la release Android utilise encore la clé debug.
+
+### Foyer, nouvelle publication et notifications — 07/12/2026
+
+- Foyer : le composeur reprend une présentation blanche et épurée avec avatar rond, nom, grande zone de saisie et barre d’actions média par icônes. Les choix de communauté, tags et types de publication restent absents ; le flux et ses contrôles serveur existants sont conservés.
+- Notifications : les réglages incluent maintenant Compliments et Appels en français et en anglais. La migration 0141 accepte les préférences de ces deux types, ajoute leur activation par défaut et garde les anciennes versions clientes compatibles.
+- Vérifié : lecture statique des changements et `git diff --check` sans erreur de contenu.
+- Non vérifié : les tests Flutter/analyse sont restés bloqués pendant leur démarrage dans cet environnement ; la migration 0141 n’a pas été appliquée car `npx` ne répondait pas. L’envoi FCM réel reste à tester sur appareil avec des identifiants Firebase Admin valides ; l’historique du lot signale que la configuration Firebase actuelle empêche cette vérification.

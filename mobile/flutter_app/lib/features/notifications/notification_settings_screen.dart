@@ -145,6 +145,16 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                         value: preferences.categories['birthday']!,
                         enabled: preferences.pushEnabled && !_saving,
                         onChanged: (v) => unawaited(_change(preferences, 'birthday', v))),
+                    _PreferenceSwitch(
+                        title: s.notifCategoryFlowers,
+                        value: preferences.categories['flower']!,
+                        enabled: preferences.pushEnabled && !_saving,
+                        onChanged: (v) => unawaited(_change(preferences, 'flower', v))),
+                    _PreferenceSwitch(
+                        title: s.notifCategoryCalls,
+                        value: preferences.categories['call']!,
+                        enabled: preferences.pushEnabled && !_saving,
+                        onChanged: (v) => unawaited(_change(preferences, 'call', v))),
                   ],
                 ),
                 if (_saving) ...[

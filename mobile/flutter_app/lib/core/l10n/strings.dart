@@ -508,6 +508,8 @@ abstract class ZStrings {
   String birthdayGreetingDefault(String name);
   String get birthdayGreetingSent;
   String get notifCategoryBirthdays;
+  String get notifCategoryFlowers;
+  String get notifCategoryCalls;
   String notifBirthday(int count);
   String get callVideoUnavailable;
   String get callMicrophoneUnavailable;

@@ -78,6 +78,8 @@ class NotificationPreferences {
           'premium': true,
           'verification': true,
           'birthday': true,
+          'flower': true,
+          'call': true,
         },
       );
 

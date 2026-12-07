@@ -1133,6 +1133,8 @@ class ZStringsEn extends ZStrings {
   String get birthdayGreetingSent => 'Your birthday message was sent.';
   @override
   String get notifCategoryBirthdays => 'Birthdays';
+  String get notifCategoryFlowers => 'Compliments received';
+  String get notifCategoryCalls => 'Incoming calls';
   @override
   String notifBirthday(int count) =>
       count == 1 ? 'One of your matches has a birthday today' : '$count matches have birthdays today';

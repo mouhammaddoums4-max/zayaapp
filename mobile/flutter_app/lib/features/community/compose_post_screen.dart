@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app.dart';
 import '../../core/l10n/l10n.dart';
-import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/models.dart';
@@ -169,39 +168,58 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
     final length = _body.text.characters.length;
     return Scaffold(
       appBar: AppBar(
+        backgroundColor: ZColors.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.close_rounded),
           tooltip: 'Fermer',
           onPressed: () => Navigator.of(context).pop(),
         ),
         centerTitle: true,
-        title: Text(_isEditing ? 'Modifier la publication' : 'Nouvelle publication'),
+        title: Text(
+          _isEditing ? 'Modifier la publication' : 'Nouvelle publication',
+          style: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.w700, color: ZColors.ink),
+        ),
         actions: [
-          TextButton(
-            onPressed: _canSubmit ? _submit : null,
-            child: _busy
-                ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                : Text(_isEditing ? 'Enregistrer' : 'Publier'),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: FilledButton(
+              onPressed: _canSubmit ? _submit : null,
+              style: FilledButton.styleFrom(
+                backgroundColor: ZColors.primary,
+                disabledBackgroundColor: ZColors.line,
+                foregroundColor: Colors.white,
+                disabledForegroundColor: ZColors.muted,
+                minimumSize: const Size(0, 42),
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                shape: const StadiumBorder(),
+                textStyle: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w700),
+              ),
+              child: _busy
+                  ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : Text(_isEditing ? 'Enregistrer' : 'Publier'),
+            ),
           ),
-          const SizedBox(width: 8),
         ],
       ),
       body: SafeArea(
+        top: false,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
           children: [
-            // Photo de profil toujours visible dans l'avatar du composeur.
             Row(
               children: [
-                RemoteAvatar(name: me?.displayName ?? '', photoPath: me?.mainPhotoPath, size: 44),
-                const SizedBox(width: 12),
+                RemoteAvatar(name: me?.displayName ?? '', photoPath: me?.mainPhotoPath, size: 58),
+                const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         me?.displayName ?? '',
-                        style: GoogleFonts.sora(fontSize: 17, fontWeight: FontWeight.w700, color: ZColors.ink),
+                        style: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.w700, color: ZColors.ink),
                       ),
                     ],
                   ),
@@ -209,58 +227,38 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
                 if (me?.isVerified == true) const Icon(Icons.verified_rounded, size: 18, color: ZColors.verified),
               ],
             ),
-            const SizedBox(height: 16),
-            const SizedBox(height: 18),
-            const SizedBox(height: 8),
-            // Grand champ sur un aplat sable, compteur discret.
-            Container(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              decoration: BoxDecoration(
-                color: ZColors.sand,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: blocked != null ? ZColors.danger : Colors.transparent, width: 1.4),
+            const SizedBox(height: 22),
+            TextField(
+              controller: _body,
+              minLines: 8,
+              maxLines: 16,
+              maxLength: _maxLength,
+              autofocus: true,
+              textCapitalization: TextCapitalization.sentences,
+              style: GoogleFonts.inter(fontSize: 18, height: 1.45, color: blocked != null ? ZColors.danger : ZColors.ink),
+              decoration: InputDecoration(
+                hintText: _hint,
+                hintStyle: GoogleFonts.inter(fontSize: 20, color: ZColors.muted),
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                filled: false,
+                counterText: '',
+                contentPadding: EdgeInsets.zero,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextField(
-                    controller: _body,
-                    minLines: 8,
-                    maxLines: 16,
-                    maxLength: _maxLength,
-                    autofocus: _isEditing,
-                    textCapitalization: TextCapitalization.sentences,
-                    style: GoogleFonts.inter(
-                      fontSize: 16,
-                      height: 1.45,
-                      color: blocked != null ? ZColors.danger : ZColors.ink,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: _hint,
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      filled: false,
-                      counterText: '',
-                      contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                    ),
-                    onChanged: (_) => setState(() {
-                      _blockedCategory = null;
-                      _error = null;
-                    }),
-                  ),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Text('$length / $_maxLength', style: GoogleFonts.inter(fontSize: 12, color: ZColors.muted)),
-                  ),
-                ],
-              ),
+              onChanged: (_) => setState(() {
+                _blockedCategory = null;
+                _error = null;
+              }),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Text('$length / $_maxLength', style: GoogleFonts.inter(fontSize: 12, color: ZColors.muted)),
             ),
             if (!_isEditing) ...[
               if (_mediaEnabled) ...[
-                const SizedBox(height: 18),
                 if (_media.isNotEmpty) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 16),
                   SizedBox(
                     height: 96,
                     child: ListView(
@@ -300,26 +298,22 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
       bottomNavigationBar: !_isEditing && _mediaEnabled
           ? SafeArea(
               top: false,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                decoration: const BoxDecoration(
-                  color: ZColors.surface,
-                  border: Border(top: BorderSide(color: ZColors.line, width: 0.8)),
-                ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 8, 18, 10),
                 child: Row(
                   children: [
-                    IconButton.filledTonal(
+                    IconButton(
                       tooltip: context.s.communityComposerAddPhotos,
                       onPressed: _busy || _media.length >= _mediaMax || _media.any((m) => m.isVideo)
                           ? null
                           : _pickPhotos,
-                      icon: const Icon(Icons.add_photo_alternate_outlined),
+                      icon: const Icon(Icons.photo_outlined, size: 28),
                     ),
-                    const SizedBox(width: 12),
-                    IconButton.filledTonal(
+                    const SizedBox(width: 18),
+                    IconButton(
                       tooltip: context.s.communityComposerAddVideo,
                       onPressed: _busy || _media.isNotEmpty ? null : _pickVideo,
-                      icon: const Icon(Icons.videocam_outlined),
+                      icon: const Icon(Icons.videocam_outlined, size: 28),
                     ),
                   ],
                 ),

@@ -39,6 +39,8 @@ const marqueurs = {
   '0085_derniere_connexion_matchs': `to_regprocedure('public.my_match_last_seen(uuid[])') is not null`,
   '0086_intentions_mariage_detail': `exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = 'marriage_plan_timing')`,
   '0087_notification_preferences': `to_regclass('public.member_notification_preferences') is not null`,
+  '0141_notification_preferences_all_events': `position('flower' in pg_get_functiondef('public.save_my_notification_preferences(boolean,jsonb)'::regprocedure)) > 0
+    and position('call' in pg_get_functiondef('public.save_my_notification_preferences(boolean,jsonb)'::regprocedure)) > 0`,
   '0088_community_bootstrap': `exists (select 1 from public.app_config where key = 'community_enabled' and value = 'true'::jsonb)
     and exists (select 1 from public.communities where slug = 'langues-regions')`,
   '0089_photos_validation_admin': `exists (select 1 from pg_trigger where tgname = 'photos_zz_require_admin_review_trg')
@@ -537,6 +539,16 @@ const lots = [
         `Les migrations 0001 (profils) et 0129 (e-mail de contact privé) doivent d'abord etre appliquees.`],
     ],
     migrations: ['0140_signup_unique_phone_email'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0141_0141.sql',
+    titre: 'migration 0141 (préférences de notifications Compliment et Appel)',
+    prealable: [
+      [`to_regclass('public.member_notification_preferences') is null or to_regprocedure('public.save_my_notification_preferences(boolean,jsonb)') is null`,
+        `La migration 0087 (préférences de notifications) doit d'abord etre appliquee.`],
+    ],
+    migrations: ['0141_notification_preferences_all_events'],
     apres: [],
   },
 ];

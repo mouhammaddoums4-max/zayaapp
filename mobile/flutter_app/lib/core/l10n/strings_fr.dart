@@ -1149,6 +1149,8 @@ class ZStringsFr extends ZStrings {
   String get birthdayGreetingSent => 'Ton message d’anniversaire a été envoyé.';
   @override
   String get notifCategoryBirthdays => 'Anniversaires';
+  String get notifCategoryFlowers => 'Compliments reçus';
+  String get notifCategoryCalls => 'Appels entrants';
   @override
   String notifBirthday(int count) =>
       count == 1 ? 'Un match fête son anniversaire aujourd’hui' : '$count matchs fêtent leur anniversaire aujourd’hui';

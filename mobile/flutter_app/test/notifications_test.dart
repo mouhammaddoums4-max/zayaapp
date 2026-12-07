@@ -36,6 +36,18 @@ class _FakeNotifications implements NotificationsService {
 }
 
 void main() {
+  test('préférences push couvrent les notifications de compliments et d’appels', () {
+    final defaults = NotificationPreferences.defaults();
+    expect(defaults.categories['flower'], isTrue);
+    expect(defaults.categories['call'], isTrue);
+    final restored = NotificationPreferences.fromJson({
+      'push_enabled': true,
+      'categories': {'flower': false, 'call': false},
+    });
+    expect(restored.categories['flower'], isFalse);
+    expect(restored.categories['call'], isFalse);
+  });
+
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
     GoogleFonts.config.allowRuntimeFetching = false;
