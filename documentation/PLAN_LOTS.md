@@ -461,3 +461,4 @@ Décisions du propriétaire (02/12/2026) : packs 1 crédit = 5 000 GNF ; 5 créd
 - Premium : le tableau « Comparer les avantages » est affiché directement, sans liste déroulante.
 - Vérifié : 24 tests ciblés modèles/notifications passent ; `node --check` et `git diff --check` passent.
 - Non vérifié : la livraison de la nouvelle APK et le comportement du RPC 0142 en ligne attendent la fin du build et l’autorisation de migration, respectivement.
+- Mise à jour après autorisation : migration 0142 appliquée à `zaya-production` ; RPC `foyer_members(integer)` présente et exécutable par `authenticated`. Vérification agrégée : Foyer activé, deux profils actifs avec photo approuvée publique. Le téléphone s’est déconnecté avant le redémarrage distant de l’application ; rouvrir l’app pour recharger le Foyer.
