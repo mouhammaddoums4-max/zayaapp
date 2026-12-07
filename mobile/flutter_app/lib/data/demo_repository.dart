@@ -581,6 +581,9 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   Future<MyProfile?> loadMyProfile() async => _profile;
 
   @override
+  Future<String> completeOnboarding() async => _profile?.status ?? 'incomplete';
+
+  @override
   Future<void> saveOnboarding(OnboardingDraft d) async {
     final birth = d.birthDate;
     if (birth == null || !isAdult(birth)) throw Exception('ZAYA est réservé aux personnes de 18 ans et plus.');

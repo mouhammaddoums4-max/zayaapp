@@ -8,6 +8,7 @@ import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/models.dart';
+import '../discovery/profile_widgets.dart';
 import 'community_media.dart';
 import 'community_widgets.dart';
 
@@ -189,10 +190,10 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
           children: [
-            // Identité ZAYA : le nom apparaît dans le Foyer, jamais la photo (C15).
+            // Photo de profil toujours visible dans l'avatar du composeur.
             Row(
               children: [
-                ProfileAvatar(name: me?.displayName ?? '', size: 44),
+                RemoteAvatar(name: me?.displayName ?? '', photoPath: me?.mainPhotoPath, size: 44),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -258,8 +259,6 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
             if (!_isEditing) ...[
               if (_mediaEnabled) ...[
                 const SizedBox(height: 18),
-                Text('Photos ou vidéo', style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 4),
                 if (_media.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   SizedBox(
@@ -309,22 +308,18 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
                 ),
                 child: Row(
                   children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _busy || _media.length >= _mediaMax || _media.any((m) => m.isVideo)
-                            ? null
-                            : _pickPhotos,
-                        icon: const Icon(Icons.add_photo_alternate_outlined),
-                        label: Text(context.s.communityComposerAddPhotos),
-                      ),
+                    IconButton.filledTonal(
+                      tooltip: context.s.communityComposerAddPhotos,
+                      onPressed: _busy || _media.length >= _mediaMax || _media.any((m) => m.isVideo)
+                          ? null
+                          : _pickPhotos,
+                      icon: const Icon(Icons.add_photo_alternate_outlined),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _busy || _media.isNotEmpty ? null : _pickVideo,
-                        icon: const Icon(Icons.videocam_outlined),
-                        label: Text(context.s.communityComposerAddVideo),
-                      ),
+                    const SizedBox(width: 12),
+                    IconButton.filledTonal(
+                      tooltip: context.s.communityComposerAddVideo,
+                      onPressed: _busy || _media.isNotEmpty ? null : _pickVideo,
+                      icon: const Icon(Icons.videocam_outlined),
                     ),
                   ],
                 ),

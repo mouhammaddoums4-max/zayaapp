@@ -326,7 +326,12 @@ class _StoryStrip extends StatelessWidget {
     scrollDirection: Axis.horizontal,
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
     children: [
-      _StoryBubble(name: 'Créer', onTap: onCreate, own: true),
+      _StoryBubble(
+        name: 'Créer',
+        onTap: onCreate,
+        own: true,
+        photoPath: Session.of(context).me?.mainPhotoPath,
+      ),
       for (final post in _uniqueAuthors(posts).take(12))
         _StoryBubble(name: post.authorName, onTap: () => onOpen(post), verified: post.authorVerified),
     ],
@@ -339,11 +344,12 @@ class _StoryStrip extends StatelessWidget {
 }
 
 class _StoryBubble extends StatelessWidget {
-  const _StoryBubble({required this.name, required this.onTap, this.own = false, this.verified = false});
+  const _StoryBubble({required this.name, required this.onTap, this.own = false, this.verified = false, this.photoPath});
   final String name;
   final VoidCallback onTap;
   final bool own;
   final bool verified;
+  final String? photoPath;
   @override
   Widget build(BuildContext context) => SizedBox(width: 82, child: InkWell(
     onTap: onTap,
@@ -352,10 +358,18 @@ class _StoryBubble extends StatelessWidget {
       Stack(alignment: Alignment.bottomRight, children: [
         Container(width: 68, height: 68, padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: ZColors.primary, width: 2.5)),
-          child: CircleAvatar(backgroundColor: ZColors.lilac, child: own
-            ? const Icon(Icons.add_rounded, color: ZColors.primary, size: 30)
-            : Text(name.isEmpty ? '?' : name.characters.first.toUpperCase(),
-                style: GoogleFonts.sora(fontSize: 24, fontWeight: FontWeight.w700, color: ZColors.primaryDark))),
+          child: Stack(fit: StackFit.expand, children: [
+            RemoteAvatar(name: name, photoPath: photoPath, size: 62),
+            if (own) const Positioned(
+              right: 0,
+              bottom: 0,
+              child: CircleAvatar(
+                radius: 12,
+                backgroundColor: ZColors.primary,
+                child: Icon(Icons.add_rounded, color: Colors.white, size: 18),
+              ),
+            ),
+          ]),
         ),
         if (verified) const Positioned(right: 0, bottom: 0, child: VerifiedBadge(size: 18)),
       ]),
@@ -378,7 +392,7 @@ class _QuickComposer extends StatelessWidget {
       child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(30), child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         child: Row(children: [
-          ProfileAvatar(name: me?.displayName ?? '', size: 40),
+          RemoteAvatar(name: me?.displayName ?? '', photoPath: me?.mainPhotoPath, size: 40),
           const SizedBox(width: 10),
           const Expanded(child: Text('Quoi de neuf ? Partagez votre moment…', maxLines: 1, overflow: TextOverflow.ellipsis)),
           const SizedBox(width: 8),

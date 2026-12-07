@@ -252,6 +252,12 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
     }
   }
 
+  @override
+  Future<String> completeOnboarding() async {
+    final result = Map<String, dynamic>.from(await _db.rpc('complete_onboarding') as Map);
+    return result['status'] as String? ?? 'incomplete';
+  }
+
   String _date(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
@@ -311,8 +317,7 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
       'confessions': d.selectedConfessions,
     });
 
-    final res = Map<String, dynamic>.from(await _db.rpc('complete_onboarding') as Map);
-    if (res['status'] == 'incomplete') {
+    if (await completeOnboarding() != 'active') {
       throw Exception('Inscription incomplète. Vérifiez les informations obligatoires puis réessayez.');
     }
   }

@@ -16,6 +16,7 @@ import 'features/app/app_update.dart';
 import 'features/app/rating_prompt.dart';
 import 'features/chat/incoming_calls.dart';
 import 'features/home/home_shell.dart';
+import 'features/onboarding/onboarding_flow.dart';
 import 'features/onboarding/welcome_screen.dart';
 import 'features/profile/verification_screen.dart';
 import 'features/security/app_lock.dart';
@@ -173,7 +174,16 @@ class Session extends ChangeNotifier {
 
   Future<void> _loadMe() async {
     try {
-      me = repo.isSignedIn ? await repo.loadMyProfile() : null;
+      var loaded = repo.isSignedIn ? await repo.loadMyProfile() : null;
+      if (loaded?.status == 'draft' && loaded?.verificationStatus == 'not_requested') {
+        try {
+          // Après une interruption d'inscription, finalise tout profil déjà complet avant d'aiguiller l'écran.
+          if (await repo.completeOnboarding() == 'active') loaded = await repo.loadMyProfile();
+        } catch (_) {
+          // Un profil incomplet reste en brouillon et sera repris dans l'inscription.
+        }
+      }
+      me = loaded;
     } catch (_) {
       me = null;
     }
@@ -604,7 +614,7 @@ class _RootGateState extends State<_RootGate> with WidgetsBindingObserver {
       } else if (me.status == 'draft' && me.verificationStatus != 'not_requested') {
         page = const VerificationScreen(requiredAtSignup: true);
       } else if (me.status == 'draft') {
-        page = const WelcomeScreen();
+        page = const OnboardingFlow();
       } else if (me.status == 'suspended' || me.status == 'banned' || me.status == 'deleted') {
         page = _RestrictedAccount(status: me.status);
       } else {

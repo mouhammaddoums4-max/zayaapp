@@ -244,6 +244,8 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     switch (status) {
       case 'pin':
         await nav.push(MaterialPageRoute<void>(builder: (_) => PinLoginScreen(phone: phone)));
+      case 'no_pin':
+        setState(() => _otpPhone = phone);
       case 'new':
         await _proposeSignup();
       case 'rate_limited':
@@ -278,8 +280,12 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     final nav = Navigator.of(context);
     await session.refresh();
     if (session.me != null) {
-      // Le choix du code est demandé à l'arrivée dans l'application (compte sans code).
-      nav.popUntil((r) => r.isFirst);
+      if (session.me?.status == 'draft') {
+        // Reprendre le brouillon local d'une inscription interrompue avant la fin.
+        nav.pushReplacement(MaterialPageRoute<void>(builder: (_) => const OnboardingFlow()));
+      } else {
+        nav.popUntil((r) => r.isFirst);
+      }
     } else {
       // Numéro vérifié mais aucun profil : poursuivre l'inscription.
       nav.pushReplacement(MaterialPageRoute<void>(builder: (_) => const OnboardingFlow()));

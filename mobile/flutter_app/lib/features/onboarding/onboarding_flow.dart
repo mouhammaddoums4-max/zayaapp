@@ -83,7 +83,11 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_draftKey);
-      if (raw != null) _d = OnboardingDraft.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      if (raw != null) {
+        _d = OnboardingDraft.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+        // Une reprise repart de la première étape; les réponses déjà saisies restent préremplies.
+        _d.step = 0;
+      }
     } catch (_) {
       // Brouillon illisible : on repart d'un formulaire vide.
       _d = OnboardingDraft();

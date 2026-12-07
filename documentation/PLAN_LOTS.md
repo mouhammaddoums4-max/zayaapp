@@ -1,5 +1,20 @@
 # Plan des lots — ZAYA
 
+### Ajustement visuel du Foyer — 07/12/2026
+
+- Le composeur affiche l’avatar avec la photo principale du membre, y compris dans la bulle « Créer » des stories.
+- Les commandes photo et vidéo restent accessibles par icônes; leurs libellés visibles sont retirés.
+- Non vérifié : compilation et rendu sur téléphone.
+
+### Déblocage de l’inscription — 07/12/2026
+
+- Cause : l’application appelait `assert_signup_profile_available` et `set_my_contact_email`, absentes du projet Supabase. L’API renvoyait `PGRST202`, traduit à tort par « Cette fonction arrive bientôt ».
+- Appliqué sur le projet Supabase utilisé par l’application : migrations 0129, 0139 et 0140 ; cache de schéma PostgREST rechargé. Les RPC sont présentes après vérification en lecture seule.
+- Reprise d’un compte partiel : le parcours connexion propose le SMS si le compte n’a pas encore de PIN, puis reprend le brouillon d’inscription sauvegardé sur ce téléphone.
+- Non vérifié : nouvelle inscription réelle de bout en bout. Aucune donnée de membre n’a été lue ni modifiée pendant cette vérification.
+- Reprise à la connexion : le serveur tente maintenant de finaliser un profil brouillon déjà complet; si les consentements manquent, l’inscription s’ouvre à la première étape en gardant les réponses locales. Pour le compte signalé, les champs de profil et le PIN existent, mais les consentements obligatoires sont absents : ils doivent être confirmés dans l’application avant l’accès.
+- APK release de préproduction recompilée avec ce correctif. Installation sur téléphone non vérifiée : aucun appareil ADB n’était connecté.
+
 ### Inscription et découverte gratuites — 07/12/2026
 
 - Une inscription complète ouvre maintenant le compte actif en lecture seule : accès aux menus et consultation de
