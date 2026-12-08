@@ -550,9 +550,9 @@ class ZStringsFr extends ZStrings {
   @override
   String get notifMarkAllRead => 'Tout marquer comme lu';
   @override
-  String get notifAdminPublish => 'Publier dans ZAYA Broadcast';
+  String get notifAdminPublish => 'Publier dans Zaya';
   @override
-  String get notifAdminPublishDone => 'Message publié dans ZAYA Broadcast.';
+  String get notifAdminPublishDone => 'Message publié dans Zaya.';
   @override
   String get notifAdminArchive => 'Archiver';
   @override
@@ -1406,7 +1406,7 @@ class ZStringsFr extends ZStrings {
   @override
   String get exploreAvailableSlot => 'Créneau disponible';
   @override
-  String get zayaNewsTitle => 'ZAYA Broadcast';
+  String get zayaNewsTitle => 'Zaya';
   @override
   String get zayaNewsSubtitle => 'Messages et actualités de l’équipe ZAYA';
   @override

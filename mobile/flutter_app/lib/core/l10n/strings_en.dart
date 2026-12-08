@@ -540,9 +540,9 @@ class ZStringsEn extends ZStrings {
   @override
   String get notifMarkAllRead => 'Mark all as read';
   @override
-  String get notifAdminPublish => 'Publish to ZAYA Broadcast';
+  String get notifAdminPublish => 'Publish to Zaya';
   @override
-  String get notifAdminPublishDone => 'Message published to ZAYA Broadcast.';
+  String get notifAdminPublishDone => 'Message published to Zaya.';
   @override
   String get notifAdminArchive => 'Archive';
   @override
@@ -1388,7 +1388,7 @@ class ZStringsEn extends ZStrings {
   @override
   String get exploreAvailableSlot => 'Available time to chat';
   @override
-  String get zayaNewsTitle => 'ZAYA Broadcast';
+  String get zayaNewsTitle => 'Zaya';
   @override
   String get zayaNewsSubtitle => 'Messages and updates from the ZAYA team';
   @override
