@@ -485,3 +485,10 @@ Décisions du propriétaire (02/12/2026) : packs 1 crédit = 5 000 GNF ; 5 créd
 - Foyer : option de publication anonyme, identité masquée par la fonction serveur `post_query`, y compris l'identifiant et le badge. L'auteur garde l'accès à modifier/supprimer son post. Fonctionne aussi avec les sondages.
 - Interface : stories retirées du haut du Foyer; le fil public et le composeur restent.
 - Vérifié : test SQL d'anonymat (nom, badge, identifiant) réussi; suite entière 209 réussis / 12 échecs préexistants. Build APK en cours; push GitHub et application distante des migrations en attente.
+
+### Livraison du Foyer anonyme — 08/12/2026
+
+- APK release 0.1.38+42 compilée avec la configuration Supabase de préproduction. Signature debug, pour installation de test seulement.
+- Commit `a2c7689` et numéro de version `0cfa2a1` poussés sur `origin/lot/verification-preview`.
+- Le paquet SQL 0143–0146 n’a pas été appliqué à `wocgmmwwopzrgleeevof` : la revue automatique a bloqué l’écriture, car le projet cible s’appelle `zaya-production` et l’autorisation de cette cible exacte n’était pas établie.
+- Les migrations 0143–0146 sont vérifiées dans PGlite; suite complète : 209 réussis, 12 échecs sur des scénarios existants sans rapport avec cette fonctionnalité.
