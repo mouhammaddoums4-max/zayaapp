@@ -4,6 +4,7 @@
 1. `documentation/cahier-des-charges/ZAYA_Cahier_des_charges_v6.4.md` (référence fonctionnelle).
 2. `documentation/PLAN_LOTS.md` (lot en cours, critères d'acceptation, statut vérifié / non vérifié).
 3. `documentation/DECISIONS_A_CONFIRMER.md` — **ne jamais inventer** une décision listée ici : la rendre configurable (`app_config`) ou la signaler comme bloquante.
+4. `documentation/ERREURS_CONNUES.md` — erreurs et pièges déjà diagnostiqués (ex. clé Firebase en réalité valide, SMS Nimba à 0). Vérifier ces points **avant** de conclure qu'une fonction est cassée, et ne pas réintroduire une erreur déjà corrigée.
 
 ## Règles non négociables
 - Ne jamais déployer en production ni engager une dépense sans autorisation explicite.
