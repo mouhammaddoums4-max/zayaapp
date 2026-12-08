@@ -148,8 +148,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
                 number: 1,
                 done: photosDone,
                 title: minPhotos == 1 ? 'Ajoutez une photo' : 'Ajoutez au moins $minPhotos photos',
-                text:
-                    'Des photos récentes où votre visage est bien visible. Pas de nudité ni de photo d’une autre personne.',
+                text: 'Une photo récente, visage bien visible.',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -181,10 +180,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
                 number: 2,
                 done: me.presenceCheckedAt != null,
                 title: me.presenceCheckedAt != null ? 'Profil vérifié' : 'Confirmez votre présence en direct',
-                text:
-                    'La caméra frontale détecte localement un visage et vérifie qu’il suit la consigne. '
-                    'Aucune vidéo, mesure faciale ni photo de selfie n’est envoyée. '
-                    'Ce test ne vérifie pas votre identité civile et ne garantit pas la détection de toutes les fraudes.',
+                text: 'Un court test caméra en direct. Les images restent sur votre téléphone.',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -195,8 +191,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
                         value: _consent,
                         onChanged: (v) => setState(() => _consent = v ?? false),
                         title: const Text(
-                          'J’accepte l’analyse locale de mon visage pendant ce contrôle de présence. '
-                          'Les images de la caméra ne quittent pas mon téléphone.',
+                          'J’accepte l’analyse locale de mon visage. Aucune image n’est envoyée.',
                           style: TextStyle(fontSize: 14, height: 1.35),
                         ),
                       ),
@@ -221,8 +216,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
               ),
               const SizedBox(height: 18),
               Text(
-                'Le badge apparaît après le contrôle de présence. Vos photos sont visibles dès leur envoi et peuvent être modérées après publication. '
-                'Il ne confirme pas votre identité civile.',
+                'Le badge apparaît après le test. Il n’atteste pas l’identité civile.',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             ],

@@ -314,7 +314,7 @@ class _QuickComposer extends StatelessWidget {
   Widget build(BuildContext context) {
     final me = Session.of(context).me;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
       child: Material(
         color: ZColors.primarySoft,
         borderRadius: BorderRadius.circular(30),
@@ -322,18 +322,26 @@ class _QuickComposer extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(30),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             child: Row(
               children: [
-                RemoteAvatar(name: me?.displayName ?? '', photoPath: me?.mainPhotoPath, size: 40),
-                const SizedBox(width: 10),
-                const Expanded(
-                  child: Text('Quoi de neuf ? Partagez votre moment…', maxLines: 1, overflow: TextOverflow.ellipsis),
+                Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: const BoxDecoration(shape: BoxShape.circle, gradient: ZColors.brandGradient),
+                  child: RemoteAvatar(name: me?.displayName ?? '', photoPath: me?.mainPhotoPath, size: 38),
                 ),
-                const SizedBox(width: 8),
-                const Icon(Icons.image_outlined, color: ZColors.primary, size: 22),
                 const SizedBox(width: 12),
-                const Icon(Icons.videocam_outlined, color: ZColors.primary, size: 22),
+                Expanded(
+                  child: Text(
+                    'Partagez votre moment…',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(fontSize: 15, color: ZColors.muted),
+                  ),
+                ),
+                const _ComposerAction(icon: Icons.image_outlined),
+                const SizedBox(width: 6),
+                const _ComposerAction(icon: Icons.videocam_outlined),
               ],
             ),
           ),
@@ -343,7 +351,21 @@ class _QuickComposer extends StatelessWidget {
   }
 }
 
-/// Bouton « Publier » flottant, au dégradé de la marque ; il reste au-dessus de la barre des onglets.
+/// Petit bouton rond (photo, vidéo) du compositeur rapide : l'appui ouvre la rédaction.
+class _ComposerAction extends StatelessWidget {
+  const _ComposerAction({required this.icon});
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 38,
+    height: 38,
+    decoration: const BoxDecoration(color: ZColors.surface, shape: BoxShape.circle),
+    child: Icon(icon, color: ZColors.brand, size: 20),
+  );
+}
+
+/// Bouton « Publier » flottant, pastille étiquetée au dégradé de la marque ; reste au-dessus de la barre des onglets.
 class _PublishButton extends StatelessWidget {
   const _PublishButton({required this.onTap});
   final VoidCallback onTap;
@@ -351,20 +373,27 @@ class _PublishButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
+    label: 'Publier',
     child: PressScale(
       onTap: onTap,
       child: Container(
         height: 52,
-        width: 52,
-        padding: EdgeInsets.zero,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
         decoration: BoxDecoration(
           gradient: ZColors.brandGradient,
           borderRadius: BorderRadius.circular(99),
-          boxShadow: const [BoxShadow(color: Color(0x33E63572), blurRadius: 14, offset: Offset(0, 5))],
+          boxShadow: const [BoxShadow(color: Color(0x44F23B78), blurRadius: 18, offset: Offset(0, 7))],
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
-          children: const [Icon(Icons.edit_rounded, size: 22, color: Colors.white)],
+          children: [
+            const Icon(Icons.edit_rounded, size: 20, color: Colors.white),
+            const SizedBox(width: 8),
+            Text(
+              'Publier',
+              style: GoogleFonts.inter(fontSize: 15.5, fontWeight: FontWeight.w700, color: Colors.white),
+            ),
+          ],
         ),
       ),
     ),

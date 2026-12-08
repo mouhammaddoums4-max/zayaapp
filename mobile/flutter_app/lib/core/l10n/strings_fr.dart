@@ -99,9 +99,8 @@ class ZStringsFr extends ZStrings {
   String get profileVerificationBenefitsTitle => 'Pourquoi faire vérifier mon profil ?';
   @override
   String profileVerificationBenefitsBody(int minimumPhotos) =>
-      'Le contrôle caméra confirme votre présence pendant un test en direct, sans confirmer votre identité civile. '
-      'Un profil actif peut apparaître dans Mariage avec au moins $minimumPhotos photo${minimumPhotos > 1 ? 's' : ''}, sans attendre le badge. '
-      'Les photos sont visibles dès leur envoi et peuvent être modérées après publication.';
+      'Le badge rassure les autres membres et met votre profil en avant, '
+      'dès $minimumPhotos photo${minimumPhotos > 1 ? 's' : ''}.';
   @override
   String get verificationProfileVerified => 'Profil vérifié';
   @override
