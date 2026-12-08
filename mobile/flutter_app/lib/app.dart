@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/l10n/l10n.dart';
@@ -75,7 +76,7 @@ class FeedStore extends ChangeNotifier {
   void setRemaining(int remaining) {
     final current = quota;
     if (current == null) return;
-    quota = LikeQuota(limit: current.limit, remaining: remaining, resetsAt: current.resetsAt);
+    quota = LikeQuota(limit: current.limit, remaining: remaining, resetsAt: current.resetsAt, unlimited: current.unlimited);
     notifyListeners();
   }
 
@@ -184,6 +185,15 @@ class Session extends ChangeNotifier {
         }
       }
       me = loaded;
+      if (loaded != null && const {'banned', 'deleted', 'suspended'}.contains(loaded.status)) {
+        pausePresence();
+        _stopSignals();
+        try {
+          await repo.signOut();
+        } catch (_) {
+          // Le statut bloque l'accès côté serveur même si le téléphone est temporairement hors ligne.
+        }
+      }
     } catch (_) {
       me = null;
     }
@@ -298,6 +308,8 @@ class Session extends ChangeNotifier {
   /// Retour dans l'application : tout ce qui a pu changer pendant l'absence est relu, sans écran de chargement.
   Future<void> resume() async {
     if (me == null || !repo.isSignedIn) return;
+    await _checkAccountAccess();
+    if (!repo.isSignedIn) return;
     await _loadMe();
     notifyListeners();
     await refreshBadges();
@@ -311,7 +323,38 @@ class Session extends ChangeNotifier {
   void _startPresence() {
     if (_presence != null || me == null || !repo.isSignedIn) return;
     unawaited(repo.touchActive());
-    _presence = Timer.periodic(const Duration(minutes: 1), (_) => unawaited(repo.touchActive()));
+    _presence = Timer.periodic(const Duration(minutes: 1), (_) {
+      unawaited(() async {
+        await _checkAccountAccess();
+        if (repo.isSignedIn) await repo.touchActive();
+      }());
+    });
+  }
+
+  Future<void> _checkAccountAccess() async {
+    if (!repo.isSignedIn) return;
+    try {
+      final profile = await repo.loadMyProfile();
+      if (profile != null && !const {'banned', 'deleted', 'suspended'}.contains(profile.status)) {
+        if (me?.status != profile.status) me = profile;
+        return;
+      }
+      if (profile != null) {
+        me = profile;
+      } else if (me != null) {
+        me!.status = 'deleted';
+      }
+      pausePresence();
+      _stopSignals();
+      try {
+        await repo.signOut();
+      } catch (_) {}
+      feed.reset();
+      matchesCache = null;
+      notifyListeners();
+    } catch (_) {
+      // Une panne réseau ne doit pas être interprétée comme une suppression de compte.
+    }
   }
 
   /// Application en arrière-plan : plus de signal d'activité, le point vert disparaît au bout de quelques minutes.
@@ -685,8 +728,86 @@ class _ReturningMemberLoadingState extends State<_ReturningMemberLoading> {
   @override
   Widget build(BuildContext context) => const Scaffold(
     backgroundColor: ZColors.bg,
-    body: Center(child: SizedBox.square(dimension: 28, child: CircularProgressIndicator(strokeWidth: 2.5))),
+    body: ZayaSplash(),
   );
+}
+
+/// Écran de démarrage de marque : le logo respire doucement, le nom et la signature apparaissent, une fine barre
+/// de progression indique le chargement. Respecte « réduire les animations » (logo fixe, sans respiration).
+/// Sert pendant la reprise de session ; aucune donnée codée en dur, rien que l'identité ZAYA.
+class ZayaSplash extends StatefulWidget {
+  const ZayaSplash({super.key});
+
+  @override
+  State<ZayaSplash> createState() => _ZayaSplashState();
+}
+
+class _ZayaSplashState extends State<ZayaSplash> with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1500),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!ZMotion.reduced(context) && !_pulse.isAnimating) _pulse.repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final logo = AnimatedBuilder(
+      animation: _pulse,
+      builder: (context, child) {
+        final t = Curves.easeInOut.transform(_pulse.value);
+        return Transform.scale(scale: 1 + 0.05 * t, child: Opacity(opacity: 0.9 + 0.1 * t, child: child));
+      },
+      child: const ZayaLogo(size: 96, variant: ZayaLogoVariant.pinkHeart),
+    );
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Spacer(flex: 5),
+          logo,
+          const SizedBox(height: 18),
+          Text(
+            'Zaya',
+            style: GoogleFonts.sora(
+              fontSize: 26,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.5,
+              color: ZColors.ink,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Des rencontres sérieuses',
+            style: GoogleFonts.inter(fontSize: 13, color: ZColors.muted, letterSpacing: 0.2),
+          ),
+          const Spacer(flex: 4),
+          SizedBox(
+            width: 128,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: const LinearProgressIndicator(
+                minHeight: 4,
+                backgroundColor: ZColors.line,
+                valueColor: AlwaysStoppedAnimation<Color>(ZColors.brand),
+              ),
+            ),
+          ),
+          const SizedBox(height: 56),
+        ],
+      ),
+    );
+  }
 }
 /// Compte suspendu ou banni : explication claire, recours possible, déconnexion.
 class _RestrictedAccount extends StatelessWidget {

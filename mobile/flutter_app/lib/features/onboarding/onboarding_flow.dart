@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:geocoding/geocoding.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -54,6 +56,8 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   bool _forward = true;
   bool _phoneVerified = false;
   bool _saving = false;
+  bool _detecting = false;
+  String? _detectedSummary;
   String _cityQuery = '';
   final _name = TextEditingController();
   final _bio = TextEditingController();
@@ -128,6 +132,90 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       await prefs.setString(_draftKey, jsonEncode(_d.toJson()));
     } catch (_) {
       // La sauvegarde du brouillon est un confort : l'inscription continue sans elle.
+    }
+  }
+
+  City? _matchCity(String locality) {
+    final needle = locality.trim().toLowerCase();
+    if (needle.isEmpty) return null;
+    for (final c in _cities) {
+      if (c.name.toLowerCase() == needle) return c;
+    }
+    for (final c in _cities) {
+      final name = c.name.toLowerCase();
+      if (needle.contains(name) || name.contains(needle)) return c;
+    }
+    return null;
+  }
+
+  Country? _matchCountry(String? isoCode) {
+    if (isoCode == null) return null;
+    final code = isoCode.toUpperCase();
+    for (final c in _countries) {
+      if (c.code.toUpperCase() == code) return c;
+    }
+    return null;
+  }
+
+  /// Détection de la position réelle (sur demande, à l'étape « Où habitez-vous ? ») : on géocode les
+  /// coordonnées en ville et pays, puis on présélectionne la ville du référentiel et la nationalité
+  /// correspondante. Rien n'est envoyé au serveur ici ; seule la ville choisie sera visible, jamais la
+  /// position exacte. La personne peut toujours changer la sélection.
+  Future<void> _detectLocation() async {
+    if (_detecting) return;
+    setState(() => _detecting = true);
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        if (mounted) showZayaSnack(context, 'Activez la localisation de votre téléphone, puis réessayez.', error: true);
+        return;
+      }
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
+        if (mounted) {
+          showZayaSnack(context, 'Autorisation de localisation refusée. Choisissez votre ville dans la liste.', error: true);
+        }
+        return;
+      }
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.low),
+      );
+      final placemarks = await Geocoding().placemarkFromCoordinates(position.latitude, position.longitude);
+      if (placemarks.isEmpty) {
+        if (mounted) showZayaSnack(context, 'Position introuvable. Choisissez votre ville dans la liste.', error: true);
+        return;
+      }
+      final place = placemarks.first;
+      final locality = [place.locality, place.subAdministrativeArea, place.administrativeArea]
+          .firstWhere((value) => (value ?? '').trim().isNotEmpty, orElse: () => '')!;
+      final city = _matchCity(locality);
+      final country = _matchCountry(place.isoCountryCode);
+      if (!mounted) return;
+      if (city == null && country == null) {
+        setState(() => _detectedSummary = null);
+        final where = [locality, place.country].where((v) => (v ?? '').trim().isNotEmpty).join(', ');
+        showZayaSnack(
+          context,
+          where.isEmpty
+              ? 'Votre ville n’a pas été reconnue. Choisissez-la dans la liste.'
+              : 'Position détectée ($where), mais absente de nos listes. Choisissez votre ville ci-dessous.',
+          error: true,
+        );
+        return;
+      }
+      setState(() {
+        if (city != null) _d.cityId = city.id;
+        if (country != null) _d.nationalityCode = country.code;
+        final lang = LanguageScope.maybeOf(context)?.language.code ?? 'fr';
+        _detectedSummary = [city?.name, country?.name(lang)].where((v) => v != null).join(' · ');
+      });
+      _persist();
+    } catch (_) {
+      if (mounted) showZayaSnack(context, 'La localisation a échoué. Choisissez votre ville dans la liste.', error: true);
+    } finally {
+      if (mounted) setState(() => _detecting = false);
     }
   }
 
@@ -415,6 +503,25 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
             'Où habitez-vous ?',
             'Seule votre ville est affichée, jamais votre adresse ni votre position exacte.',
           ),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _detecting ? null : _detectLocation,
+              icon: _detecting
+                  ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.my_location_rounded, size: 20),
+              label: Text(_detecting ? 'Localisation en cours…' : 'Utiliser ma position'),
+            ),
+          ),
+          if (_detectedSummary != null) ...[
+            const SizedBox(height: 10),
+            InfoBanner(
+              tone: BannerTone.success,
+              icon: Icons.place_rounded,
+              text: 'Position détectée : $_detectedSummary. Vous pouvez la modifier ci-dessous.',
+            ),
+          ],
+          const SizedBox(height: 14),
           if (_cities.length > 8) ...[
             TextField(
               decoration: const InputDecoration(hintText: 'Rechercher une ville', prefixIcon: Icon(Icons.search)),
