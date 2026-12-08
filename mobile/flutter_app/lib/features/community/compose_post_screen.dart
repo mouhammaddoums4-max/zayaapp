@@ -48,7 +48,9 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
   @override
   void dispose() {
     _body.dispose();
-    for (final option in _pollOptions) { option.dispose(); }
+    for (final option in _pollOptions) {
+      option.dispose();
+    }
     super.dispose();
   }
 
@@ -59,6 +61,31 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
 
   bool get _mediaEnabled => Session.read(context).publicConfigCache['community_media_enabled'] != false;
 
+  /// Nombre maximal de choix dans un sondage (contrôlé aussi côté serveur).
+  int get _pollMaxOptions {
+    final value = Session.read(context).publicConfigCache['community_poll_max_options'];
+    return value is num ? value.toInt().clamp(2, 10) : 6;
+  }
+
+  /// Durée d'ouverture d'un sondage, en jours, telle que configurée par l'équipe.
+  int get _pollDurationDays {
+    final value = Session.read(context).publicConfigCache['community_poll_duration_hours'];
+    final hours = value is num ? value.toInt() : 168;
+    return (hours / 24).round().clamp(1, 365);
+  }
+
+  void _addPollOption() {
+    if (_pollOptions.length >= _pollMaxOptions) return;
+    setState(() => _pollOptions.add(TextEditingController()));
+  }
+
+  void _removePollOption(int index) {
+    if (_pollOptions.length <= 2) return;
+    final removed = _pollOptions.removeAt(index);
+    removed.dispose();
+    setState(() {});
+  }
+
   int get _videoMaxSeconds {
     final value = Session.read(context).publicConfigCache['community_video_max_seconds'];
     return value is num ? value.toInt().clamp(5, 600) : 60;
@@ -66,8 +93,71 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
 
   String get _hint => 'Quoi de neuf ?';
 
-  bool get _canSubmit => !_busy && _communityId != null && _body.text.trim().isNotEmpty &&
+  bool get _canSubmit =>
+      !_busy &&
+      _communityId != null &&
+      _body.text.trim().isNotEmpty &&
       (!_isPoll || (_pollOptions.where((option) => option.text.trim().isNotEmpty).length >= 2));
+
+  /// Communauté choisie pour la publication (par défaut la première proposée).
+  Community? get _selectedCommunity {
+    for (final c in widget.communities) {
+      if (c.id == _communityId) return c;
+    }
+    return widget.communities.isEmpty ? null : widget.communities.first;
+  }
+
+  /// Ouvre la liste des communautés pour choisir où publier. Sans effet en modification (la communauté est figée).
+  Future<void> _pickCommunity() async {
+    if (_isEditing || _busy || widget.communities.length < 2) return;
+    FocusScope.of(context).unfocus();
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: ZColors.surface,
+      showDragHandle: true,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+              child: Text(
+                'Publier dans',
+                style: GoogleFonts.inter(fontSize: 17, fontWeight: FontWeight.w700, color: ZColors.ink),
+              ),
+            ),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.only(bottom: 8),
+                children: [
+                  for (final c in widget.communities)
+                    ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor: ZColors.primarySoft,
+                        child: Icon(communityIcon(c.icon), color: ZColors.primaryDark, size: 20),
+                      ),
+                      title: Text(c.name, style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w600)),
+                      subtitle: c.memberCount > 0
+                          ? Text(c.memberCount <= 1 ? '${c.memberCount} membre' : '${c.memberCount} membres')
+                          : null,
+                      trailing: c.id == _communityId
+                          ? const Icon(Icons.check_circle_rounded, color: ZColors.primary)
+                          : null,
+                      onTap: () => Navigator.of(sheetContext).pop(c.id),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (chosen != null && mounted) setState(() => _communityId = chosen);
+  }
 
   Future<void> _pickPhotos() async {
     final room = _mediaMax - _media.length;
@@ -132,8 +222,18 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
       final editing = widget.editing;
       final result = editing == null
           ? _isPoll
-              ? await repo.createPollPost(communityId: _communityId!, question: _body.text, options: _pollOptions.map((item) => item.text.trim()).where((item) => item.isNotEmpty).toList(), anonymous: _anonymous)
-              : await repo.createPost(communityId: _communityId!, kind: _kind, body: _body.text, anonymous: _anonymous)
+                ? await repo.createPollPost(
+                    communityId: _communityId!,
+                    question: _body.text,
+                    options: _pollOptions.map((item) => item.text.trim()).where((item) => item.isNotEmpty).toList(),
+                    anonymous: _anonymous,
+                  )
+                : await repo.createPost(
+                    communityId: _communityId!,
+                    kind: _kind,
+                    body: _body.text,
+                    anonymous: _anonymous,
+                  )
           : await repo.editPost(editing.id, _body.text);
       if (!mounted) return;
       if (result.isBlocked) {
@@ -228,6 +328,15 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
                         me?.displayName ?? '',
                         style: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.w700, color: ZColors.ink),
                       ),
+                      const SizedBox(height: 6),
+                      _CommunityPill(
+                        label: editing != null
+                            ? editing.communityName
+                            : (_selectedCommunity?.name ?? 'Choisir une communauté'),
+                        icon: communityIcon(_selectedCommunity?.icon ?? 'groups'),
+                        // En modification ou avec une seule communauté, la puce informe sans ouvrir de choix.
+                        onTap: editing == null && widget.communities.length > 1 ? _pickCommunity : null,
+                      ),
                     ],
                   ),
                 ),
@@ -242,7 +351,11 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
               maxLength: _maxLength,
               autofocus: true,
               textCapitalization: TextCapitalization.sentences,
-              style: GoogleFonts.inter(fontSize: 18, height: 1.45, color: blocked != null ? ZColors.danger : ZColors.ink),
+              style: GoogleFonts.inter(
+                fontSize: 18,
+                height: 1.45,
+                color: blocked != null ? ZColors.danger : ZColors.ink,
+              ),
               decoration: InputDecoration(
                 hintText: _hint,
                 hintStyle: GoogleFonts.inter(fontSize: 20, color: ZColors.muted),
@@ -271,22 +384,89 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
                 subtitle: Text(context.s.communityPostAnonymousHint),
               ),
             if (_isPoll) ...[
-              const SizedBox(height: 12),
-              for (var i = 0; i < _pollOptions.length; i++)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: TextField(
-                    controller: _pollOptions[i],
-                    maxLength: 80,
-                    decoration: InputDecoration(labelText: 'Choix ${i + 1}', border: const OutlineInputBorder(), counterText: ''),
-                    onChanged: (_) => setState(() {}),
-                  ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+                decoration: BoxDecoration(
+                  color: ZColors.fill.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: ZColors.line),
                 ),
-              if (_pollOptions.length < 6)
-                TextButton.icon(
-                  onPressed: () => setState(() => _pollOptions.add(TextEditingController())),
-                  icon: const Icon(Icons.add), label: const Text('Ajouter un choix'),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.bar_chart_rounded, size: 18, color: ZColors.brand),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Sondage',
+                          style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w700, color: ZColors.ink),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          tooltip: 'Supprimer le sondage',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: _busy ? null : () => setState(() => _isPoll = false),
+                          icon: const Icon(Icons.close_rounded, size: 20),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    for (var i = 0; i < _pollOptions.length; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: TextField(
+                          controller: _pollOptions[i],
+                          maxLength: 80,
+                          textCapitalization: TextCapitalization.sentences,
+                          decoration: InputDecoration(
+                            labelText: 'Choix ${i + 1}',
+                            filled: true,
+                            fillColor: ZColors.surface,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide.none,
+                            ),
+                            counterText: '',
+                            suffixIcon: _pollOptions.length > 2
+                                ? IconButton(
+                                    tooltip: 'Retirer ce choix',
+                                    icon: const Icon(Icons.remove_circle_outline, size: 20),
+                                    onPressed: _busy ? null : () => _removePollOption(i),
+                                  )
+                                : null,
+                          ),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ),
+                    if (_pollOptions.length < _pollMaxOptions)
+                      TextButton.icon(
+                        onPressed: _busy ? null : _addPollOption,
+                        style: TextButton.styleFrom(foregroundColor: ZColors.brand),
+                        icon: const Icon(Icons.add_rounded, size: 20),
+                        label: const Text('Ajouter un choix'),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4, left: 2),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.schedule_rounded, size: 14, color: ZColors.muted),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              _pollDurationDays == 1
+                                  ? 'Un seul vote par membre · reste ouvert 1 jour.'
+                                  : 'Un seul vote par membre · reste ouvert $_pollDurationDays jours.',
+                              style: GoogleFonts.inter(fontSize: 12, color: ZColors.muted),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
+              ),
             ],
             if (!_isEditing) ...[
               if (_mediaEnabled) ...[
@@ -341,19 +521,19 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
                       icon: Icon(Icons.poll_outlined, size: 28, color: _isPoll ? ZColors.primary : null),
                     ),
                     if (!_isPoll && _mediaEnabled) ...[
-                    IconButton(
-                      tooltip: context.s.communityComposerAddPhotos,
-                      onPressed: _busy || _media.length >= _mediaMax || _media.any((m) => m.isVideo)
-                          ? null
-                          : _pickPhotos,
-                      icon: const Icon(Icons.photo_outlined, size: 28),
-                    ),
-                    const SizedBox(width: 18),
-                    IconButton(
-                      tooltip: context.s.communityComposerAddVideo,
-                      onPressed: _busy || _media.isNotEmpty ? null : _pickVideo,
-                      icon: const Icon(Icons.videocam_outlined, size: 28),
-                    ),
+                      IconButton(
+                        tooltip: context.s.communityComposerAddPhotos,
+                        onPressed: _busy || _media.length >= _mediaMax || _media.any((m) => m.isVideo)
+                            ? null
+                            : _pickPhotos,
+                        icon: const Icon(Icons.photo_outlined, size: 28),
+                      ),
+                      const SizedBox(width: 18),
+                      IconButton(
+                        tooltip: context.s.communityComposerAddVideo,
+                        onPressed: _busy || _media.isNotEmpty ? null : _pickVideo,
+                        icon: const Icon(Icons.videocam_outlined, size: 28),
+                      ),
                     ],
                   ],
                 ),
@@ -407,4 +587,38 @@ class _PickedThumb extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// Puce « Publier dans… » sous le nom : rappelle la communauté choisie et, quand [onTap] est fourni, ouvre la
+/// liste pour en changer (chevron). En modification ou avec une seule communauté, elle informe sans chevron.
+class _CommunityPill extends StatelessWidget {
+  const _CommunityPill({required this.label, required this.icon, this.onTap});
+  final String label;
+  final IconData icon;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final content = Container(
+      padding: EdgeInsets.fromLTRB(10, 6, onTap != null ? 6 : 12, 6),
+      decoration: BoxDecoration(color: ZColors.primarySoft, borderRadius: BorderRadius.circular(999)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: ZColors.primaryDark),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700, color: ZColors.primaryDark),
+            ),
+          ),
+          if (onTap != null) const Icon(Icons.arrow_drop_down_rounded, size: 20, color: ZColors.primaryDark),
+        ],
+      ),
+    );
+    if (onTap == null) return content;
+    return InkWell(borderRadius: BorderRadius.circular(999), onTap: onTap, child: content);
+  }
 }
