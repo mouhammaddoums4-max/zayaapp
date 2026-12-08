@@ -95,6 +95,7 @@ const marqueurs = {
   '0122_djomy_boost_sandbox': "to_regclass('public.profile_boosts') is not null and to_regprocedure('public.djomy_create_boost_order(uuid)') is not null",
   '0124_credits_djomy': "to_regclass('public.credit_ledger') is not null and to_regprocedure('public.credit_store()') is not null",
   '0130_photos_publiees_sans_moderation': "exists (select 1 from public.app_config where key = 'photo_auto_publish' and value = 'true'::jsonb) and exists (select 1 from pg_trigger where tgname = 'photos_after_change_trg' and (tgtype & 4) <> 0)",
+  '0131_inscription_payante': "to_regprocedure('public.has_full_access(uuid)') is not null and to_regprocedure('public.djomy_create_access_order(uuid)') is not null and to_regprocedure('public.discovery_feed__acces(integer)') is not null",
 };
 
 const lots = [
@@ -509,6 +510,18 @@ const lots = [
       ["not exists (select 1 from pg_trigger where tgname = 'photos_zz_require_admin_review_trg')", "La migration 0089 (garde des photos) doit d'abord être appliquée."],
     ],
     migrations: ['0130_photos_publiees_sans_moderation'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0131_0131.sql',
+    titre: 'migration 0131 (inscription payante : accès complet après paiement unique)',
+    prealable: [
+      ["to_regprocedure('public.djomy_settle_premium_payment(text,text,text,bigint,text,text,text,text)') is null",
+        "La mise a jour 0124 (tunnel de paiement Djomy) doit d'abord etre appliquee."],
+      ["to_regprocedure('public.discovery_feed(integer)') is null",
+        "Les fonctions de decouverte doivent d'abord etre installees."],
+    ],
+    migrations: ['0131_inscription_payante'],
     apres: [],
   },
 ];

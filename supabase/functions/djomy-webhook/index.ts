@@ -77,7 +77,7 @@ async function checkSignature(rawBody: string, headers: Headers): Promise<{ ok: 
 // deno-lint-ignore no-explicit-any
 async function boundTransaction(admin: any, reference: string): Promise<string | null> {
   try {
-    if (/^Z[PBC]-[0-9A-F]{16}$/.test(reference)) {
+    if (/^Z[PBCA]-[0-9A-F]{16}$/.test(reference)) {
       const { data } = await admin.from('transactions').select('provider_ref').eq('reference', reference).maybeSingle();
       return typeof data?.provider_ref === 'string' ? data.provider_ref : null;
     }
@@ -168,7 +168,7 @@ Deno.serve(async (req) => {
   }
 
   // Billets : références ZE-… ; Premium ZP-…, Boost ZB-… et crédits ZC-… (chaque fonction ne règle que ses propres commandes).
-  const settleFunction = /^Z[PBC]-/.test(reference ?? '') ? 'djomy_settle_premium_payment' : 'djomy_settle_event_payment';
+  const settleFunction = /^Z[PBCA]-/.test(reference ?? '') ? 'djomy_settle_premium_payment' : 'djomy_settle_event_payment';
   const { data, error } = await admin.rpc(settleFunction, {
     p_reference: reference,
     p_transaction_id: transactionId,

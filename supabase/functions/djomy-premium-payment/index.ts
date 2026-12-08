@@ -57,7 +57,7 @@ Deno.serve(async (req) => {
   // ───────────── Vérification à la demande (retour du portail, bouton « Vérifier »)
   if (request.action === 'verify') {
     const reference = typeof request.reference === 'string' ? request.reference : '';
-    if (!/^Z[PBC]-[0-9A-F]{16}$/.test(reference)) return json({ error: 'invalid_request' }, 400);
+    if (!/^Z[PBCA]-[0-9A-F]{16}$/.test(reference)) return json({ error: 'invalid_request' }, 400);
     const { data: check, error: checkError } = await admin.rpc('djomy_begin_premium_check', {
       p_user: user.id,
       p_reference: reference,
@@ -90,20 +90,23 @@ Deno.serve(async (req) => {
     }
   }
 
-  // ───────────── Démarrage d'un achat Premium ({ plan_code }), Boost ({ product: 'boost' })
-  //               ou crédits ({ product: 'credits', pack_code })
+  // ───────────── Démarrage d'un achat Premium ({ plan_code }), Boost ({ product: 'boost' }),
+  //               crédits ({ product: 'credits', pack_code }) ou accès complet ({ product: 'access' }, 0131)
   if (!djomyConfigured()) return json({ error: 'payment_not_configured' }, 503);
   const isBoost = request.product === 'boost';
   const isCredits = request.product === 'credits';
+  const isAccess = request.product === 'access';
   const planCode = typeof request.plan_code === 'string' ? request.plan_code : '';
   const packCode = typeof request.pack_code === 'string' ? request.pack_code : '';
   if (isCredits && !/^[a-z0-9_]{2,30}$/.test(packCode)) return json({ error: 'invalid_request' }, 400);
-  if (!isBoost && !isCredits && !/^[a-z_]{2,30}$/.test(planCode)) return json({ error: 'invalid_request' }, 400);
+  if (!isBoost && !isCredits && !isAccess && !/^[a-z_]{2,30}$/.test(planCode)) return json({ error: 'invalid_request' }, 400);
   if (!user.phone_confirmed_at) return json({ error: 'verified_phone_required' }, 400);
   const payerNumber = djomyPayerNumber(user.phone);
   if (!payerNumber) return json({ error: 'verified_phone_required' }, 400);
 
-  const { data: orderData, error: orderError } = isBoost
+  const { data: orderData, error: orderError } = isAccess
+    ? await admin.rpc('djomy_create_access_order', { p_user: user.id })
+    : isBoost
     ? await admin.rpc('djomy_create_boost_order', { p_user: user.id })
     : isCredits
     ? await admin.rpc('djomy_create_credit_order', { p_user: user.id, p_pack: packCode })
@@ -129,14 +132,18 @@ Deno.serve(async (req) => {
     const gateway = await djomyCreateGatewayPayment(await djomyAuthenticate(), {
       amount: order.total_gnf,
       payerNumber,
-      description: isBoost
+      description: isAccess
+        ? 'ZAYA acces complet'
+        : isBoost
         ? `ZAYA Boost ${order.duration_minutes} min`
         : isCredits
         ? `ZAYA ${order.credits} credits`
         : `ZAYA Premium ${order.duration_days} jours`,
       merchantPaymentReference: order.reference,
       returnUrl: `${SUPABASE_URL}/functions/v1/djomy-return?reference=${encodeURIComponent(order.reference)}`,
-      metadata: isBoost
+      metadata: isAccess
+        ? { order_reference: order.reference, product: 'access' }
+        : isBoost
         ? { order_reference: order.reference, product: 'boost' }
         : isCredits
         ? { order_reference: order.reference, product: 'credits', pack_code: order.pack_code ?? '' }
