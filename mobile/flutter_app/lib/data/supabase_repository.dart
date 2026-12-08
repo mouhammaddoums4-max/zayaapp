@@ -1384,25 +1384,46 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
       'community_feed',
       params: {'p_community': communityId, 'p_before': before?.toUtc().toIso8601String(), 'p_limit': 20},
     );
-    return _rows(result).map(CommunityPost.fromRow).toList();
+    return _withPolls(_rows(result).map(CommunityPost.fromRow).toList());
   }
 
   @override
   Future<CommunityPost> communityPost(String postId) async {
     final rows = _rows(await _db.rpc('community_post', params: {'p_post': postId}));
     if (rows.isEmpty) throw Exception('POST_NOT_FOUND');
-    return CommunityPost.fromRow(rows.first);
+    return (await _withPolls([CommunityPost.fromRow(rows.first)])).first;
   }
 
   @override
   Future<List<CommunityPost>> savedPosts() async =>
-      _rows(await _db.rpc('saved_community_posts')).map(CommunityPost.fromRow).toList();
+      _withPolls(_rows(await _db.rpc('saved_community_posts')).map(CommunityPost.fromRow).toList());
+
+  Future<List<CommunityPost>> _withPolls(List<CommunityPost> posts) async {
+    if (posts.isEmpty) return posts;
+    final result = await _db.rpc('community_polls', params: {'p_post_ids': posts.map((post) => post.id).toList()});
+    final polls = <String, CommunityPoll>{};
+    for (final item in result as List<dynamic>) {
+      final poll = CommunityPoll.fromJson(Map<String, dynamic>.from(item as Map));
+      polls[poll.postId] = poll;
+    }
+    return posts.map((post) => post.copyWith(poll: polls[post.id])).toList();
+  }
 
   @override
-  Future<PublishResult> createPost({required String communityId, required String kind, required String body}) async =>
+  Future<PublishResult> createPost({required String communityId, required String kind, required String body, bool anonymous = false}) async =>
       _publishResult(
-        await _db.rpc('create_post', params: {'p_community': communityId, 'p_kind': kind, 'p_body': body}),
+        await _db.rpc('create_community_post', params: {'p_community': communityId, 'p_kind': kind, 'p_body': body, 'p_anonymous': anonymous}),
       );
+
+  @override
+  Future<PublishResult> createPollPost({required String communityId, required String question, required List<String> options, bool anonymous = false}) async =>
+      _publishResult(await _db.rpc('create_poll_post', params: {'p_community': communityId, 'p_question': question, 'p_options': options, 'p_anonymous': anonymous}));
+
+  @override
+  Future<CommunityPoll> voteCommunityPoll(String postId, String optionId) async {
+    final result = await _db.rpc('vote_community_poll', params: {'p_post': postId, 'p_option': optionId}) as List<dynamic>;
+    return CommunityPoll.fromJson(Map<String, dynamic>.from(result.first as Map));
+  }
 
   @override
   Future<PublishResult> editPost(String postId, String body) async =>

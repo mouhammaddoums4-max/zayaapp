@@ -62,19 +62,15 @@ Route<T> zRoute<T>(Widget page) {
   );
 }
 
-/// Ouverture d'une fiche profil sans déplacement latéral de tout l'écran.
-/// Le fondu léger garde la transition Hero de la photo lisible dans les listes d'activité.
+/// Ouverture d'une fiche profil avec un fondu discret; le Hero de la photo garde sa propre animation.
 Route<T> zProfileRoute<T>(Widget page) => PageRouteBuilder<T>(
   transitionDuration: const Duration(milliseconds: 260),
   reverseTransitionDuration: const Duration(milliseconds: 210),
   pageBuilder: (_, __, ___) => page,
   transitionsBuilder: (context, animation, secondaryAnimation, child) {
     if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) return child;
-    final eased = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
-    return FadeTransition(
-      opacity: eased,
-      child: ScaleTransition(scale: Tween<double>(begin: 0.985, end: 1).animate(eased), child: child),
-    );
+    final eased = CurvedAnimation(parent: animation, curve: Curves.easeOut);
+    return FadeTransition(opacity: eased, child: child);
   },
 );
 

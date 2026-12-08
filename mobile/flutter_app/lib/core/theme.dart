@@ -217,8 +217,7 @@ class ZRadius {
   static const double sm = 10, md = 14, lg = 20, xl = 28;
 }
 
-/// Transition de page commune à toute l'application (MaterialPageRoute et [zRoute]) : la nouvelle page glisse
-/// depuis la droite, la page quittée recule légèrement (effet de profondeur), sans fondu ni clignotement.
+/// Transition de page commune : fondu court et stable, sans déplacement des pages ni clignotement.
 /// Rien ne bouge si le téléphone demande de réduire les animations.
 class ZPageTransitionsBuilder extends PageTransitionsBuilder {
   const ZPageTransitionsBuilder();
@@ -245,31 +244,11 @@ class ZSlideTransition extends StatelessWidget {
   final Animation<double> secondaryAnimation;
   final Widget child;
 
-  static final _in = Tween<Offset>(begin: const Offset(1, 0), end: Offset.zero);
-  static final _out = Tween<Offset>(begin: Offset.zero, end: const Offset(-0.22, 0));
-
   @override
   Widget build(BuildContext context) {
     if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) return child;
-    final primary = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
-    final secondary = CurvedAnimation(
-      parent: secondaryAnimation,
-      curve: Curves.easeOutCubic,
-      reverseCurve: Curves.easeInCubic,
-    );
-    return SlideTransition(
-      position: _out.animate(secondary),
-      child: SlideTransition(
-        position: _in.animate(primary),
-        child: DecoratedBox(
-          // Fine ombre sur le bord gauche de la page qui arrive, comme une feuille posée par-dessus.
-          decoration: const BoxDecoration(
-            boxShadow: [BoxShadow(color: Color(0x14000000), blurRadius: 18, offset: Offset(-4, 0))],
-          ),
-          child: child,
-        ),
-      ),
-    );
+    final opacity = CurvedAnimation(parent: animation, curve: Curves.easeOut, reverseCurve: Curves.easeIn);
+    return FadeTransition(opacity: opacity, child: child);
   }
 }
 

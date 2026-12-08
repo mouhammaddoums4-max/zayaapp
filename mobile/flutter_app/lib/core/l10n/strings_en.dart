@@ -1417,6 +1417,12 @@ class ZStringsEn extends ZStrings {
   @override
   String get communityComposerAddVideo => 'Add a video';
   @override
+  String get communityPostAnonymous => 'Post anonymously';
+  @override
+  String get communityPostAnonymousHint => 'Your name and profile will not be shown.';
+  @override
+  String get communityAnonymousAuthor => 'Anonymous member';
+  @override
   String get countryGuinea => 'Guinea';
   @override
   String get distanceUnder5Km => 'About less than 5 km';

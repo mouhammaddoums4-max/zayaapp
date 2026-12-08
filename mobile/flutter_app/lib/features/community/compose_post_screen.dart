@@ -31,6 +31,9 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
   static const _maxLength = 2000;
 
   late final TextEditingController _body = TextEditingController(text: widget.editing?.body ?? '');
+  final List<TextEditingController> _pollOptions = [TextEditingController(), TextEditingController()];
+  bool _isPoll = false;
+  bool _anonymous = false;
   late String? _communityId = widget.editing?.communityId ?? widget.initialCommunityId;
   late String _kind = widget.editing?.kind ?? 'question';
   final List<PickedMedia> _media = <PickedMedia>[];
@@ -45,6 +48,7 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
   @override
   void dispose() {
     _body.dispose();
+    for (final option in _pollOptions) { option.dispose(); }
     super.dispose();
   }
 
@@ -62,7 +66,8 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
 
   String get _hint => 'Quoi de neuf ?';
 
-  bool get _canSubmit => !_busy && _communityId != null && _body.text.trim().isNotEmpty;
+  bool get _canSubmit => !_busy && _communityId != null && _body.text.trim().isNotEmpty &&
+      (!_isPoll || (_pollOptions.where((option) => option.text.trim().isNotEmpty).length >= 2));
 
   Future<void> _pickPhotos() async {
     final room = _mediaMax - _media.length;
@@ -119,14 +124,16 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
     final uploaded = <(String, PickedMedia)>[];
     try {
       // Médias envoyés d'abord : une publication n'est créée que si ses médias sont bien arrivés.
-      if (!_isEditing) {
+      if (!_isEditing && !_isPoll) {
         for (final item in _media) {
           uploaded.add((await media.upload(item), item));
         }
       }
       final editing = widget.editing;
       final result = editing == null
-          ? await repo.createPost(communityId: _communityId!, kind: _kind, body: _body.text)
+          ? _isPoll
+              ? await repo.createPollPost(communityId: _communityId!, question: _body.text, options: _pollOptions.map((item) => item.text.trim()).where((item) => item.isNotEmpty).toList(), anonymous: _anonymous)
+              : await repo.createPost(communityId: _communityId!, kind: _kind, body: _body.text, anonymous: _anonymous)
           : await repo.editPost(editing.id, _body.text);
       if (!mounted) return;
       if (result.isBlocked) {
@@ -255,6 +262,32 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
               alignment: Alignment.centerRight,
               child: Text('$length / $_maxLength', style: GoogleFonts.inter(fontSize: 12, color: ZColors.muted)),
             ),
+            if (!_isEditing)
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                value: _anonymous,
+                onChanged: _busy ? null : (value) => setState(() => _anonymous = value),
+                title: Text(context.s.communityPostAnonymous),
+                subtitle: Text(context.s.communityPostAnonymousHint),
+              ),
+            if (_isPoll) ...[
+              const SizedBox(height: 12),
+              for (var i = 0; i < _pollOptions.length; i++)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: TextField(
+                    controller: _pollOptions[i],
+                    maxLength: 80,
+                    decoration: InputDecoration(labelText: 'Choix ${i + 1}', border: const OutlineInputBorder(), counterText: ''),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+              if (_pollOptions.length < 6)
+                TextButton.icon(
+                  onPressed: () => setState(() => _pollOptions.add(TextEditingController())),
+                  icon: const Icon(Icons.add), label: const Text('Ajouter un choix'),
+                ),
+            ],
             if (!_isEditing) ...[
               if (_mediaEnabled) ...[
                 if (_media.isNotEmpty) ...[
@@ -295,13 +328,19 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
           ],
         ),
       ),
-      bottomNavigationBar: !_isEditing && _mediaEnabled
+      bottomNavigationBar: !_isEditing
           ? SafeArea(
               top: false,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(18, 8, 18, 10),
                 child: Row(
                   children: [
+                    IconButton(
+                      tooltip: 'Créer un sondage',
+                      onPressed: _busy || _media.isNotEmpty ? null : () => setState(() => _isPoll = !_isPoll),
+                      icon: Icon(Icons.poll_outlined, size: 28, color: _isPoll ? ZColors.primary : null),
+                    ),
+                    if (!_isPoll && _mediaEnabled) ...[
                     IconButton(
                       tooltip: context.s.communityComposerAddPhotos,
                       onPressed: _busy || _media.length >= _mediaMax || _media.any((m) => m.isVideo)
@@ -315,6 +354,7 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
                       onPressed: _busy || _media.isNotEmpty ? null : _pickVideo,
                       icon: const Icon(Icons.videocam_outlined, size: 28),
                     ),
+                    ],
                   ],
                 ),
               ),

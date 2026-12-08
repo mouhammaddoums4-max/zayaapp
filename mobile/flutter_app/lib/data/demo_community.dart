@@ -8,6 +8,7 @@ class _Post {
     required this.kind,
     required this.body,
     required this.createdAt,
+    this.anonymous = false,
     Set<String>? reactions,
   }) : reactions = reactions ?? <String>{};
 
@@ -17,6 +18,7 @@ class _Post {
   final String kind;
   String body;
   final DateTime createdAt;
+  final bool anonymous;
   bool edited = false;
   bool commentsEnabled = true;
   String status = 'published';
@@ -267,9 +269,9 @@ class DemoCommunityStore {
       id: p.id,
       communityId: p.communityId,
       communityName: community.name,
-      authorId: p.authorId,
-      authorName: _nameOf(p.authorId),
-      authorVerified: true,
+      authorId: p.anonymous && p.authorId != meId ? 'anonymous' : p.authorId,
+      authorName: p.anonymous && p.authorId != meId ? 'Membre anonyme' : _nameOf(p.authorId),
+      authorVerified: !p.anonymous || p.authorId == meId,
       kind: p.kind,
       body: p.body,
       commentsEnabled: p.commentsEnabled,
@@ -280,6 +282,7 @@ class DemoCommunityStore {
       reacted: p.reactions.contains(meId),
       saved: _saved.contains(p.id),
       isMine: p.authorId == meId,
+      isAnonymous: p.anonymous,
     );
   }
 
@@ -351,7 +354,7 @@ class DemoCommunityStore {
   }
 
   // ── Écriture
-  PublishResult create({required String communityId, required String kind, required String body}) {
+  PublishResult create({required String communityId, required String kind, required String body, bool anonymous = false}) {
     _requireWriter();
     if (!_catalog.any((c) => c.id == communityId)) _fail('COMMUNITY_NOT_FOUND');
     final text = body.trim();
@@ -365,7 +368,7 @@ class DemoCommunityStore {
     join(communityId);
     final id = 'my-post-${_seq++}';
     _posts.add(
-        _Post(id: id, communityId: communityId, authorId: meId, kind: kind, body: text, createdAt: DateTime.now()));
+        _Post(id: id, communityId: communityId, authorId: meId, kind: kind, body: text, createdAt: DateTime.now(), anonymous: anonymous));
     return PublishResult.published(id);
   }
 

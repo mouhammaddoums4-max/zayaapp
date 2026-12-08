@@ -1605,8 +1605,15 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   Future<List<CommunityPost>> savedPosts() async => _community.saved();
 
   @override
-  Future<PublishResult> createPost({required String communityId, required String kind, required String body}) async =>
-      _community.create(communityId: communityId, kind: kind, body: body);
+  Future<PublishResult> createPost({required String communityId, required String kind, required String body, bool anonymous = false}) async =>
+      _community.create(communityId: communityId, kind: kind, body: body, anonymous: anonymous);
+
+  @override
+  Future<PublishResult> createPollPost({required String communityId, required String question, required List<String> options, bool anonymous = false}) async =>
+      _community.create(communityId: communityId, kind: 'question', body: question, anonymous: anonymous);
+
+  @override
+  Future<CommunityPoll> voteCommunityPoll(String postId, String optionId) async => throw UnsupportedError('Polls require a connected account.');
 
   @override
   Future<PublishResult> editPost(String postId, String body) async => _community.edit(postId, body);

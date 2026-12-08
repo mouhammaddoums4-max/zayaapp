@@ -42,6 +42,10 @@ const marqueurs = {
   '0141_notification_preferences_all_events': `position('flower' in pg_get_functiondef('public.save_my_notification_preferences(boolean,jsonb)'::regprocedure)) > 0
     and position('call' in pg_get_functiondef('public.save_my_notification_preferences(boolean,jsonb)'::regprocedure)) > 0`,
   '0142_foyer_member_circles': `to_regprocedure('public.foyer_members(integer)') is not null`,
+  '0143_foyer_polls': `to_regclass('public.community_polls') is not null and to_regprocedure('public.vote_community_poll(uuid,uuid)') is not null`,
+  '0144_block_compliments_after_match': `position('MATCH_ALREADY_EXISTS' in pg_get_functiondef('public.send_flower(uuid,text)'::regprocedure)) > 0`,
+  '0145_profile_visit_notifications_each_view': `position('new.kind = ''visit''' in pg_get_functiondef('public.notification_from_signal()'::regprocedure)) > 0 and position('if not new.discreet' in lower(pg_get_functiondef('public.signals_after_change()'::regprocedure))) > 0 and position('insert into public.profile_views' in lower(pg_get_functiondef('public.record_profile_view(uuid)'::regprocedure))) > 0`,
+  '0146_foyer_anonymous_posts': `exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'posts' and column_name = 'is_anonymous') and to_regprocedure('public.create_community_post(uuid,public.post_kind,text,boolean)') is not null`,
   '0088_community_bootstrap': `exists (select 1 from public.app_config where key = 'community_enabled' and value = 'true'::jsonb)
     and exists (select 1 from public.communities where slug = 'langues-regions')`,
   '0089_photos_validation_admin': `exists (select 1 from pg_trigger where tgname = 'photos_zz_require_admin_review_trg')
@@ -560,6 +564,20 @@ const lots = [
         `Les migrations 0006 et 0127 (Foyer et visibilité des profils) doivent d'abord être appliquées.`],
     ],
     migrations: ['0142_foyer_member_circles'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0143_0145.sql',
+    titre: 'sondages du Foyer, compliments après match et notifications de visite',
+    prealable: [],
+    migrations: ['0143_foyer_polls', '0144_block_compliments_after_match', '0145_profile_visit_notifications_each_view'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0143_0146.sql',
+    titre: 'sondages, confidentialité des compliments, visites et publications anonymes du Foyer',
+    prealable: [],
+    migrations: ['0143_foyer_polls', '0144_block_compliments_after_match', '0145_profile_visit_notifications_each_view', '0146_foyer_anonymous_posts'],
     apres: [],
   },
 ];

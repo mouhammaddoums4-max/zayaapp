@@ -1435,6 +1435,12 @@ class ZStringsFr extends ZStrings {
   @override
   String get communityComposerAddVideo => 'Ajouter une vidéo';
   @override
+  String get communityPostAnonymous => 'Publier anonymement';
+  @override
+  String get communityPostAnonymousHint => 'Votre nom et votre profil ne seront pas affichés.';
+  @override
+  String get communityAnonymousAuthor => 'Membre anonyme';
+  @override
   String get countryGuinea => 'Guinée';
   @override
   String get distanceUnder5Km => 'À moins de 5 km environ';

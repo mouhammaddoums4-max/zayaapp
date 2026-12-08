@@ -303,7 +303,7 @@ class PostTile extends StatelessWidget {
                     child: AuthorTap(
                       userId: post.authorId,
                       name: post.authorName,
-                      mine: post.isMine,
+                      mine: post.isMine || post.isAnonymous,
                       heroTag: 'foyer-${post.id}',
                       child: Row(
                         children: [
@@ -363,6 +363,10 @@ class PostTile extends StatelessWidget {
                   style: GoogleFonts.inter(fontSize: 15, color: ZColors.ink, height: 1.45),
                 ),
               ),
+              if (post.poll != null) ...[
+                const SizedBox(height: 12),
+                _CommunityPollCard(poll: post.poll!, onChanged: (updated) => onChanged(PostChange.updated(post.copyWith(poll: updated)))),
+              ],
               if (media.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 Padding(
@@ -438,6 +442,66 @@ class PostTile extends StatelessWidget {
   }
 }
 
+class _CommunityPollCard extends StatefulWidget {
+  const _CommunityPollCard({required this.poll, required this.onChanged});
+  final CommunityPoll poll;
+  final ValueChanged<CommunityPoll> onChanged;
+  @override
+  State<_CommunityPollCard> createState() => _CommunityPollCardState();
+}
+
+class _CommunityPollCardState extends State<_CommunityPollCard> {
+  String? _choice;
+  bool _busy = false;
+
+  Future<void> _vote() async {
+    final choice = _choice;
+    if (choice == null || _busy) return;
+    setState(() => _busy = true);
+    try {
+      final poll = await Session.read(context).repo.voteCommunityPoll(widget.poll.postId, choice);
+      widget.onChanged(poll);
+    } catch (e) {
+      if (mounted) showZayaSnack(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final poll = widget.poll;
+    final voted = poll.myOptionId != null;
+    final total = poll.options.fold<int>(0, (sum, option) => sum + option.votes);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      for (final option in poll.options)
+        InkWell(
+          onTap: poll.closed ? null : () => setState(() => _choice = option.id),
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Stack(children: [
+              if (voted || poll.closed) Positioned.fill(child: FractionallySizedBox(alignment: Alignment.centerLeft, widthFactor: total == 0 ? 0 : option.votes / total, child: DecoratedBox(decoration: BoxDecoration(color: ZColors.primary.withValues(alpha: .12), borderRadius: BorderRadius.circular(8))))),
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9), child: Row(children: [
+                Icon((poll.myOptionId == option.id || _choice == option.id) ? Icons.radio_button_checked : Icons.radio_button_unchecked, size: 18, color: ZColors.primary),
+                const SizedBox(width: 8), Expanded(child: Text(option.label, style: GoogleFonts.inter(fontSize: 14, color: ZColors.ink))),
+                if (voted || poll.closed) Text('${option.votes}', style: GoogleFonts.inter(fontSize: 13, color: ZColors.muted)),
+              ])),
+            ]),
+          ),
+        ),
+      const SizedBox(height: 4),
+      Row(children: [
+        if (!poll.closed) FilledButton(
+          onPressed: _busy || _choice == null || (_choice == poll.myOptionId) ? null : _vote,
+          child: Text(_busy ? '…' : voted ? 'Changer mon vote' : 'Voter'),
+        ),
+        Text(poll.closed ? 'Sondage terminé · $total vote${total == 1 ? '' : 's'}' : '$total vote${total == 1 ? '' : 's'}', style: GoogleFonts.inter(fontSize: 12, color: ZColors.muted)),
+      ]),
+    ]);
+  }
+}
+
 /// Options d'une publication. Retourne le changement à appliquer, ou null si rien n'a changé.
 Future<PostChange?> showPostMenu(BuildContext context, CommunityPost post) async {
   final repo = Session.read(context).repo;
@@ -476,11 +540,12 @@ Future<PostChange?> showPostMenu(BuildContext context, CommunityPost post) async
               title: const Text('Signaler la publication'),
               onTap: () => Navigator.of(sheetContext).pop('report'),
             ),
-            ListTile(
-              leading: const Icon(Icons.block, color: ZColors.danger),
-              title: Text('Bloquer ${post.authorName}'),
-              onTap: () => Navigator.of(sheetContext).pop('block'),
-            ),
+            if (!post.isAnonymous)
+              ListTile(
+                leading: const Icon(Icons.block, color: ZColors.danger),
+                title: Text('Bloquer ${post.authorName}'),
+                onTap: () => Navigator.of(sheetContext).pop('block'),
+              ),
           ],
         ],
       ),

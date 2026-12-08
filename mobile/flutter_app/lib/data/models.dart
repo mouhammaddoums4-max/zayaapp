@@ -1460,6 +1460,8 @@ class CommunityPost {
     this.reacted = false,
     this.saved = false,
     this.isMine = false,
+    this.poll,
+    this.isAnonymous = false,
   });
 
   final String id;
@@ -1478,6 +1480,8 @@ class CommunityPost {
   final bool reacted;
   final bool saved;
   final bool isMine;
+  final CommunityPoll? poll;
+  final bool isAnonymous;
 
   CommunityPost copyWith({
     String? body,
@@ -1487,6 +1491,8 @@ class CommunityPost {
     int? commentCount,
     bool? reacted,
     bool? saved,
+    CommunityPoll? poll,
+    bool? isAnonymous,
   }) => CommunityPost(
     id: id,
     communityId: communityId,
@@ -1504,14 +1510,16 @@ class CommunityPost {
     reacted: reacted ?? this.reacted,
     saved: saved ?? this.saved,
     isMine: isMine,
+    poll: poll ?? this.poll,
+    isAnonymous: isAnonymous ?? this.isAnonymous,
   );
 
   static CommunityPost fromRow(Map<String, dynamic> r) => CommunityPost(
     id: r['post_id'] as String,
     communityId: r['community_id'] as String,
     communityName: (r['community_name'] as String?) ?? '',
-    authorId: r['author_id'] as String,
-    authorName: (r['author_name'] as String?) ?? 'Membre',
+    authorId: (r['author_id'] as String?) ?? 'anonymous',
+    authorName: (r['author_name'] as String?) ?? 'Membre anonyme',
     authorVerified: r['author_verified'] == true,
     kind: (r['kind'] as String?) ?? 'question',
     body: (r['body'] as String?) ?? '',
@@ -1523,6 +1531,32 @@ class CommunityPost {
     reacted: r['reacted'] == true,
     saved: r['saved'] == true,
     isMine: r['is_mine'] == true,
+    isAnonymous: r['is_anonymous'] == true,
+  );
+}
+
+class CommunityPollOption {
+  const CommunityPollOption({required this.id, required this.label, required this.votes});
+  final String id;
+  final String label;
+  final int votes;
+}
+
+class CommunityPoll {
+  const CommunityPoll({required this.postId, required this.endsAt, required this.options, this.myOptionId});
+  final String postId;
+  final DateTime endsAt;
+  final List<CommunityPollOption> options;
+  final String? myOptionId;
+  bool get closed => !endsAt.isAfter(DateTime.now());
+  factory CommunityPoll.fromJson(Map<String, dynamic> json) => CommunityPoll(
+    postId: json['post_id'] as String,
+    endsAt: DateTime.parse(json['ends_at'] as String),
+    myOptionId: json['my_option_id'] as String?,
+    options: (json['options'] as List<dynamic>).map((item) {
+      final option = item as Map<String, dynamic>;
+      return CommunityPollOption(id: option['id'] as String, label: option['label'] as String, votes: (option['votes'] as num).toInt());
+    }).toList(),
   );
 }
 

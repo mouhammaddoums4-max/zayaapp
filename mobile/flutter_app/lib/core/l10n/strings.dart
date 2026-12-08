@@ -643,6 +643,9 @@ abstract class ZStrings {
   String get communityComposerPhotoPrivacy;
   String get communityComposerAddPhotos;
   String get communityComposerAddVideo;
+  String get communityPostAnonymous;
+  String get communityPostAnonymousHint;
+  String get communityAnonymousAuthor;
   String get countryGuinea;
   String get distanceUnder5Km;
   String distanceApproximateKm(int distance);

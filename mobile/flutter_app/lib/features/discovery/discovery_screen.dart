@@ -955,16 +955,6 @@ class _TopBar extends StatelessWidget {
                     onPressed: onFilters,
                   ),
                   const SizedBox(width: 2),
-                  // Titre de l'onglet, dans une pastille de verre fumé quand il est posé sur la photo.
-                  AnimatedContainer(
-                    duration: ZMotion.of(context, ZMotion.medium),
-                    padding: EdgeInsets.symmetric(horizontal: onPhoto ? 14 : 4, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: onPhoto ? Colors.black.withValues(alpha: 0.32) : Colors.transparent,
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                    child: Text('Mariage', style: zScreenTitle(fg)),
-                  ),
                   const Spacer(),
                   IconTheme.merge(
                     data: IconThemeData(color: fg),

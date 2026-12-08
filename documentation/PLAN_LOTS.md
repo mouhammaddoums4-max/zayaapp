@@ -462,3 +462,26 @@ Décisions du propriétaire (02/12/2026) : packs 1 crédit = 5 000 GNF ; 5 créd
 - Vérifié : 24 tests ciblés modèles/notifications passent ; `node --check` et `git diff --check` passent.
 - Non vérifié : la livraison de la nouvelle APK et le comportement du RPC 0142 en ligne attendent la fin du build et l’autorisation de migration, respectivement.
 - Mise à jour après autorisation : migration 0142 appliquée à `zaya-production` ; RPC `foyer_members(integer)` présente et exécutable par `authenticated`. Vérification agrégée : Foyer activé, deux profils actifs avec photo approuvée publique. Le téléphone s’est déconnecté avant le redémarrage distant de l’application ; rouvrir l’app pour recharger le Foyer.
+
+### Sondages, limites après match et visites de profil — 08/12/2026
+
+- Foyer : création de sondages à choix unique, jusqu’à six réponses; le membre peut changer son vote avant la clôture. Les lectures et votes vérifient la visibilité du post côté serveur.
+- Mariage : retrait du titre « Mariage ». Le bouton de retour au swipe et la sélection de plusieurs photos étaient déjà présents.
+- Compliments : la fonction serveur refuse désormais un compliment si un match actif existe entre les deux membres.
+- Visites : chaque ouverture de profil enregistre une visite séparée; chaque visite déclenche sa propre notification, même si le visiteur vient de consulter ce profil.
+- Livrables : migrations 0143–0145 et paquet `mise_a_jour_0143_0145.sql` généré.
+- Vérifié : migrations 0143–0145 appliquées par la suite PGlite; suite complète 208 réussis, 12 échecs déjà présents dans les scénarios Premium, publicités, permissions e-mail et autres (aucun échec spécifique aux migrations 0143–0145). Le paquet SQL et le fichier d’installation sont générés. `node --check` et `git diff --check` passent.
+- Non vérifié : analyse/formatage Flutter (les commandes Dart n'ont rien affiché et sont restées bloquées au démarrage); test sur téléphone et déploiement production non faits.
+
+### Foyer public et transitions stables — 08/12/2026
+
+- Foyer : `community_feed` (0138) charge déjà le fil global, sans filtrage par groupe suivi; la publication garde les contrôles de sécurité et de modération serveur.
+- Animations : les transitions de page n'entraînent plus les écrans latéralement; elles utilisent un fondu court. Les fiches profil n'ajoutent plus de mise à l'échelle par-dessus le Hero.
+- Vérification : changements statiques seulement; analyse Flutter et vérification sur téléphone non faites.
+- Réinitialisation des comptes : non exécutée. Le projet ne contient qu'une clé Supabase publique; l'outil CLI n'a pas pu s'installer depuis le registre npm. Il manque un accès Auth Admin/service_role pour identifier et conserver l'admin et supprimer les autres comptes.
+
+### Publications anonymes et retrait des stories — 08/12/2026
+
+- Foyer : option de publication anonyme, identité masquée par la fonction serveur `post_query`, y compris l'identifiant et le badge. L'auteur garde l'accès à modifier/supprimer son post. Fonctionne aussi avec les sondages.
+- Interface : stories retirées du haut du Foyer; le fil public et le composeur restent.
+- Vérifié : test SQL d'anonymat (nom, badge, identifiant) réussi; suite entière 209 réussis / 12 échecs préexistants. Build APK en cours; push GitHub et application distante des migrations en attente.

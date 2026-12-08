@@ -9,7 +9,6 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/models.dart';
 import '../ads/feed_ads.dart';
-import '../discovery/profile_detail_screen.dart';
 import '../discovery/profile_widgets.dart';
 import '../home/top_actions.dart';
 import 'community_media.dart';
@@ -36,7 +35,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
   static const _pageSize = 20;
 
   List<Community> _communities = const <Community>[];
-  List<FoyerMember> _members = const <FoyerMember>[];
   List<CommunityPost> _posts = const <CommunityPost>[];
   bool _loading = true;
   bool _loadingMore = false;
@@ -85,14 +83,11 @@ class _CommunityScreenState extends State<CommunityScreen> {
     try {
       final communitiesFuture = repo.communities();
       final postsFuture = repo.communityFeed();
-      final membersFuture = repo.foyerMembers().catchError((_) => <FoyerMember>[]);
       final communities = await communitiesFuture;
       final posts = await postsFuture;
-      final members = await membersFuture;
       if (!mounted || generation != _generation) return;
       setState(() {
         _communities = communities;
-        _members = members;
         _posts = posts;
         _media = const {};
         _hasMore = posts.length >= _pageSize;
@@ -177,10 +172,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
     }
   }
 
-  void _openMember(FoyerMember member) {
-    Navigator.of(context).push(zRoute<void>(ProfileDetailScreen(userId: member.id, name: member.displayName)));
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -216,15 +207,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
               child: CustomScrollView(
                 slivers: [
                   if (widget.asTab) ...[
-                    SliverToBoxAdapter(
-                      child: _StoryStrip(
-                        members: _members,
-                        posts: _posts.where((post) => _media[post.id]?.isNotEmpty == true).toList(),
-                        onOpen: _open,
-                        onOpenMember: _openMember,
-                        onCreate: _compose,
-                      ),
-                    ),
                     SliverToBoxAdapter(child: _QuickComposer(onTap: _compose)),
                   ],
                   ..._feed(),
@@ -325,113 +307,6 @@ class _FoyerTitle extends StatelessWidget {
 }
 
 /// Rangée circulaire : les membres visibles ne dépendent pas de la présence d'une publication.
-class _StoryStrip extends StatelessWidget {
-  const _StoryStrip({
-    required this.members,
-    required this.posts,
-    required this.onOpen,
-    required this.onOpenMember,
-    required this.onCreate,
-  });
-  final List<FoyerMember> members;
-  final List<CommunityPost> posts;
-  final ValueChanged<CommunityPost> onOpen;
-  final ValueChanged<FoyerMember> onOpenMember;
-  final VoidCallback onCreate;
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    height: 112,
-    child: ListView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      children: [
-        _StoryBubble(name: 'Créer', onTap: onCreate, own: true, photoPath: Session.of(context).me?.mainPhotoPath),
-        for (final member in members.take(20))
-          _StoryBubble(
-            name: member.displayName,
-            photoPath: member.photoPath,
-            onTap: () {
-              final post = _postForMember(member);
-              if (post == null) {
-                onOpenMember(member);
-              } else {
-                onOpen(post);
-              }
-            },
-            verified: member.isVerified,
-          ),
-      ],
-    ),
-  );
-
-  CommunityPost? _postForMember(FoyerMember member) => posts.where((post) => post.authorId == member.id).firstOrNull;
-}
-
-class _StoryBubble extends StatelessWidget {
-  const _StoryBubble({
-    required this.name,
-    required this.onTap,
-    this.own = false,
-    this.verified = false,
-    this.photoPath,
-  });
-  final String name;
-  final VoidCallback onTap;
-  final bool own;
-  final bool verified;
-  final String? photoPath;
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    width: 82,
-    child: InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Column(
-        children: [
-          Stack(
-            alignment: Alignment.bottomRight,
-            children: [
-              Container(
-                width: 68,
-                height: 68,
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: ZColors.primary, width: 2.5),
-                ),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    RemoteAvatar(name: name, photoPath: photoPath, size: 62),
-                    if (own)
-                      const Positioned(
-                        right: 0,
-                        bottom: 0,
-                        child: CircleAvatar(
-                          radius: 12,
-                          backgroundColor: ZColors.primary,
-                          child: Icon(Icons.add_rounded, color: Colors.white, size: 18),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              if (verified) const Positioned(right: 0, bottom: 0, child: VerifiedBadge(size: 18)),
-            ],
-          ),
-          const SizedBox(height: 5),
-          Text(
-            own ? name : name.split(' ').first,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: GoogleFonts.inter(fontSize: 11.5, fontWeight: FontWeight.w600, color: ZColors.ink),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
 class _QuickComposer extends StatelessWidget {
   const _QuickComposer({required this.onTap});
   final VoidCallback onTap;

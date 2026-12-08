@@ -270,7 +270,9 @@ abstract class ZayaRepository {
   Future<List<CommunityPost>> communityFeed({String? communityId, DateTime? before});
   Future<CommunityPost> communityPost(String postId);
   Future<List<CommunityPost>> savedPosts();
-  Future<PublishResult> createPost({required String communityId, required String kind, required String body});
+  Future<PublishResult> createPost({required String communityId, required String kind, required String body, bool anonymous = false});
+  Future<PublishResult> createPollPost({required String communityId, required String question, required List<String> options, bool anonymous = false});
+  Future<CommunityPoll> voteCommunityPoll(String postId, String optionId);
   Future<PublishResult> editPost(String postId, String body);
   Future<void> deletePost(String postId);
   Future<void> setPostComments(String postId, bool enabled);
