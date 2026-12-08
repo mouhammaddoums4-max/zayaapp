@@ -33,6 +33,7 @@ import { appelsNotificationsTests } from './appels_notifications_tests.mjs';
 import { anniversairesMediaTests } from './anniversaires_media_tests.mjs';
 import { contactEmailTests } from './contact_email_tests.mjs';
 import { anonymousPostsTests } from './anonymous_posts_tests.mjs';
+import { smsNimbaTests } from './sms_nimba_tests.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const db = new PGlite();
@@ -941,6 +942,7 @@ await codeConnexionTests({ db, test, assert, as, rpc, fails, seedMember });
 await systemNotificationsTests({ db, test, assert, as, rpc, fails, U });
 await contactEmailTests({ db, test, assert, as, rpc, fails, U });
 await anonymousPostsTests({ test, assert, as, rpc, U });
+await smsNimbaTests({ db, test, assert, as, fails, U });
 
 console.log('\nFichier d’installation Supabase');
 await test('le fichier d’installation est à jour (régénéré à partir des migrations et du seed)', async () => {
