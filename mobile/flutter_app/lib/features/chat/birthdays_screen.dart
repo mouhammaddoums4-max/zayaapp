@@ -1,6 +1,8 @@
+import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app.dart';
+import '../../core/confetti.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
@@ -70,7 +72,7 @@ class _BirthdaysScreenState extends State<BirthdaysScreen> {
           );
         }
         final birthdays = snapshot.data ?? const <BirthdayMatch>[];
-        return RefreshIndicator(
+        final list = RefreshIndicator(
           onRefresh: _refresh,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -78,7 +80,7 @@ class _BirthdaysScreenState extends State<BirthdaysScreen> {
             children: birthdays.isEmpty
                 ? [
                     const SizedBox(height: 88),
-                    Icon(Icons.cake_outlined, size: 54, color: ZColors.primary.withValues(alpha: 0.8)),
+                    Icon(Icons.cake_outlined, size: 54, color: ZColors.brand.withValues(alpha: 0.8)),
                     const SizedBox(height: 16),
                     Text(
                       context.s.birthdaysEmptyTitle,
@@ -93,6 +95,8 @@ class _BirthdaysScreenState extends State<BirthdaysScreen> {
                     ),
                   ]
                 : [
+                    _BirthdayHeader(count: birthdays.length),
+                    const SizedBox(height: 16),
                     for (var index = 0; index < birthdays.length; index++)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 12),
@@ -104,7 +108,53 @@ class _BirthdaysScreenState extends State<BirthdaysScreen> {
                   ],
           ),
         );
+        if (birthdays.isEmpty) return list;
+        // Jour de fête : une pluie de confettis passe une fois au-dessus de la liste.
+        return Stack(
+          children: [
+            Positioned.fill(child: list),
+            const Positioned.fill(child: ZConfetti()),
+          ],
+        );
       },
+    ),
+  );
+}
+
+/// Bandeau festif en tête de liste : dégradé de la marque, nombre d'anniversaires du jour.
+class _BirthdayHeader extends StatelessWidget {
+  const _BirthdayHeader({required this.count});
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(20),
+    decoration: BoxDecoration(
+      gradient: ZColors.brandGradient,
+      borderRadius: BorderRadius.circular(22),
+      boxShadow: const [BoxShadow(color: Color(0x33FA3976), blurRadius: 18, offset: Offset(0, 8))],
+    ),
+    child: Row(
+      children: [
+        const Text('🎉', style: TextStyle(fontSize: 34)),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                count == 1 ? '1 anniversaire aujourd’hui' : '$count anniversaires aujourd’hui',
+                style: GoogleFonts.sora(fontSize: 18, fontWeight: FontWeight.w800, color: Colors.white),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Un petit mot fait toujours plaisir. Souhaitez une belle journée 🎂',
+                style: GoogleFonts.inter(fontSize: 13, height: 1.35, color: Colors.white.withValues(alpha: 0.92)),
+              ),
+            ],
+          ),
+        ),
+      ],
     ),
   );
 }
@@ -122,22 +172,23 @@ class _BirthdayCard extends StatelessWidget {
       color: ZColors.surface,
       borderRadius: BorderRadius.circular(20),
       border: Border.all(color: ZColors.line),
+      boxShadow: const [BoxShadow(color: Color(0x0D000000), blurRadius: 10, offset: Offset(0, 4))],
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            const CircleAvatar(
-              backgroundColor: ZColors.primarySoft,
-              child: Icon(Icons.cake_rounded, color: ZColors.primary),
-            ),
+            const BirthdayBadge(size: 46),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(person.displayName, style: Theme.of(context).textTheme.titleMedium),
+                  Text(
+                    person.displayName,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                  ),
                   const SizedBox(height: 3),
                   Text(context.s.birthdayToday(person.displayName), style: Theme.of(context).textTheme.bodySmall),
                 ],
@@ -146,9 +197,15 @@ class _BirthdayCard extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
-        OutlinedButton.icon(
+        FilledButton.icon(
           onPressed: onSend,
-          icon: const Icon(Icons.celebration_outlined),
+          style: FilledButton.styleFrom(
+            backgroundColor: ZColors.brand,
+            foregroundColor: Colors.white,
+            minimumSize: const Size(0, 46),
+            shape: const StadiumBorder(),
+          ),
+          icon: const Icon(Icons.celebration_rounded, size: 20),
           label: Text(context.s.birthdayGreetingAction),
         ),
       ],

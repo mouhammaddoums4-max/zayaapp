@@ -286,14 +286,20 @@ class PostTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final meta = '${formatRelative(post.createdAt)}${post.edited ? ' · modifié' : ''}';
     final commentLabel = post.commentCount == 0 ? 'Commenter' : '${post.commentCount}';
-    return Material(
-      color: ZColors.surface,
-      shape: const RoundedRectangleBorder(),
+    return Container(
+      decoration: BoxDecoration(
+        color: ZColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: ZColors.line),
+        boxShadow: const [BoxShadow(color: Color(0x0D000000), blurRadius: 10, offset: Offset(0, 4))],
+      ),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onOpen,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onOpen,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -374,7 +380,12 @@ class PostTile extends StatelessWidget {
                   child: PostMediaGrid(media: media),
                 ),
               ],
-              const SizedBox(height: 4),
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Divider(height: 1, thickness: 1, color: ZColors.line.withValues(alpha: 0.7)),
+              ),
+              const SizedBox(height: 2),
               Transform.translate(
                 offset: const Offset(-10, 0),
                 child: Row(
@@ -438,10 +449,24 @@ class PostTile extends StatelessWidget {
           ),
         ),
       ),
+      ),
     );
   }
 }
 
+/// Durée restante d'un sondage, en langage simple (« Se termine dans 3 j », « Dernière heure »…).
+String pollTimeLeft(DateTime endsAt) {
+  final left = endsAt.difference(DateTime.now());
+  if (left.isNegative) return 'Sondage terminé';
+  if (left.inDays >= 1) return 'Se termine dans ${left.inDays} j';
+  if (left.inHours >= 1) return 'Se termine dans ${left.inHours} h';
+  if (left.inMinutes >= 1) return 'Dernière heure';
+  return 'Se termine bientôt';
+}
+
+/// Carte de sondage du Foyer. Avant de voter : des choix sélectionnables. Après le vote ou à la clôture :
+/// des barres animées avec le pourcentage de chaque choix, le vôtre marqué d'une coche, le choix en tête
+/// mis en avant. Un seul vote par membre, modifiable jusqu'à la clôture (règle vérifiée côté serveur).
 class _CommunityPollCard extends StatefulWidget {
   const _CommunityPollCard({required this.poll, required this.onChanged});
   final CommunityPoll poll;
@@ -458,8 +483,10 @@ class _CommunityPollCardState extends State<_CommunityPollCard> {
     final choice = _choice;
     if (choice == null || _busy) return;
     setState(() => _busy = true);
+    HapticFeedback.lightImpact();
     try {
       final poll = await Session.read(context).repo.voteCommunityPoll(widget.poll.postId, choice);
+      if (mounted) setState(() => _choice = null);
       widget.onChanged(poll);
     } catch (e) {
       if (mounted) showZayaSnack(context, friendlyError(e), error: true);
@@ -472,33 +499,179 @@ class _CommunityPollCardState extends State<_CommunityPollCard> {
   Widget build(BuildContext context) {
     final poll = widget.poll;
     final voted = poll.myOptionId != null;
+    final results = voted || poll.closed;
     final total = poll.options.fold<int>(0, (sum, option) => sum + option.votes);
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      for (final option in poll.options)
-        InkWell(
-          onTap: poll.closed ? null : () => setState(() => _choice = option.id),
-          borderRadius: BorderRadius.circular(12),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 5),
-            child: Stack(children: [
-              if (voted || poll.closed) Positioned.fill(child: FractionallySizedBox(alignment: Alignment.centerLeft, widthFactor: total == 0 ? 0 : option.votes / total, child: DecoratedBox(decoration: BoxDecoration(color: ZColors.primary.withValues(alpha: .12), borderRadius: BorderRadius.circular(8))))),
-              Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9), child: Row(children: [
-                Icon((poll.myOptionId == option.id || _choice == option.id) ? Icons.radio_button_checked : Icons.radio_button_unchecked, size: 18, color: ZColors.primary),
-                const SizedBox(width: 8), Expanded(child: Text(option.label, style: GoogleFonts.inter(fontSize: 14, color: ZColors.ink))),
-                if (voted || poll.closed) Text('${option.votes}', style: GoogleFonts.inter(fontSize: 13, color: ZColors.muted)),
-              ])),
-            ]),
+    final leading = poll.options.fold<int>(0, (m, o) => math.max(m, o.votes));
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: ZColors.fill.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: ZColors.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.bar_chart_rounded, size: 18, color: poll.closed ? ZColors.muted : ZColors.brand),
+              const SizedBox(width: 6),
+              Text(
+                'Sondage',
+                style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700, color: ZColors.ink),
+              ),
+              const Spacer(),
+              Text(pollTimeLeft(poll.endsAt), style: GoogleFonts.inter(fontSize: 12, color: ZColors.muted)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          for (final option in poll.options)
+            _PollOption(
+              label: option.label,
+              votes: option.votes,
+              fraction: total == 0 ? 0 : option.votes / total,
+              showResults: results,
+              selectable: !poll.closed,
+              mine: poll.myOptionId == option.id,
+              pending: _choice == option.id,
+              leading: results && total > 0 && option.votes == leading,
+              onTap: poll.closed || _busy ? null : () => setState(() => _choice = option.id),
+            ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              if (!poll.closed) ...[
+                FilledButton(
+                  onPressed: _busy || _choice == null || _choice == poll.myOptionId ? null : _vote,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: ZColors.brand,
+                    foregroundColor: Colors.white,
+                    disabledBackgroundColor: ZColors.line,
+                    minimumSize: const Size(0, 38),
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    shape: const StadiumBorder(),
+                    textStyle: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w700),
+                  ),
+                  child: _busy
+                      ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : Text(voted ? 'Changer mon vote' : 'Voter'),
+                ),
+                const SizedBox(width: 12),
+              ],
+              Text(
+                '$total vote${total == 1 ? '' : 's'}',
+                style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: ZColors.muted),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Une ligne de sondage : soit un choix sélectionnable, soit une barre de résultat animée.
+class _PollOption extends StatelessWidget {
+  const _PollOption({
+    required this.label,
+    required this.votes,
+    required this.fraction,
+    required this.showResults,
+    required this.selectable,
+    required this.mine,
+    required this.pending,
+    required this.leading,
+    required this.onTap,
+  });
+
+  final String label;
+  final int votes;
+  final double fraction;
+  final bool showResults;
+  final bool selectable;
+  final bool mine;
+  final bool pending;
+  final bool leading;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final percent = (fraction * 100).round();
+    final highlight = mine || pending;
+    final barColor = mine ? ZColors.brand.withValues(alpha: 0.18) : ZColors.ink.withValues(alpha: 0.08);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          decoration: BoxDecoration(
+            color: ZColors.surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: highlight ? ZColors.brand : ZColors.line, width: highlight ? 1.4 : 1),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
+            children: [
+              if (showResults)
+                Positioned.fill(
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween<double>(begin: 0, end: fraction.clamp(0.0, 1.0)),
+                    duration: ZMotion.of(context, ZMotion.slow),
+                    curve: ZMotion.emphasized,
+                    builder: (context, value, _) => FractionallySizedBox(
+                      alignment: Alignment.centerLeft,
+                      widthFactor: value,
+                      child: ColoredBox(color: barColor),
+                    ),
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                child: Row(
+                  children: [
+                    if (!showResults)
+                      Icon(
+                        pending ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                        size: 18,
+                        color: pending ? ZColors.brand : ZColors.muted,
+                      ),
+                    if (!showResults) const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.inter(
+                          fontSize: 14,
+                          fontWeight: leading ? FontWeight.w700 : FontWeight.w500,
+                          color: ZColors.ink,
+                        ),
+                      ),
+                    ),
+                    if (mine) ...[
+                      const SizedBox(width: 6),
+                      const Icon(Icons.check_circle_rounded, size: 16, color: ZColors.brand),
+                    ],
+                    if (showResults) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        '$percent %',
+                        style: GoogleFonts.inter(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: leading ? ZColors.ink : ZColors.muted,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
-      const SizedBox(height: 4),
-      Row(children: [
-        if (!poll.closed) FilledButton(
-          onPressed: _busy || _choice == null || (_choice == poll.myOptionId) ? null : _vote,
-          child: Text(_busy ? '…' : voted ? 'Changer mon vote' : 'Voter'),
-        ),
-        Text(poll.closed ? 'Sondage terminé · $total vote${total == 1 ? '' : 's'}' : '$total vote${total == 1 ? '' : 's'}', style: GoogleFonts.inter(fontSize: 12, color: ZColors.muted)),
-      ]),
-    ]);
+      ),
+    );
   }
 }
 
