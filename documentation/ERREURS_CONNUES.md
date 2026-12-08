@@ -72,7 +72,28 @@ Dernière revue : **2026-12-08** (session zaya-app-cc).
   la suite globale comme validée tant que ces 10 ne sont pas réconciliés ; ce ne sont pas des régressions des lots
   récents (vérifié : les tests 0125/0126/0127 passent).
 
-## 8. Rappels d'outillage (pièges déjà rencontrés)
+## 8. Deux langues FR/EN — détection automatique OK, mais textes encore en dur
+
+- **Vérifié le 08/12/2026** : la détection de la langue du téléphone fonctionne déjà
+  (`core/l10n/l10n.dart` : `LanguageController` suit la langue système par défaut `followsSystem`, `didChangeLocales`
+  réagit à un changement en cours d'usage ; seules FR et EN sont proposées ; `englishInterfaceComplete = true`).
+- **Reste (vrai défaut)** : de nombreux textes sont encore écrits **en français en dur** dans les écrans (ex. dans
+  `discovery/`, `chat/`, `community/`, `profile/`, `premium/`, la table d'erreurs de `core/widgets.dart`…). Sur un
+  téléphone en anglais, ces écrans affichent donc un mélange FR/EN. Chaque session doit déplacer les textes de ses
+  écrans vers `core/l10n/strings_fr.dart` / `strings_en.dart` (via `context.s`) — travail à faire par fichier pour ne
+  pas se marcher dessus entre sessions. Ne pas repasser `englishInterfaceComplete` à `false` sans décision explicite.
+
+## 9. Défilement « Pour toi » (Explorer) — corrigé dans l'arbre de travail
+
+- Bug signalé par le propriétaire : « bug lors des scroll dans "pour toi" ». Cause : la liste paresseuse
+  (`ListView`) détruisait/recréait les rubriques sorties de l'écran → saut du contenu, rechargement réseau du match
+  du jour et des défis, surprise ouverte qui se refermait.
+- Correctif (session zaya-app-9c, 08/12/2026) : `for_you_tab.dart` passé en `SingleChildScrollView` + `Column`
+  (8 rubriques, toutes maintenues) ; `zaya_panels.dart` n'affiche le squelette qu'au premier chargement et lisse la
+  hauteur par `AnimatedSize`. **Présent dans l'arbre de travail** (donc dans le prochain APK) mais fichier co-édité
+  avec une autre session (`_loadRecentProfiles`) : à committer par la session qui termine `discovery/`.
+
+## 10. Rappels d'outillage (pièges déjà rencontrés)
 
 - `flutter` n'est pas dans le PATH de bash : préfixer `export PATH="/c/src/flutter/bin:$PATH"`.
 - Assembler un SQL avec `Get-Content` de PowerShell 5.1 abîme les accents (Windows-1252) : utiliser `cat` (bash) ou
