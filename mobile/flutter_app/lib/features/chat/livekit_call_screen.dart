@@ -365,32 +365,63 @@ class _LiveKitCallScreenState extends State<LiveKitCallScreen> {
         }
       }
     }
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          RemoteAvatar(name: widget.match.displayName, photoPath: widget.match.photoPath, size: 124),
-          const SizedBox(height: 18),
-          Text(
-            widget.match.displayName,
-            style: Theme.of(
-              context,
-            ).textTheme.headlineSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+    // Appel audio ou en attente : fond dégradé premium + avatar avec un halo doux.
+    final String? status = _ended ??
+        ((room == null || room.remoteParticipants.isEmpty)
+            ? (_callStatus == 'ringing' ? context.s.callRinging : context.s.callWaiting)
+            : null);
+    return Positioned.fill(
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: RadialGradient(
+            center: Alignment(0, -0.4),
+            radius: 1.2,
+            colors: [Color(0xFF4A1F33), Color(0xFF17121B)],
           ),
-          if (_ended != null) ...[
-            const SizedBox(height: 9),
-            Text(
-              _ended!,
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-            ),
-          ] else if (room == null || room.remoteParticipants.isEmpty) ...[
-            const SizedBox(height: 9),
-            Text(
-              _callStatus == 'ringing' ? context.s.callRinging : context.s.callWaiting,
-              style: const TextStyle(color: Colors.white70),
-            ),
-          ],
-        ],
+        ),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.9), width: 3),
+                  boxShadow: [
+                    BoxShadow(color: ZColors.brand.withValues(alpha: 0.45), blurRadius: 40, spreadRadius: 4),
+                  ],
+                ),
+                child: RemoteAvatar(name: widget.match.displayName, photoPath: widget.match.photoPath, size: 136),
+              ),
+              const SizedBox(height: 22),
+              Text(
+                widget.match.displayName,
+                textAlign: TextAlign.center,
+                style: Theme.of(
+                  context,
+                ).textTheme.headlineSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+              ),
+              if (status != null) ...[
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      widget.video ? Icons.videocam_rounded : Icons.call_rounded,
+                      size: 16,
+                      color: Colors.white.withValues(alpha: 0.7),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      status,
+                      style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontWeight: FontWeight.w500),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -571,14 +602,35 @@ class _CallControl extends StatelessWidget {
   final Color? color;
 
   @override
-  Widget build(BuildContext context) => IconButton.filled(
-    tooltip: label,
-    onPressed: onTap,
-    style: IconButton.styleFrom(
-      backgroundColor: color ?? Colors.white.withValues(alpha: 0.18),
-      foregroundColor: Colors.white,
-      fixedSize: const Size(58, 58),
-    ),
-    icon: Icon(icon, size: 26),
-  );
+  Widget build(BuildContext context) {
+    final background = color ?? Colors.white.withValues(alpha: 0.16);
+    final disabled = onTap == null;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          button: true,
+          label: label,
+          child: Material(
+            color: disabled ? background.withValues(alpha: 0.4) : background,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: SizedBox(
+                width: 62,
+                height: 62,
+                child: Icon(icon, size: 26, color: Colors.white.withValues(alpha: disabled ? 0.6 : 1)),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          label,
+          style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 12, fontWeight: FontWeight.w600),
+        ),
+      ],
+    );
+  }
 }
