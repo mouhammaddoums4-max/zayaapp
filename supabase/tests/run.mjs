@@ -973,6 +973,77 @@ await test('ZAYA souhaite l’anniversaire au membre le jour J, une seule fois, 
   await fails(as(U.aicha, `select birthday_self_wishes_tick(current_date)`), /permission denied/i);
 });
 
+console.log('\nQuota de matchs actifs (0151)');
+await test('quota gratuit 5 / Premium 10 ; unmatch libère et reforme ; downgrade conserve, sans auto-suppression', async () => {
+  const base = '00000000-0000-0000-0000-0000015100';
+  const id = (n) => base + String(n).padStart(2, '0');
+  await db.query(`update app_config set value = '999' where key = 'swipe_quota_free'`);
+  try {
+    const me = id(0);
+    await seedMember(me, 'Quota', 'femme', '1996-06-06', null);
+    // 7 hommes à matcher.
+    for (let i = 1; i <= 7; i++) await seedMember(id(i), `H$${i}`, 'homme', '1994-04-04', null);
+    const matchMutuel = async (a, b) => {
+      await rpc(a, 'send_like', [b]);
+      return rpc(b, 'send_like', [a]);
+    };
+    // 5 premiers matchs : acceptés.
+    for (let i = 1; i <= 5; i++) {
+      const r = await matchMutuel(id(i), me);
+      assert(r.status === 'matched', `match ${i} : ${JSON.stringify(r)}`);
+    }
+    const slots = await rpc(me, 'my_match_slots');
+    assert(slots.active === 5 && slots.max === 5 && slots.full === true, JSON.stringify(slots));
+
+    // 6ᵉ : je suis au quota → bloqué, mon like n'est pas enregistré.
+    await rpc(id(6), 'send_like', [me]);
+    const blocked = await rpc(me, 'send_like', [id(6)]);
+    assert(blocked.status === 'match_quota_reached' && blocked.max === 5, JSON.stringify(blocked));
+    assert((await db.query(`select count(*)::int as n from interests where from_user = $1 and to_user = $2`, [me, id(6)])).rows[0].n === 0,
+      'un like a été enregistré malgré le quota atteint');
+
+    // Unmatch : libère une place et reforme le match réciproque en attente avec H6.
+    await rpc(id(6), 'send_like', [me]).catch(() => {}); // déjà aimé : sans effet
+    const first = (await db.query(`select id from matches where ended_at is null and (user_a=$1::uuid or user_b=$1::uuid) order by created_at limit 1`, [me])).rows[0].id;
+    await rpc(me, 'unmatch', [first]);
+    const slotsAfter = await rpc(me, 'my_match_slots');
+    // H6 n'avait pas mon like (bloqué) : pas de reformation avec lui ; place libérée.
+    assert(slotsAfter.active === 4, `après unmatch : ${JSON.stringify(slotsAfter)}`);
+
+    // Déféré : l'AUTRE est plein. H7 est rempli à 5, aime-moi, j'ai de la place → like gardé, match différé, puis formé à sa libération.
+    const x = id(7);
+    for (let i = 1; i <= 5; i++) {
+      const o = base + 'A' + String(i); // 5 partenaires de H7
+      await seedMember(o, `O$${i}`, 'femme', '1995-05-05', null);
+      assert((await matchMutuel(o, x)).status === 'matched');
+    }
+    await rpc(x, 'send_like', [me]);               // H7 (plein) m'aime : like en attente
+    const deferred = await rpc(me, 'send_like', [x]); // j'ai de la place, mais H7 est plein
+    assert(deferred.status === 'liked' && deferred.deferred === true, JSON.stringify(deferred));
+    assert((await db.query(`select count(*)::int as n from matches where user_a=least($1::uuid,$2::uuid) and user_b=greatest($1::uuid,$2::uuid) and ended_at is null`, [me, x])).rows[0].n === 0,
+      'un match a été formé alors que H7 est plein');
+    const xMatch = (await db.query(`select id from matches where ended_at is null and (user_a=$1::uuid or user_b=$1::uuid) order by created_at limit 1`, [x])).rows[0].id;
+    await rpc(x, 'unmatch', [xMatch]);             // H7 libère : le match différé avec moi se forme
+    assert((await db.query(`select count(*)::int as n from matches where user_a=least($1::uuid,$2::uuid) and user_b=greatest($1::uuid,$2::uuid) and ended_at is null`, [me, x])).rows[0].n === 1,
+      'le match différé ne s’est pas formé après libération');
+
+    // Premium : quota 10. Je remonte au-dessus de 5 sans blocage.
+    const g = await rpc(U.admin, 'admin_grant_premium', [me, '2026-01-01T00:00:00Z', '2099-01-01T00:00:00Z', 'Test', 'test']);
+    const premiumSlots = await rpc(me, 'my_match_slots');
+    assert(premiumSlots.max === 10 && premiumSlots.is_premium === true, JSON.stringify(premiumSlots));
+    const newMatched = await matchMutuel(id(6), me); // H6 m'aime déjà
+    assert(newMatched.status === 'matched', JSON.stringify(newMatched));
+
+    // Downgrade : retour gratuit. Les matchs existants sont conservés, les nouveaux bloqués tant que > 5.
+    const before = (await rpc(me, 'my_match_slots')).active;
+    await rpc(U.admin, 'admin_revoke_premium', [g, 'fin du test']);
+    const freeSlots = await rpc(me, 'my_match_slots');
+    assert(freeSlots.max === 5 && freeSlots.active === before && freeSlots.active > 5, JSON.stringify(freeSlots));
+  } finally {
+    await db.query(`update app_config set value = '50' where key = 'swipe_quota_free'`);
+  }
+});
+
 console.log('\nFichier d’installation Supabase');
 await test('le fichier d’installation est à jour (régénéré à partir des migrations et du seed)', async () => {
   assert(normalizeEol(readFileSync(installPath, 'utf8')) === buildInstallSql(),
