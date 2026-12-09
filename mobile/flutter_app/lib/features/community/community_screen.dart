@@ -194,7 +194,11 @@ class _CommunityScreenState extends State<CommunityScreen> {
           const SizedBox(width: 4),
         ],
       ),
-      floatingActionButton: _disabled || (_communities.isEmpty && !_loading) ? null : _PublishButton(onTap: _compose),
+      // En onglet Foyer, le champ « Partagez votre moment… » ouvre déjà la rédaction : pas de bouton flottant
+      // « Publier » redondant. Hors onglet (sans ce champ), on garde le bouton pour pouvoir publier.
+      floatingActionButton: widget.asTab || _disabled || (_communities.isEmpty && !_loading)
+          ? null
+          : _PublishButton(onTap: _compose),
       body: _disabled
           ? const EmptyState(
               icon: Icons.groups_outlined,
