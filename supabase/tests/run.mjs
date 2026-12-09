@@ -1044,6 +1044,24 @@ await test('quota gratuit 5 / Premium 10 ; unmatch libère et reforme ; downgrad
   }
 });
 
+console.log('\nSouhaits d’anniversaire entre membres (0152)');
+await test('un membre souhaite l’anniversaire d’un autre sans match (1×/an) ; ZAYA souhaite dès l’ouverture', async () => {
+  await db.query(`update profiles set status = 'active' where id = any($1::uuid[])`, [[U.aicha, U.paul, U.moussa]]);
+  const r1 = await rpc(U.aicha, 'send_birthday_wish', [U.paul]);
+  assert(r1.status === 'sent', JSON.stringify(r1));
+  const notif = (await rpc(U.paul, 'my_notifications', [50])).find((n) => n.kind === 'birthday_wish');
+  assert(notif && notif.source_name === 'Aïcha', JSON.stringify(notif));
+  assert((await rpc(U.aicha, 'send_birthday_wish', [U.paul])).status === 'already_wished', 'souhait répété accepté');
+  await fails(rpc(U.aicha, 'send_birthday_wish', [U.aicha]), /INVALID_TARGET/);
+  // ensure_my_birthday_wish : rien hors anniversaire ; le jour J → souhait de ZAYA (sans nom), une seule fois.
+  assert((await rpc(U.moussa, 'ensure_my_birthday_wish')) === false);
+  await db.query(`update profiles set birth_date = make_date(1994, extract(month from current_date)::int, extract(day from current_date)::int) where id = $1`, [U.moussa]);
+  assert((await rpc(U.moussa, 'ensure_my_birthday_wish')) === true);
+  assert((await rpc(U.moussa, 'ensure_my_birthday_wish')) === false, 'souhait de ZAYA envoyé deux fois');
+  const own = (await rpc(U.moussa, 'my_notifications', [50])).find((n) => n.kind === 'birthday_wish');
+  assert(own && own.source_name == null, 'le souhait de ZAYA ne doit pas porter de nom');
+});
+
 console.log('\nFichier d’installation Supabase');
 await test('le fichier d’installation est à jour (régénéré à partir des migrations et du seed)', async () => {
   assert(normalizeEol(readFileSync(installPath, 'utf8')) === buildInstallSql(),
