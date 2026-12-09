@@ -762,80 +762,45 @@ class _ReturningMemberLoadingState extends State<_ReturningMemberLoading> {
   );
 }
 
-/// Écran de démarrage de marque : le logo respire doucement, le nom et la signature apparaissent, une fine barre
-/// de progression indique le chargement. Respecte « réduire les animations » (logo fixe, sans respiration).
-/// Sert pendant la reprise de session ; aucune donnée codée en dur, rien que l'identité ZAYA.
-class ZayaSplash extends StatefulWidget {
+/// Écran de démarrage de marque, volontairement calme et statique (aucune animation qui pourrait donner
+/// l'impression d'un clignotement) : petit logo centré, nom, et la signature « by Nexa Group » en bas.
+/// Fond identique au splash natif (blanc) pour une transition sans rupture. Aucune donnée codée en dur.
+class ZayaSplash extends StatelessWidget {
   const ZayaSplash({super.key});
 
   @override
-  State<ZayaSplash> createState() => _ZayaSplashState();
-}
-
-class _ZayaSplashState extends State<ZayaSplash> with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1500),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!ZMotion.reduced(context) && !_pulse.isAnimating) _pulse.repeat(reverse: true);
-  }
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final logo = AnimatedBuilder(
-      animation: _pulse,
-      builder: (context, child) {
-        final t = Curves.easeInOut.transform(_pulse.value);
-        return Transform.scale(scale: 1 + 0.05 * t, child: Opacity(opacity: 0.9 + 0.1 * t, child: child));
-      },
-      child: const ZayaLogo(size: 96, variant: ZayaLogoVariant.pinkHeart),
-    );
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Spacer(flex: 5),
-          logo,
-          const SizedBox(height: 18),
-          Text(
-            'Zaya',
-            style: GoogleFonts.sora(
-              fontSize: 26,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.5,
-              color: ZColors.ink,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Des rencontres sérieuses',
-            style: GoogleFonts.inter(fontSize: 13, color: ZColors.muted, letterSpacing: 0.2),
-          ),
-          const Spacer(flex: 4),
-          SizedBox(
-            width: 128,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(99),
-              child: const LinearProgressIndicator(
-                minHeight: 4,
-                backgroundColor: ZColors.line,
-                valueColor: AlwaysStoppedAnimation<Color>(ZColors.brand),
+    return Stack(
+      children: [
+        Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ZayaLogo(size: 54, variant: ZayaLogoVariant.pinkHeart),
+              const SizedBox(height: 14),
+              Text(
+                'Zaya',
+                style: GoogleFonts.sora(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.2,
+                  color: ZColors.ink,
+                ),
               ),
-            ),
+            ],
           ),
-          const SizedBox(height: 56),
-        ],
-      ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 28 + MediaQuery.paddingOf(context).bottom,
+          child: Text(
+            'by Nexa Group',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w500, color: ZColors.subtle, letterSpacing: 0.3),
+          ),
+        ),
+      ],
     );
   }
 }

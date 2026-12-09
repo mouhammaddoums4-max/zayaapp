@@ -196,6 +196,21 @@ class _PremiumScreenState extends State<PremiumScreen> with WidgetsBindingObserv
     return best;
   }
 
+  /// Économie d'une formule, en %, par rapport à la formule la plus chère au jour. Calcul honnête sur les
+  /// tarifs publiés (aucun prix barré inventé). Renvoie 0 s'il n'y a pas d'économie réelle.
+  static int _savingsPercent(List<Map<String, Object?>> plans, int index) {
+    if (plans.length < 2) return 0;
+    double perDay(Map<String, Object?> p) => _toInt(p['price_gnf']) / _toInt(p['duration_days']);
+    var maxPerDay = 0.0;
+    for (final p in plans) {
+      final d = perDay(p);
+      if (d > maxPerDay) maxPerDay = d;
+    }
+    if (maxPerDay <= 0) return 0;
+    final pct = ((1 - perDay(plans[index]) / maxPerDay) * 100).round();
+    return pct > 0 ? pct : 0;
+  }
+
   Future<void> _continue(Map<String, Object?>? chosen) async {
     HapticFeedback.mediumImpact();
     final session = Session.read(context);
@@ -403,6 +418,7 @@ class _PremiumScreenState extends State<PremiumScreen> with WidgetsBindingObserv
                           plan: plans[index],
                           selected: index == selected,
                           best: index == best,
+                          savings: _savingsPercent(plans, index),
                           onTap: () {
                             HapticFeedback.selectionClick();
                             setState(() => _selected = index);
@@ -586,10 +602,17 @@ class _CrownBadge extends StatelessWidget {
 /// Une formule en carte verticale : durée en grand, prix, équivalent par semaine (calculé sur le tarif publié).
 /// La carte choisie est entourée de blanc et grossit légèrement ; la moins chère par jour porte « Meilleur prix ».
 class _PlanCard extends StatelessWidget {
-  const _PlanCard({required this.plan, required this.selected, required this.best, required this.onTap});
+  const _PlanCard({
+    required this.plan,
+    required this.selected,
+    required this.best,
+    required this.savings,
+    required this.onTap,
+  });
   final Map<String, Object?> plan;
   final bool selected;
   final bool best;
+  final int savings;
   final VoidCallback onTap;
 
   @override
@@ -681,6 +704,23 @@ class _PlanCard extends StatelessWidget {
                           letterSpacing: 0.4,
                         ),
                       ),
+                    ),
+                  ),
+                ),
+              if (savings > 0)
+                Positioned(
+                  top: -8,
+                  right: -4,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF17A673),
+                      borderRadius: BorderRadius.circular(8),
+                      boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 6, offset: Offset(0, 2))],
+                    ),
+                    child: Text(
+                      '-$savings%',
+                      style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white),
                     ),
                   ),
                 ),
