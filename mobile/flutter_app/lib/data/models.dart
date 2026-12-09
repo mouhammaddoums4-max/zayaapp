@@ -278,6 +278,73 @@ class MyProfile {
   bool get isVerified => verificationStatus == 'approved';
   bool get isReadOnlyPreview => status == 'active' && !isVerified;
 
+  /// Instantané local du profil, pour rouvrir l'application hors ligne sans la bloquer sur un écran de reconnexion.
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'contactEmail': contactEmail,
+    'educationKey': educationKey,
+    'childrenCount': childrenCount,
+    'marriageGetToKnowTiming': marriageGetToKnowTiming,
+    'marriageFamilyInvolvement': marriageFamilyInvolvement,
+    'marriagePlanTiming': marriagePlanTiming,
+    'marriageIntentionNote': marriageIntentionNote,
+    'birthDate': birthDate?.toIso8601String(),
+    'gender': gender,
+    'displayName': displayName,
+    'mainPhotoPath': mainPhotoPath,
+    'status': status,
+    'verificationStatus': verificationStatus,
+    'isPhoneVerified': isPhoneVerified,
+    'isPremium': isPremium,
+    'presenceCheckedAt': presenceCheckedAt?.toIso8601String(),
+    'age': age,
+    'city': city,
+    'bio': bio,
+    'horizon': horizon,
+    'maritalStatus': maritalStatus,
+    'languages': languages,
+    'interests': interests,
+    'incognito': incognito,
+    'discreetBrowsing': discreetBrowsing,
+    'showOnline': showOnline,
+    'photoCount': photoCount,
+    'deletionScheduledFor': deletionScheduledFor?.toIso8601String(),
+  };
+
+  static DateTime? _date(Object? v) => v == null ? null : DateTime.tryParse(v as String);
+
+  static MyProfile fromJson(Map<String, dynamic> j) => MyProfile(
+    id: j['id'] as String,
+    displayName: (j['displayName'] as String?) ?? '',
+    status: (j['status'] as String?) ?? 'active',
+    verificationStatus: (j['verificationStatus'] as String?) ?? 'not_requested',
+    contactEmail: j['contactEmail'] as String?,
+    isPhoneVerified: j['isPhoneVerified'] == true,
+    isPremium: j['isPremium'] == true,
+    presenceCheckedAt: _date(j['presenceCheckedAt']),
+    age: (j['age'] as num?)?.toInt(),
+    city: j['city'] as String?,
+    bio: j['bio'] as String?,
+    horizon: j['horizon'] as String?,
+    maritalStatus: j['maritalStatus'] as String?,
+    languages: [for (final v in (j['languages'] as List? ?? const [])) v as String],
+    interests: [for (final v in (j['interests'] as List? ?? const [])) v as String],
+    incognito: j['incognito'] == true,
+    discreetBrowsing: j['discreetBrowsing'] == true,
+    showOnline: j['showOnline'] != false,
+    photoCount: (j['photoCount'] as num?)?.toInt() ?? 0,
+    mainPhotoPath: j['mainPhotoPath'] as String?,
+    deletionScheduledFor: _date(j['deletionScheduledFor']),
+    birthDate: _date(j['birthDate']),
+    gender: j['gender'] as String?,
+    educationKey: j['educationKey'] as String?,
+    childrenCount: (j['childrenCount'] as num?)?.toInt(),
+    marriageGetToKnowTiming: j['marriageGetToKnowTiming'] as String?,
+    marriageFamilyInvolvement: j['marriageFamilyInvolvement'] as String?,
+    marriagePlanTiming: j['marriagePlanTiming'] as String?,
+    marriageIntentionNote: j['marriageIntentionNote'] as String?,
+  );
+
   /// Complétude du profil (0 à 1), calculée sur les champs réellement renseignés.
   double get completeness {
     final checks = <bool>[

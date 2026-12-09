@@ -56,6 +56,9 @@ abstract class ZayaRepository {
   /// Niveaux d'études proposés (liste tenue par l'administration, migration 0052), dans l'ordre d'affichage.
   Future<List<EducationLevel>> educationLevels();
   Future<MyProfile?> loadMyProfile();
+
+  /// Dernier profil chargé, conservé localement : permet de rouvrir l'application hors ligne sans la bloquer.
+  Future<MyProfile?> cachedMyProfile();
   Future<String> completeOnboarding();
   Future<void> saveOnboarding(OnboardingDraft draft);
   Future<void> updateProfile({

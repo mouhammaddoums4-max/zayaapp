@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/notifications/push_notifications.dart';
@@ -120,6 +121,7 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   @override
   Future<void> signOut() async {
     await PushNotifications.instance.unregisterCurrentDevice(_db);
+    await _clearCachedProfile();
     // Une déconnexion locale doit fonctionner même si le téléphone est hors ligne.
     await _db.auth.signOut(scope: SignOutScope.local);
   }
@@ -206,7 +208,7 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
 
     final birth = row['birth_date'] == null ? null : DateTime.parse(row['birth_date'] as String);
     final city = row['cities'];
-    return MyProfile(
+    final profile = MyProfile(
       id: uid,
       displayName: row['display_name'] as String,
       status: row['status'] as String,
@@ -239,6 +241,43 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
       marriagePlanTiming: row['marriage_plan_timing'] as String?,
       marriageIntentionNote: row['marriage_intention_note'] as String?,
     );
+    unawaited(_cacheMyProfile(uid, profile));
+    return profile;
+  }
+
+  static const _profileCacheKey = 'zaya.cached_profile';
+
+  Future<void> _cacheMyProfile(String uid, MyProfile profile) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_profileCacheKey, jsonEncode({'uid': uid, 'profile': profile.toJson()}));
+    } catch (_) {
+      // Un cache local indisponible n'empêche pas l'utilisation en ligne.
+    }
+  }
+
+  @override
+  Future<MyProfile?> cachedMyProfile() async {
+    final uid = userId;
+    if (uid == null) return null;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_profileCacheKey);
+      if (raw == null) return null;
+      final data = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      // Le cache n'est servi qu'au titulaire de la session locale en cours.
+      if (data['uid'] != uid) return null;
+      return MyProfile.fromJson(Map<String, dynamic>.from(data['profile'] as Map));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _clearCachedProfile() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_profileCacheKey);
+    } catch (_) {}
   }
 
   Future<String?> _loadContactEmail(String uid) async {

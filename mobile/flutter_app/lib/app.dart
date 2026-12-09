@@ -207,6 +207,13 @@ class Session extends ChangeNotifier {
       // a un, et on bascule en état « hors ligne », résorbé au prochain chargement réussi.
       if (repo.isSignedIn) {
         offline = true;
+        // Démarrage à froid sans réseau : on rouvre l'application avec le dernier profil connu (cache local)
+        // plutôt que de rester bloqué sur un écran de reconnexion. La session reste ouverte.
+        if (me == null) {
+          try {
+            me = await repo.cachedMyProfile();
+          } catch (_) {}
+        }
         debugPrint('[réseau] profil indisponible, maintien de la session hors ligne (me=${me != null ? 'connu' : 'inconnu'})');
       } else {
         me = null;

@@ -581,6 +581,9 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   Future<MyProfile?> loadMyProfile() async => _profile;
 
   @override
+  Future<MyProfile?> cachedMyProfile() async => _profile ?? _savedProfile;
+
+  @override
   Future<String> completeOnboarding() async => _profile?.status ?? 'incomplete';
 
   @override
