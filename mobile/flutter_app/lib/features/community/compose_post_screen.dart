@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app.dart';
 import '../../core/l10n/l10n.dart';
+import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/models.dart';
@@ -291,21 +292,11 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),
-            child: FilledButton(
-              onPressed: _canSubmit ? _submit : null,
-              style: FilledButton.styleFrom(
-                backgroundColor: ZColors.primary,
-                disabledBackgroundColor: ZColors.line,
-                foregroundColor: Colors.white,
-                disabledForegroundColor: ZColors.muted,
-                minimumSize: const Size(0, 42),
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-                shape: const StadiumBorder(),
-                textStyle: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w700),
-              ),
-              child: _busy
-                  ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                  : Text(_isEditing ? 'Enregistrer' : 'Publier'),
+            child: _PublishAction(
+              label: _isEditing ? 'Enregistrer' : 'Publier',
+              enabled: _canSubmit,
+              busy: _busy,
+              onTap: _submit,
             ),
           ),
         ],
@@ -511,28 +502,36 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
       bottomNavigationBar: !_isEditing
           ? SafeArea(
               top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 8, 18, 10),
+              child: Container(
+                decoration: const BoxDecoration(border: Border(top: BorderSide(color: ZColors.line))),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
                 child: Row(
                   children: [
-                    IconButton(
+                    Text(
+                      'Ajouter',
+                      style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: ZColors.muted),
+                    ),
+                    const SizedBox(width: 12),
+                    _ComposeTool(
+                      icon: Icons.bar_chart_rounded,
                       tooltip: 'Créer un sondage',
-                      onPressed: _busy || _media.isNotEmpty ? null : () => setState(() => _isPoll = !_isPoll),
-                      icon: Icon(Icons.poll_outlined, size: 28, color: _isPoll ? ZColors.primary : null),
+                      active: _isPoll,
+                      onTap: _busy || _media.isNotEmpty ? null : () => setState(() => _isPoll = !_isPoll),
                     ),
                     if (!_isPoll && _mediaEnabled) ...[
-                      IconButton(
+                      const SizedBox(width: 10),
+                      _ComposeTool(
+                        icon: Icons.photo_outlined,
                         tooltip: context.s.communityComposerAddPhotos,
-                        onPressed: _busy || _media.length >= _mediaMax || _media.any((m) => m.isVideo)
+                        onTap: _busy || _media.length >= _mediaMax || _media.any((m) => m.isVideo)
                             ? null
                             : _pickPhotos,
-                        icon: const Icon(Icons.photo_outlined, size: 28),
                       ),
-                      const SizedBox(width: 18),
-                      IconButton(
+                      const SizedBox(width: 10),
+                      _ComposeTool(
+                        icon: Icons.videocam_outlined,
                         tooltip: context.s.communityComposerAddVideo,
-                        onPressed: _busy || _media.isNotEmpty ? null : _pickVideo,
-                        icon: const Icon(Icons.videocam_outlined, size: 28),
+                        onTap: _busy || _media.isNotEmpty ? null : _pickVideo,
                       ),
                     ],
                   ],
@@ -540,6 +539,78 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
               ),
             )
           : null,
+    );
+  }
+}
+
+/// Bouton « Publier / Enregistrer » de l'en-tête : dégradé de la marque quand c'est possible, gris sinon.
+class _PublishAction extends StatelessWidget {
+  const _PublishAction({required this.label, required this.enabled, required this.busy, required this.onTap});
+  final String label;
+  final bool enabled;
+  final bool busy;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = enabled && !busy;
+    return Semantics(
+      button: true,
+      enabled: active,
+      label: label,
+      child: PressScale(
+        onTap: active ? onTap : null,
+        child: Container(
+          height: 42,
+          padding: const EdgeInsets.symmetric(horizontal: 22),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            gradient: enabled ? ZColors.brandGradient : null,
+            color: enabled ? null : ZColors.line,
+            borderRadius: BorderRadius.circular(99),
+          ),
+          child: busy
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                )
+              : Text(
+                  label,
+                  style: GoogleFonts.inter(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: enabled ? Colors.white : ZColors.muted,
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Pastille ronde d'action du compositeur (sondage, photo, vidéo) : pleine marque si active, désactivée en gris.
+class _ComposeTool extends StatelessWidget {
+  const _ComposeTool({required this.icon, required this.tooltip, this.onTap, this.active = false});
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    final iconColor = !enabled ? ZColors.subtle : (active ? Colors.white : ZColors.brand);
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: active ? ZColors.brand : ZColors.fill,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: Padding(padding: const EdgeInsets.all(10), child: Icon(icon, size: 24, color: iconColor)),
+        ),
+      ),
     );
   }
 }
