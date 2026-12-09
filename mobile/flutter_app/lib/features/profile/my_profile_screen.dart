@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
@@ -94,6 +96,11 @@ class _MyProfileScreenState extends State<MyProfileScreen> with SingleTickerProv
                 onTap: () => Navigator.of(sheet).pop('main'),
               ),
             ListTile(
+              leading: const Icon(Icons.image_outlined),
+              title: const Text('Remplacer la photo'),
+              onTap: () => Navigator.of(sheet).pop('replace'),
+            ),
+            ListTile(
               leading: const Icon(Icons.delete_outline_rounded, color: ZColors.danger),
               title: const Text('Supprimer cette photo', style: TextStyle(color: ZColors.danger)),
               onTap: () => Navigator.of(sheet).pop('delete'),
@@ -104,7 +111,18 @@ class _MyProfileScreenState extends State<MyProfileScreen> with SingleTickerProv
     );
     if (action == null || !mounted) return;
     final repo = Session.read(context).repo;
-    if (action == 'delete') {
+    Uint8List? replacement;
+    if (action == 'replace') {
+      // Choix de la nouvelle image avant toute confirmation : si le membre annule la sélection, rien ne change.
+      final file = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 82,
+      );
+      if (file == null || !mounted) return;
+      replacement = await file.readAsBytes();
+    } else if (action == 'delete') {
       final min = Session.read(context).publicConfigCache['min_profile_photos'];
       final minPhotos = min is num ? min.toInt() : 1;
       final ok = await showDialog<bool>(
@@ -132,6 +150,10 @@ class _MyProfileScreenState extends State<MyProfileScreen> with SingleTickerProv
     try {
       if (action == 'main') {
         await repo.setMainPhoto(photo.id);
+      } else if (action == 'replace') {
+        // L'ancien fichier est supprimé de la base/stockage dès que le nouveau est en place (voir replaceMyPhoto).
+        await repo.replaceMyPhoto(photo.id, replacement!);
+        if (mounted) showZayaSnack(context, context.s.profilePhotoSubmitted);
       } else {
         await repo.deleteMyPhoto(photo.id);
       }

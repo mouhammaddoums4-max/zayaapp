@@ -477,6 +477,23 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   }
 
   @override
+  Future<void> replaceMyPhoto(String photoId, Uint8List bytes) async {
+    final uid = _uid;
+    final photos = await myPhotos();
+    final old = photos.where((p) => p.id == photoId).firstOrNull;
+    if (old == null) return;
+    final path = '$uid/${DateTime.now().millisecondsSinceEpoch}.jpg';
+    await _db.storage
+        .from('profile-photos')
+        .uploadBinary(path, bytes, fileOptions: const FileOptions(contentType: 'image/jpeg'));
+    // Même rang, nouveau fichier : repasse en vérification (nouvelle image, pas encore modérée).
+    await _db.from('profile_photos').update({'storage_path': path, 'moderation': 'pending'}).eq('id', photoId);
+    // L'ancien fichier est retiré du stockage une fois le nouveau en place.
+    unawaited(_db.storage.from('profile-photos').remove([old.path]).then((_) {}, onError: (Object _) {}));
+    unawaited(_db.functions.invoke('blur-photos', body: {'photo_id': photoId}).then((_) {}, onError: (Object _) {}));
+  }
+
+  @override
   Future<String> completePresenceCheck() async {
     final uid = _uid;
     // Consentement biométrique explicite au traitement local. Aucune image ou mesure de visage n'est téléversée.
@@ -678,12 +695,15 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
     final r = Map<String, dynamic>.from(await _db.rpc('my_like_quota') as Map);
     final reset = r['resets_at'] as String?;
     return LikeQuota(
-      limit: (r['limit'] as num).toInt(),
+      limit: (r['limit'] as num?)?.toInt() ?? 0,
       // Les swipes supplémentaires (publicité récompensée validée par le serveur, 0016) s'ajoutent à la période.
-      remaining: (r['remaining'] as num).toInt() + ((r['extra'] as num?)?.toInt() ?? 0),
+      remaining: r['unlimited'] == true
+          ? 0
+          : ((r['remaining'] as num?)?.toInt() ?? 0) + ((r['extra'] as num?)?.toInt() ?? 0),
       resetsAt: reset == null
           ? DateTime.now().add(Duration(hours: (r['window_hours'] as num?)?.toInt() ?? 8))
           : DateTime.parse(reset),
+      unlimited: r['unlimited'] == true,
     );
   }
 
