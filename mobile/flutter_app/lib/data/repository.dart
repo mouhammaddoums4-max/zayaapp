@@ -124,6 +124,13 @@ abstract class ZayaRepository {
   Future<LikeResult> like(String userId);
   Future<void> pass(String userId);
 
+  /// Livre immédiatement le souhait d'anniversaire ZAYA si c'est l'anniversaire du membre (appelé à l'ouverture).
+  Future<void> ensureMyBirthdayWish();
+
+  /// Souhaite un joyeux anniversaire à un autre membre (sans match, en retard possible, une fois par an).
+  /// Retourne `false` si le souhait a déjà été envoyé cette année.
+  Future<bool> sendBirthdayWish(String userId);
+
   /// Fait revenir le dernier profil passé (0016 : Gratuit, le dernier ; Premium, plusieurs) ; `null` s'il n'y en a pas.
   Future<DiscoveryProfile?> rewindLastPass();
 

@@ -1021,6 +1021,14 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
     _passed.insert(0, userId);
   }
 
+  final Set<String> _birthdayWished = <String>{};
+
+  @override
+  Future<void> ensureMyBirthdayWish() async {}
+
+  @override
+  Future<bool> sendBirthdayWish(String userId) async => _birthdayWished.add(userId);
+
   /// Profils passés, du plus récent au plus ancien (retour arrière, même règle que le serveur 0016).
   final List<String> _passed = <String>[];
 

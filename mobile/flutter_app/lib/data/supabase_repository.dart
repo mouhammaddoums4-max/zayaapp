@@ -733,6 +733,17 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   }
 
   @override
+  Future<void> ensureMyBirthdayWish() async {
+    await _db.rpc('ensure_my_birthday_wish');
+  }
+
+  @override
+  Future<bool> sendBirthdayWish(String userId) async {
+    final r = Map<String, dynamic>.from(await _db.rpc('send_birthday_wish', params: {'p_target': userId}) as Map);
+    return r['status'] != 'already_wished';
+  }
+
+  @override
   Future<LikeQuota> likeQuota() async {
     final r = Map<String, dynamic>.from(await _db.rpc('my_like_quota') as Map);
     final reset = r['resets_at'] as String?;

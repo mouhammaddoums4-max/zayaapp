@@ -516,7 +516,10 @@ class _NotificationTile extends StatelessWidget {
         s.notifCall(item.sourceName, video: item.callType == 'video', missed: _missedCall(item)),
       ),
       'birthday' => (Icons.cake_rounded, s.notifBirthday(item.count)),
-      'birthday_wish' => (Icons.cake_rounded, s.notifBirthdayWish),
+      'birthday_wish' => (
+        Icons.cake_rounded,
+        item.sourceName == null ? s.notifBirthdayWish : s.notifBirthdayFrom(item.sourceName!),
+      ),
       'verification' => (Icons.verified_rounded, s.notifVerifiedProfile),
       _ => (Icons.workspace_premium_rounded, s.notifPremium),
     };
