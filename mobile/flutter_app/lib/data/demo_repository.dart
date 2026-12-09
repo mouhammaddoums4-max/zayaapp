@@ -793,6 +793,15 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   }
 
   @override
+  Future<void> replaceMyPhoto(String photoId, Uint8List bytes) async {
+    final i = _demoPhotos.indexWhere((x) => x.id == photoId);
+    if (i < 0) return;
+    final n = _seq++;
+    _demoPhotos[i] = MyPhoto(id: _demoPhotos[i].id, path: 'demo/$_me/$n.jpg', position: i);
+    _syncDemoPhotos();
+  }
+
+  @override
   Future<String> completePresenceCheck() async {
     final p = _profile;
     final configuredMinimum = (await publicConfig())['min_profile_photos'];
@@ -1027,7 +1036,12 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
 
   @override
   Future<LikeQuota> likeQuota() async =>
-      LikeQuota(limit: freeDailyLikes, remaining: freeDailyLikes - _likesUsed, resetsAt: _resetsAt);
+      LikeQuota(
+        limit: _profile?.isPremium == true ? 0 : freeDailyLikes,
+        remaining: _profile?.isPremium == true ? 0 : freeDailyLikes - _likesUsed,
+        resetsAt: _resetsAt,
+        unlimited: _profile?.isPremium == true,
+      );
 
   @override
   Future<int> receivedInterestsCount() async => _likedMe.where((id) => !_blocked.containsKey(id)).length;

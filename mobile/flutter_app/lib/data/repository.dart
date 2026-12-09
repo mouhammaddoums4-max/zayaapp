@@ -91,6 +91,10 @@ abstract class ZayaRepository {
   /// Fait de cette photo ma photo principale (premier rang).
   Future<void> setMainPhoto(String photoId);
 
+  /// Remplace le fichier d'une photo existante (même rang) par une nouvelle image choisie dans la galerie.
+  /// L'ancien fichier est supprimé du stockage et la photo repasse en vérification.
+  Future<void> replaceMyPhoto(String photoId, Uint8List bytes);
+
   /// Confirme le test de présence exécuté localement par ML Kit, sans envoyer de vidéo ni de selfie.
   Future<String> completePresenceCheck();
 
