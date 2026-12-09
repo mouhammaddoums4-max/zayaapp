@@ -1,5 +1,24 @@
 # Plan des lots — ZAYA
 
+### Foyer, nouvelle publication et profil vérifié — 09/12/2026
+
+- Bouton « Publier » du Foyer : passage d'un simple cercle à icône à une pastille étiquetée en dégradé de marque
+  (icône + texte « Publier »), avec accessibilité (`Semantics`).
+- Compositeur rapide du Foyer : avatar cerclé d'un anneau en dégradé, nouvelle formule d'invite, actions photo/vidéo
+  en pastilles rondes roses (`_ComposerAction`).
+- Écran « Nouvelle publication » : bouton d'en-tête `_PublishAction` (dégradé actif / gris désactivé, indicateur de
+  chargement), barre du bas « Ajouter » + outils (sondage, photo, vidéo) en pastilles `_ComposeTool`.
+- Écran « Contrôle de présence » (vérification) : textes nettement raccourcis à chaque étape, conformes à la règle
+  « photos publiées sans modération » (pas de promesse de validation par modération).
+- Corrigé en chemin : `LikeQuota` dans `lib/data/models.dart` ne déclarait pas le champ `unlimited`, déjà utilisé par
+  `app.dart`, `supabase_repository.dart` et `demo_repository.dart` (lot swipes illimités Premium, migration 0147) —
+  cela empêchait toute la branche `lot/verification-preview` de compiler. Champ ajouté (`bool unlimited = false`).
+- Vérifié : `flutter analyze` sans nouvelle erreur après fusion avec la tête de `lot/verification-preview`
+  (175eec6, b4f381a) ; aperçus visuels générés par test de golden file (clair/sombre) pour les 5 écrans listés
+  ci-dessus, validés visuellement par le propriétaire.
+- Non vérifié : rendu sur téléphone réel (APK), `flutter test` complet (un test préexistant,
+  `test/app_flow_test.dart`, référence une fonction `startSignUp` absente — antérieur à ce lot, non corrigé ici).
+
 ### Ajustement visuel du Foyer — 07/12/2026
 
 - Le composeur affiche l’avatar avec la photo principale du membre, y compris dans la bulle « Créer » des stories.
