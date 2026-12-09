@@ -40,6 +40,8 @@ Future<void> applyLikeResult(BuildContext context, DiscoveryProfile profile, Lik
     case LikeStatus.quotaReached:
       session.feed.setRemaining(0);
       await showQuotaSheet(context, result.resetsAt);
+    case LikeStatus.matchQuotaReached:
+      await showMatchSlotsFullSheet(context, result.activeMatches, result.maxMatches);
     case LikeStatus.alreadyLiked:
       session.feed.remove(profile.id);
     case LikeStatus.liked:
@@ -246,5 +248,47 @@ Future<void> showQuotaSheet(BuildContext context, DateTime? resetsAt) {
     backgroundColor: ZColors.bg,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
     builder: (_) => FractionallySizedBox(heightFactor: 0.9, child: SwipeLimitScreen(resetsAt: reprise, modal: true)),
+  );
+}
+
+/// Quota de matchs atteint (0151) : tous les emplacements sont occupés. On explique, on propose de gérer ses matchs
+/// depuis Messages, et pour un compte gratuit on présente Premium (plus d'avantages, jamais caché aux autres).
+Future<void> showMatchSlotsFullSheet(BuildContext context, int? active, int? max) {
+  final s = context.s;
+  final session = Session.read(context);
+  final isPremium = session.me?.isPremium ?? false;
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheetContext) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(22, 4, 22, 22),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Icon(Icons.favorite_rounded, color: ZColors.brand, size: 40),
+          const SizedBox(height: 12),
+          Text(s.matchSlotsFullTitle,
+              textAlign: TextAlign.center, style: Theme.of(sheetContext).textTheme.titleLarge),
+          const SizedBox(height: 10),
+          Text(
+            active != null && max != null ? s.matchSlotsFullBody(active, max) : s.matchSlotsFullBodyPlain,
+            textAlign: TextAlign.center,
+            style: Theme.of(sheetContext).textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 20),
+          if (!isPremium) ...[
+            FilledButton.icon(
+              onPressed: () {
+                Navigator.of(sheetContext).pop();
+                Navigator.of(context).push(zRoute<void>(const PremiumScreen()));
+              },
+              icon: const Icon(Icons.workspace_premium_rounded),
+              label: Text(s.matchSlotsFullPremium),
+            ),
+            const SizedBox(height: 8),
+          ],
+          TextButton(onPressed: () => Navigator.of(sheetContext).pop(), child: Text(s.matchSlotsManage)),
+        ]),
+      ),
+    ),
   );
 }

@@ -935,15 +935,39 @@ class BlockedUser {
   final String displayName;
 }
 
-enum LikeStatus { liked, matched, quotaReached, alreadyLiked, blocked }
+enum LikeStatus { liked, matched, quotaReached, matchQuotaReached, alreadyLiked, blocked }
 
 class LikeResult {
-  const LikeResult(this.status, {this.matchId, this.remaining, this.resetsAt, this.blockedCategory});
+  const LikeResult(this.status,
+      {this.matchId, this.remaining, this.resetsAt, this.blockedCategory, this.activeMatches, this.maxMatches});
   final LikeStatus status;
   final String? matchId;
   final int? remaining;
   final DateTime? resetsAt;
   final String? blockedCategory;
+
+  /// Quota de matchs atteint (0151) : nombre de matchs actifs et maximum autorisé.
+  final int? activeMatches;
+  final int? maxMatches;
+}
+
+/// Emplacements de matchs d'un membre (0151) : combien de matchs actifs sur le maximum autorisé.
+class MatchSlots {
+  const MatchSlots({required this.active, required this.max, required this.isPremium});
+  final int active;
+  final int max;
+  final bool isPremium;
+
+  bool get full => active >= max;
+
+  /// Valeur large par défaut : un serveur sans la migration 0151 ne bloque personne.
+  static const unlimited = MatchSlots(active: 0, max: 1 << 20, isPremium: false);
+
+  factory MatchSlots.fromRow(Map<String, dynamic> row) => MatchSlots(
+    active: (row['active'] as num?)?.toInt() ?? 0,
+    max: (row['max'] as num?)?.toInt() ?? (1 << 20),
+    isPremium: row['is_premium'] == true,
+  );
 }
 
 class LikeQuota {
