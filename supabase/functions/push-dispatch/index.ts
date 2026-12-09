@@ -23,6 +23,10 @@ const NOTIFIED_KINDS: Record<string, { title: string; body: string }> = {
     title: 'Un anniversaire aujourd’hui',
     body: 'Un membre de vos matchs fête son anniversaire. Envoyez-lui vos vœux.',
   },
+  welcome: {
+    title: 'Bienvenue sur ZAYA 💗',
+    body: 'Votre espace est prêt. Complétez votre profil et commencez à découvrir des profils.',
+  },
 };
 
 // Signaux techniques envoyés sans alerte : ils arrêtent la sonnerie d'un appel décroché, refusé ou annulé.
@@ -33,6 +37,7 @@ const PERSON_KINDS = ['message', 'match', 'flower', 'call'];
 
 const DEFAULT_NOTIFICATION_PREFERENCES: Record<string, boolean> = {
   message: true, match: true, like: true, flower: true, visit: true, premium: true, verification: true, call: true,
+  welcome: true,
 };
 
 type CallInvite = {
