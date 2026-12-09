@@ -27,6 +27,14 @@ passe de **45 à 37**. `pubspec.lock` : **-104 lignes**.
 **Vérifié** : `flutter analyze lib/` → **121 problèmes, tous de niveau `info`** (aucune erreur, aucun avertissement).
 Le retrait n'a introduit **aucune** erreur de compilation.
 
+### 1.3 Asset image inutilisé retiré
+
+`assets/for_you/couple_roses_compliment.png` (**824 Ko**) supprimé. Preuve : `git grep` sur tout le dépôt suivi
+(`.dart`, `.yaml`, `.md`, `.kt`, `.xml`) → **0 référence** (ni chemin complet, ni nom de base, ni construction
+dynamique). Ajouté dans un ancien commit groupé (`86695d4`), jamais câblé. Était pourtant embarqué dans l'APK
+(`assets/flutter_assets/.../couple_roses_compliment.png`). Le dossier `for_you/` garde `couple_romantique.png`
+(utilisé, `for_you_tab.dart:372`). Réversible via git si un usage était prévu (signalé à zaya-app-90).
+
 ### 1.2 Manifeste Android — `<queries>` mortes retirées
 
 `android/app/src/main/AndroidManifest.xml` : suppression des requêtes d'intention `android.intent.action.TTS_SERVICE`
