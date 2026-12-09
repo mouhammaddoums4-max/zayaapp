@@ -476,22 +476,22 @@ class _CommunityPollCard extends StatefulWidget {
 }
 
 class _CommunityPollCardState extends State<_CommunityPollCard> {
-  String? _choice;
-  bool _busy = false;
+  /// Option en cours d'envoi (le temps de la réponse du serveur) : un seul vote part à la fois.
+  String? _pending;
 
-  Future<void> _vote() async {
-    final choice = _choice;
-    if (choice == null || _busy) return;
-    setState(() => _busy = true);
+  /// Vote au toucher d'une option (plus de bouton « Voter ») : le vote part aussitôt, le serveur reste l'arbitre.
+  /// Toucher une autre option change le vote tant que le sondage est ouvert ; retoucher mon choix ne fait rien.
+  Future<void> _vote(String optionId) async {
+    if (_pending != null || widget.poll.closed || optionId == widget.poll.myOptionId) return;
+    setState(() => _pending = optionId);
     HapticFeedback.lightImpact();
     try {
-      final poll = await Session.read(context).repo.voteCommunityPoll(widget.poll.postId, choice);
-      if (mounted) setState(() => _choice = null);
+      final poll = await Session.read(context).repo.voteCommunityPoll(widget.poll.postId, optionId);
       widget.onChanged(poll);
     } catch (e) {
       if (mounted) showZayaSnack(context, friendlyError(e), error: true);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _pending = null);
     }
   }
 
@@ -499,9 +499,18 @@ class _CommunityPollCardState extends State<_CommunityPollCard> {
   Widget build(BuildContext context) {
     final poll = widget.poll;
     final voted = poll.myOptionId != null;
+    // Résultats visibles une fois qu'on a voté ou à la clôture ; avant cela, des choix à toucher.
     final results = voted || poll.closed;
     final total = poll.options.fold<int>(0, (sum, option) => sum + option.votes);
     final leading = poll.options.fold<int>(0, (m, o) => math.max(m, o.votes));
+    final String hint;
+    if (poll.closed) {
+      hint = 'Sondage terminé';
+    } else if (!voted) {
+      hint = 'Touchez pour voter';
+    } else {
+      hint = 'Touchez une autre option pour changer';
+    }
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
@@ -533,34 +542,33 @@ class _CommunityPollCardState extends State<_CommunityPollCard> {
               showResults: results,
               selectable: !poll.closed,
               mine: poll.myOptionId == option.id,
-              pending: _choice == option.id,
+              pending: _pending == option.id,
               leading: results && total > 0 && option.votes == leading,
-              onTap: poll.closed || _busy ? null : () => setState(() => _choice = option.id),
+              onTap: (poll.closed || _pending != null || option.id == poll.myOptionId)
+                  ? null
+                  : () => _vote(option.id),
             ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 2),
           Row(
             children: [
-              if (!poll.closed) ...[
-                FilledButton(
-                  onPressed: _busy || _choice == null || _choice == poll.myOptionId ? null : _vote,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: ZColors.brand,
-                    foregroundColor: Colors.white,
-                    disabledBackgroundColor: ZColors.line,
-                    minimumSize: const Size(0, 38),
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
-                    shape: const StadiumBorder(),
-                    textStyle: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w700),
-                  ),
-                  child: _busy
-                      ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                      : Text(voted ? 'Changer mon vote' : 'Voter'),
-                ),
-                const SizedBox(width: 12),
-              ],
               Text(
                 '$total vote${total == 1 ? '' : 's'}',
-                style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: ZColors.muted),
+                style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700, color: ZColors.muted),
+              ),
+              const SizedBox(width: 6),
+              Text('·', style: GoogleFonts.inter(fontSize: 12, color: ZColors.muted)),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  hint,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: poll.closed ? ZColors.muted : ZColors.brand,
+                  ),
+                ),
               ),
             ],
           ),
