@@ -92,6 +92,9 @@ class _BadgedIconState extends State<_BadgedIcon> with SingleTickerProviderState
     return IconButton(
       tooltip: count > 0 ? '${widget.tooltip}, $count non lus' : widget.tooltip,
       onPressed: widget.onTap,
+      // Empreinte fixe : ni le halo de pulsation ni le compteur ne doivent déplacer l'icône voisine.
+      constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+      padding: EdgeInsets.zero,
       icon: AnimatedBuilder(
         animation: _pulse,
         builder: (context, child) {
@@ -102,13 +105,18 @@ class _BadgedIconState extends State<_BadgedIcon> with SingleTickerProviderState
             clipBehavior: Clip.none,
             alignment: Alignment.center,
             children: [
+              // Halo en Positioned.fill : il déborde sans jamais agrandir le Stack (donc sans décaler les voisins).
               if (t > 0 && t < 1)
-                Container(
-                  width: 34 + 18 * t,
-                  height: 34 + 18 * t,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: ZColors.brand.withValues(alpha: 0.22 * (1 - t)),
+                Positioned.fill(
+                  child: Center(
+                    child: Container(
+                      width: 34 + 18 * t,
+                      height: 34 + 18 * t,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: ZColors.brand.withValues(alpha: 0.22 * (1 - t)),
+                      ),
+                    ),
                   ),
                 ),
               Transform.scale(scale: scale, child: child),

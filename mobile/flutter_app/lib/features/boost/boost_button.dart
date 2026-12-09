@@ -141,22 +141,32 @@ class _BoostButtonState extends State<BoostButton> with SingleTickerProviderStat
         }
         showBoostSheet(context);
       },
-      icon: minutes != null
-          ? _ActiveBoostIcon(minutes: minutes)
-          : AnimatedBuilder(
-              animation: _flame,
-              builder: (context, child) {
-                final t = _flame.value;
-                // La flamme gonfle puis revient, avec un vacillement qui s'amortit.
-                final scale = 1 + 0.2 * math.sin(math.pi * t);
-                final angle = 0.12 * math.sin(4 * math.pi * t) * (1 - t);
-                return Transform.rotate(
-                  angle: angle,
-                  child: Transform.scale(scale: scale, alignment: Alignment.bottomCenter, child: child),
-                );
-              },
-              child: const _Flame(size: 26),
-            ),
+      // Empreinte fixe quel que soit l'état (Boost actif ou non) et pendant l'animation de la flamme : les icônes
+      // voisines (messages, notifications) ne se décalent jamais, y compris quand le statut du Boost arrive.
+      constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+      padding: EdgeInsets.zero,
+      icon: SizedBox(
+        width: 44,
+        height: 44,
+        child: Center(
+          child: minutes != null
+              ? _ActiveBoostIcon(minutes: minutes)
+              : AnimatedBuilder(
+                  animation: _flame,
+                  builder: (context, child) {
+                    final t = _flame.value;
+                    // La flamme gonfle puis revient, avec un vacillement qui s'amortit (effet visuel, sans décalage).
+                    final scale = 1 + 0.2 * math.sin(math.pi * t);
+                    final angle = 0.12 * math.sin(4 * math.pi * t) * (1 - t);
+                    return Transform.rotate(
+                      angle: angle,
+                      child: Transform.scale(scale: scale, alignment: Alignment.bottomCenter, child: child),
+                    );
+                  },
+                  child: const _Flame(size: 26),
+                ),
+        ),
+      ),
     );
   }
 }
