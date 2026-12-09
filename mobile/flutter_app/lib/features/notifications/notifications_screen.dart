@@ -38,6 +38,9 @@ class NotificationsScreen extends StatefulWidget {
 
 class _NotificationsScreenState extends State<NotificationsScreen> with WidgetsBindingObserver {
   _NotificationFilter _filter = _NotificationFilter.all;
+  // Dernières données chargées : on les garde affichées pendant un rechargement pour ne jamais faire clignoter la
+  // liste (ni afficher le spinner plein écran) quand on revient d'une destination ou qu'une notification arrive.
+  _NotificationPageData? _lastData;
   late final NotificationsService _service =
       widget.service ?? NotificationsService.forRepository(Session.read(context).repo);
   late Future<_NotificationPageData> _items = _load();
@@ -89,7 +92,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> with WidgetsB
     if (shouldReadPermission) {
       permissionAllowed = await PushNotifications.notificationPermissionAllowed();
     }
-    return _NotificationPageData(items, canManage, permissionAllowed);
+    final data = _NotificationPageData(items, canManage, permissionAllowed);
+    _lastData = data;
+    return data;
   }
 
   @override
@@ -107,16 +112,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> with WidgetsB
     final next = _load();
     setState(() => _items = next);
     await next.then((_) {}, onError: (Object _) {});
-  }
-
-  Future<void> _markAllRead() async {
-    try {
-      await _service.markAllRead();
-      await _reload();
-      if (widget.service == null && mounted) await Session.read(context).refreshBadges();
-    } catch (error) {
-      if (mounted) showZayaSnack(context, friendlyError(error), error: true);
-    }
   }
 
   Future<void> _publishSystemNotification() async {
@@ -152,13 +147,21 @@ class _NotificationsScreenState extends State<NotificationsScreen> with WidgetsB
   }
 
   Future<void> _open(NotificationItem n) async {
-    try {
-      await _service.markRead(n);
-      await _reload();
-      if (widget.service == null && mounted) await Session.read(context).refreshBadges();
-    } catch (_) {
-      // L'ouverture de la destination reste possible même si l'accusé de lecture échoue.
-    }
+    // Dès qu'on touche une notification, on ouvre directement l'endroit concerné. L'accusé de lecture et le
+    // rafraîchissement se font EN ARRIÈRE-PLAN : on n'attend pas et on ne recharge pas la liste avant de naviguer
+    // (sinon l'écran des notifications « réapparaît »/clignote le temps du rechargement, ce qui n'est pas normal).
+    unawaited(
+      _service.markRead(n).then(
+        (_) async {
+          if (!mounted) return;
+          if (widget.service == null) await Session.read(context).refreshBadges();
+          if (mounted) await _reload();
+        },
+        onError: (Object _) {
+          // L'ouverture de la destination reste possible même si l'accusé de lecture échoue.
+        },
+      ),
+    );
     if (!mounted) return;
     if (n.system) {
       final rawUrl = n.targetUrl;
@@ -320,23 +323,24 @@ class _NotificationsScreenState extends State<NotificationsScreen> with WidgetsB
       body: FutureBuilder<_NotificationPageData>(
         future: _items,
         builder: (context, snap) {
-          if (snap.connectionState != ConnectionState.done) {
+          // On garde la liste déjà chargée affichée pendant un rechargement : pas de spinner plein écran, pas de
+          // clignotement. Le spinner n'apparaît qu'au tout premier chargement, et l'erreur que s'il n'y a rien.
+          final page = snap.data ?? _lastData;
+          if (page == null) {
+            if (snap.hasError) {
+              return EmptyState(
+                icon: Icons.wifi_off,
+                title: s.loadError,
+                message: '',
+                action: OutlinedButton(onPressed: _reload, child: Text(s.retry)),
+              );
+            }
             return const Center(child: CircularProgressIndicator());
           }
-          if (snap.hasError) {
-            return EmptyState(
-              icon: Icons.wifi_off,
-              title: s.loadError,
-              message: '',
-              action: OutlinedButton(onPressed: _reload, child: Text(s.retry)),
-            );
-          }
-          final page = snap.data;
-          final items = page?.items ?? const <NotificationItem>[];
-          final hasUnread = items.any((item) => !item.read);
-          final showPermissionInfo = page?.permissionAllowed == false;
+          final items = page.items;
+          final showPermissionInfo = page.permissionAllowed == false;
           final visibleItems = _filteredItems(items);
-          final headerCount = (showPermissionInfo ? 1 : 0) + 1 + (hasUnread ? 1 : 0);
+          final headerCount = (showPermissionInfo ? 1 : 0) + 1;
           return RefreshIndicator(
             onRefresh: _reload,
             child: ListView.separated(
@@ -347,16 +351,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> with WidgetsB
                 var index = i;
                 if (showPermissionInfo && index-- == 0) {
                   return _NotificationPermissionInfo(onEnable: _enableNotifications);
-                }
-                if (hasUnread && index-- == 0) {
-                  return Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      onPressed: _markAllRead,
-                      icon: const Icon(Icons.done_all_rounded),
-                      label: Text(s.notifMarkAllRead),
-                    ),
-                  );
                 }
                 if (index-- == 0) return _categoryTabs(items);
                 if (visibleItems.isEmpty) {
@@ -374,7 +368,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> with WidgetsB
                   item: item,
                   photoBuilder: widget.photoBuilder,
                   onTap: () => _open(item),
-                  onArchive: page?.canManage == true && item.system ? () => _archiveSystemNotification(item) : null,
+                  onArchive: page.canManage && item.system ? () => _archiveSystemNotification(item) : null,
                 );
               },
             ),
