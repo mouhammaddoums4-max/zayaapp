@@ -880,10 +880,11 @@ class LikeResult {
 }
 
 class LikeQuota {
-  const LikeQuota({required this.limit, required this.remaining, required this.resetsAt});
+  const LikeQuota({required this.limit, required this.remaining, required this.resetsAt, this.unlimited = false});
   final int limit;
   final int remaining;
   final DateTime resetsAt;
+  final bool unlimited;
 }
 
 class LiveKitCallCredentials {
