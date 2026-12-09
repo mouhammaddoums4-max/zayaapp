@@ -511,6 +511,7 @@ abstract class ZStrings {
   String get notifCategoryFlowers;
   String get notifCategoryCalls;
   String notifBirthday(int count);
+  String get notifBirthdayWish;
   String get callVideoUnavailable;
   String get callMicrophoneUnavailable;
   String get callUnlockRequired;

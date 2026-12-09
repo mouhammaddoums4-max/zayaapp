@@ -1154,6 +1154,8 @@ class ZStringsFr extends ZStrings {
   String notifBirthday(int count) =>
       count == 1 ? 'Un match fête son anniversaire aujourd’hui' : '$count matchs fêtent leur anniversaire aujourd’hui';
   @override
+  String get notifBirthdayWish => '🎂 Joyeux anniversaire ! Toute l’équipe ZAYA vous souhaite une belle journée.';
+  @override
   String get callVideoUnavailable => 'La vidéo n’a pas pu être activée. Vérifie l’autorisation caméra et réessaie.';
   @override
   String get callMicrophoneUnavailable => 'Le micro n’a pas pu être modifié. Vérifie son autorisation et réessaie.';

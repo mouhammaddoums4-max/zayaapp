@@ -944,6 +944,35 @@ await contactEmailTests({ db, test, assert, as, rpc, fails, U });
 await anonymousPostsTests({ test, assert, as, rpc, U });
 await smsNimbaTests({ db, test, assert, as, fails, U });
 
+console.log('\nSouhait d’anniversaire de ZAYA (0150)');
+await test('ZAYA souhaite l’anniversaire au membre le jour J, une seule fois, réservé au service', async () => {
+  const id = '00000000-0000-0000-0000-0000000150a1';
+  await db.query(`insert into auth.users (id, phone, phone_confirmed_at) values ($1, '+224620000150', now())`, [id]);
+  await db.query(
+    `insert into profiles (id, display_name, birth_date, gender, seeking_gender, country_code, city_id, status,
+                           is_phone_verified, verification_status)
+     values ($1, 'Anniv', make_date(1995, extract(month from current_date)::int, extract(day from current_date)::int),
+             'femme', 'homme', 'GN', (select id from cities limit 1), 'active', true, 'approved')`,
+    [id],
+  );
+  // Point 1 : le partage de la date d'anniversaire est activé par défaut.
+  const share = await db.query(`select birthday_sharing_enabled from profiles where id = $1`, [id]);
+  assert(share.rows[0].birthday_sharing_enabled === true, 'partage d’anniversaire non activé par défaut');
+  // Le souhait de ZAYA crée exactement une notification 'birthday_wish'.
+  const n1 = (await db.query(`select birthday_self_wishes_tick(current_date) as n`)).rows[0].n;
+  assert(n1 >= 1, `aucun souhait envoyé : ${n1}`);
+  const after = await db.query(
+    `select count(*)::int as n from member_notifications where user_id = $1 and kind = 'birthday_wish'`, [id]);
+  assert(after.rows[0].n === 1, `notifications : ${after.rows[0].n}`);
+  // Idempotent : relancer le même jour n'ajoute rien.
+  await db.query(`select birthday_self_wishes_tick(current_date)`);
+  const again = await db.query(
+    `select count(*)::int as n from member_notifications where user_id = $1 and kind = 'birthday_wish'`, [id]);
+  assert(again.rows[0].n === 1, 'souhait envoyé deux fois le même jour');
+  // Réservé au service : un membre ne peut pas déclencher la tâche.
+  await fails(as(U.aicha, `select birthday_self_wishes_tick(current_date)`), /permission denied/i);
+});
+
 console.log('\nFichier d’installation Supabase');
 await test('le fichier d’installation est à jour (régénéré à partir des migrations et du seed)', async () => {
   assert(normalizeEol(readFileSync(installPath, 'utf8')) === buildInstallSql(),

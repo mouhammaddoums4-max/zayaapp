@@ -65,6 +65,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> with WidgetsB
               'call',
               'call_update',
               'birthday',
+              'birthday_wish',
             }.contains(kind)) {
           _reload();
         }
@@ -515,6 +516,7 @@ class _NotificationTile extends StatelessWidget {
         s.notifCall(item.sourceName, video: item.callType == 'video', missed: _missedCall(item)),
       ),
       'birthday' => (Icons.cake_rounded, s.notifBirthday(item.count)),
+      'birthday_wish' => (Icons.cake_rounded, s.notifBirthdayWish),
       'verification' => (Icons.verified_rounded, s.notifVerifiedProfile),
       _ => (Icons.workspace_premium_rounded, s.notifPremium),
     };
@@ -529,6 +531,7 @@ class _NotificationTile extends StatelessWidget {
             'visit' => s.notifCategoryVisits,
             'call' => s.notifCallTitle,
             'birthday' => s.notifCategoryBirthdays,
+            'birthday_wish' => s.notifCategoryBirthdays,
             'verification' => s.notifCategoryVerification,
             _ => s.notifCategoryPremium,
           };
@@ -639,7 +642,7 @@ class NotificationAvatar extends StatelessWidget {
   (Color, Color) get _colors {
     if (item.system) return (ZColors.ink, ZColors.fill);
     return switch (item.kind) {
-      'like' || 'flower' || 'match' || 'birthday' => (ZColors.brand, ZColors.brandSoft),
+      'like' || 'flower' || 'match' || 'birthday' || 'birthday_wish' => (ZColors.brand, ZColors.brandSoft),
       'verification' => (ZColors.verified, ZColors.verified.withValues(alpha: 0.12)),
       'premium' => (ZColors.premium, ZColors.premium.withValues(alpha: 0.14)),
       'call' =>
