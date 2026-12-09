@@ -71,19 +71,35 @@ class _ForYouTabState extends State<ForYouTab> with AutomaticKeepAliveClientMixi
 
   void _loadSections() {
     final repo = Session.read(context).repo;
-    _visited = _withPresence(
-      _loadSection(
-        () => repo.viewedProfiles(),
-        fallback: () async => (await repo.explorationHistory()).map((entry) => entry.profile).toList(),
-      ),
-      repo.matchLastSeen,
-    );
+    _visited = _withPresence(_loadRecentProfiles(repo), repo.matchLastSeen);
     _liked = _loadSection(() => repo.sentLikesActivity(), fallback: repo.sentInterests);
     _newMembers = _withPresence(_loadSection(() => repo.newMembers()), repo.matchLastSeen);
     _eligibleCandidates = _withPresence(_loadSection(() => repo.discoveryFeed()), repo.matchLastSeen);
     _onlineNow = _loadOnlineNow(repo);
     // Les propositions de compliment sont limitées aux profils que ce membre a déjà aimés.
     _complimentCandidates = _deriveSection(_liked, (profiles) => profiles.take(5).toList());
+  }
+
+  Future<_ActivitySectionData> _loadRecentProfiles(ZayaRepository repo) async {
+    List<DiscoveryProfile> swiped = const [];
+    List<DiscoveryProfile> opened = const [];
+    var failed = false;
+    try {
+      swiped = (await repo.explorationHistory()).map((entry) => entry.profile).toList();
+    } catch (_) {
+      failed = true;
+    }
+    try {
+      opened = await repo.viewedProfiles();
+    } catch (_) {
+      failed = true;
+    }
+    final seen = <String>{};
+    final merged = <DiscoveryProfile>[];
+    for (final profile in [...swiped, ...opened]) {
+      if (seen.add(profile.id)) merged.add(profile);
+    }
+    return _ActivitySectionData(merged, failed: failed && merged.isEmpty);
   }
 
   Future<_ActivitySectionData> _deriveSection(

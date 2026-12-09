@@ -203,7 +203,7 @@ class _SwipeActionButtonState extends State<SwipeActionButton> with SingleTicker
       case SwipeAction.like:
         return _onFill(h, Icons.favorite_rounded, size, rest: _BrandIcon(Icons.favorite_rounded, size: size));
       case SwipeAction.flower:
-        final icon = widget.iconOverride ?? Icons.local_florist_rounded;
+        final icon = widget.iconOverride ?? Icons.auto_awesome_rounded;
         final bloom = animating ? math.sin(math.pi * t) : 0.0;
         return Transform.scale(
           scale: 1 + 0.18 * bloom,

@@ -104,6 +104,7 @@ class _PinLoginScreenState extends State<PinLoginScreen> {
                 : 'Trop d’erreurs : réessayez après ${_hour(r.lockedUntil!)}, ou réinitialisez votre code.',
           'rate_limited' => 'Trop de tentatives depuis ce réseau. Réessayez dans un moment.',
           'disabled' => 'La connexion par code est momentanément indisponible : utilisez « Code oublié ? ».',
+          'account_unavailable' => 'Ce compte est supprimé, suspendu ou banni et ne peut plus se connecter.',
           'unknown' || 'no_pin' => 'Ce numéro n’a pas encore de code : utilisez « Code oublié ? » pour en créer un.',
           _ => 'Connexion impossible pour le moment. Vérifiez votre connexion et réessayez.',
         };

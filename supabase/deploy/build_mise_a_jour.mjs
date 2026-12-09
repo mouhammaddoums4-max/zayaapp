@@ -46,6 +46,8 @@ const marqueurs = {
   '0144_block_compliments_after_match': `position('MATCH_ALREADY_EXISTS' in pg_get_functiondef('public.send_flower(uuid,text)'::regprocedure)) > 0`,
   '0145_profile_visit_notifications_each_view': `position('new.kind = ''visit''' in pg_get_functiondef('public.notification_from_signal()'::regprocedure)) > 0 and position('if not new.discreet' in lower(pg_get_functiondef('public.signals_after_change()'::regprocedure))) > 0 and position('insert into public.profile_views' in lower(pg_get_functiondef('public.record_profile_view(uuid)'::regprocedure))) > 0`,
   '0146_foyer_anonymous_posts': `exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'posts' and column_name = 'is_anonymous') and to_regprocedure('public.create_community_post(uuid,public.post_kind,text,boolean)') is not null`,
+  '0147_premium_unlimited_swipes': `position('unlimited' in lower(pg_get_functiondef('public.my_swipe_quota()'::regprocedure))) > 0`,
+  '0148_block_inactive_pin_login': `position('account_unavailable' in pg_get_functiondef('public.pin_login_check(text,text,text)'::regprocedure)) > 0`,
   '0088_community_bootstrap': `exists (select 1 from public.app_config where key = 'community_enabled' and value = 'true'::jsonb)
     and exists (select 1 from public.communities where slug = 'langues-regions')`,
   '0089_photos_validation_admin': `exists (select 1 from pg_trigger where tgname = 'photos_zz_require_admin_review_trg')
@@ -578,6 +580,16 @@ const lots = [
     titre: 'sondages, confidentialité des compliments, visites et publications anonymes du Foyer',
     prealable: [],
     migrations: ['0143_foyer_polls', '0144_block_compliments_after_match', '0145_profile_visit_notifications_each_view', '0146_foyer_anonymous_posts'],
+    apres: [],
+  },
+  {
+    fichier: 'mise_a_jour_0147_0148.sql',
+    titre: 'swipes Premium illimités et refus de connexion des comptes bannis ou supprimés',
+    prealable: [
+      [`to_regprocedure('public.my_swipe_quota()') is null or to_regprocedure('public.pin_login_check(text,text,text)') is null`,
+        `Les migrations 0016 (swipes) et 0071 (connexion par code) doivent d'abord être appliquées.`],
+    ],
+    migrations: ['0147_premium_unlimited_swipes', '0148_block_inactive_pin_login'],
     apres: [],
   },
 ];

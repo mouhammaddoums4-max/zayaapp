@@ -230,23 +230,26 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
     final session = Session.read(context);
     // Passer consomme un swipe (0016) : quota atteint, l'écran de limite s'ouvre et la carte reste en place.
     final quota = session.feed.quota;
-    if (quota != null && quota.remaining <= 0) {
+    if (quota != null && !quota.unlimited && quota.remaining <= 0) {
       await showQuotaSheet(context, quota.resetsAt);
       return;
     }
     setState(() => _acting = true);
-    // Sans réseau, le profil pourra simplement être proposé à nouveau plus tard.
-    session.repo
-        .pass(profile.id)
-        .then(
-          (_) {
-            final q = session.feed.quota;
-            if (q != null && q.remaining > 0) session.feed.setRemaining(q.remaining - 1);
-          },
-          onError: (Object e) {
-            if (e.toString().contains('SWIPE_QUOTA_REACHED')) session.feed.setRemaining(0);
-          },
-        );
+    try {
+      await session.repo.pass(profile.id);
+      final q = session.feed.quota;
+      if (q != null && !q.unlimited && q.remaining > 0) session.feed.setRemaining(q.remaining - 1);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _acting = false);
+      if (e.toString().contains('SWIPE_QUOTA_REACHED')) {
+        session.feed.setRemaining(0);
+        await showQuotaSheet(context, session.feed.quota?.resetsAt);
+      } else {
+        showZayaSnack(context, friendlyError(e), error: true);
+      }
+      return;
+    }
     await _animateTo(_exit(-1));
     if (!mounted) return;
     // Remise au centre et retrait de la carte dans la même image : la suivante prend sa place sans saut.
@@ -877,18 +880,18 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> with SingleTickerProv
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     SwipeActionButton(
-                      action: SwipeAction.rewind,
-                      label: 'Revenir au profil précédent',
-                      dim: swipe.abs(),
-                      onTap: _rewind,
-                    ),
-                    const SizedBox(width: 16),
-                    SwipeActionButton(
                       action: SwipeAction.pass,
                       label: 'Passer',
                       highlight: toPass,
                       dim: toLike,
                       onTap: () => _pass(top),
+                    ),
+                    const SizedBox(width: 16),
+                    SwipeActionButton(
+                      action: SwipeAction.rewind,
+                      label: 'Revenir au profil précédent',
+                      dim: swipe.abs(),
+                      onTap: _rewind,
                     ),
                     const SizedBox(width: 20),
                     SwipeActionButton(

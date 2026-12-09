@@ -130,7 +130,7 @@ Critères d'acceptation : cahier des charges §18 (tests fonctionnels), §36 et 
 | Lot | Contenu | Quand | État |
 |---|---|---|---|
 | B | Visites de profil, Boost, Premium, quotas, notifications pertinentes, console de gestion | Après un pilote fonctionnel | Fonction/webhook Supabase déployés, secret FCM configuré et un jeton d'appareil précédemment présent. Le client v3 ajoute les journaux d'erreurs, le compteur non lu et le regroupement des alertes ; migration 0065 et redéploiement à faire. Le projet distant s'appelle `zaya-production` et l'auto-review a bloqué la modification distante, bien qu'il soit désigné comme préproduction dans B5. Essai réel sur téléphone à faire ; iOS/APNs reste à configurer. Historique migrations absent ; `db push` interdit jusqu'à réconciliation. |
-| C | Messagerie enrichie, médias modérés, vocaux, appels audio/vidéo ; Communauté | Déploiement progressif | Appels LiveKit activés côté serveur (0113/0118) ; cette branche ajoute 0125 en local seulement : seuil d'échanges configurable, contrôle d'accès au jeton par invitation, historique dans la conversation, passage audio→vidéo et PiP Android. Livraison push entrante encore bloquée par le secret Firebase invalide ; appel réel à deux téléphones, PiP et interruption téléphonique non vérifiés sur appareil. |
+| C | Messagerie enrichie, médias modérés, vocaux, appels audio/vidéo ; Communauté | Déploiement progressif | Appels LiveKit activés côté serveur (0113/0118) ; cette branche ajoute 0125 en local seulement : seuil d'échanges configurable, contrôle d'accès au jeton par invitation, historique dans la conversation, passage audio→vidéo et PiP Android. Livraison push : **la clé Firebase fonctionne** (vérifié le 08/12/2026, FCM accepte, projet `zaya-55b84`, voir `ERREURS_CONNUES.md` §1) ; appel réel à deux téléphones, PiP et interruption téléphonique non vérifiés sur appareil. |
 | D | Packs d'emojis, langues nationales, extension multi-pays | Selon l'adoption et le budget | La Boutique de cadeaux est retirée sur demande du propriétaire ; migration 0076 à appliquer pour désactiver également le catalogue et les envois côté serveur. |
 
 Également prévus après le pilote (§37) : moteur de compatibilité expliqué (§31 ; seuls les points communs, jamais
@@ -402,7 +402,7 @@ Décisions du propriétaire (02/12/2026) : packs 1 crédit = 5 000 GNF ; 5 créd
 - Cause serveur vérifiée dans les journaux Supabase : les webhooks atteignent `push-dispatch`, mais l'envoi s'arrête en erreur 502 car `FIREBASE_SERVICE_ACCOUNT_JSON` ne contient pas `client_email`, `private_key` et `project_id`. Le `google-services.json` Android ne permet pas d'envoyer des push serveur.
 - La base a bien le trigger de push et le Vault contient les deux noms de configuration attendus. Quatre jetons existent globalement, mais le compte identifié dans la dernière connexion Android consultée n'a pas de jeton enregistré.
 - Correctif local : resynchronisation FCM à chaque ouverture de session et reprise de l'application ; validation du compte de service plus explicite ; un jeton n'est supprimé que quand FCM confirme `UNREGISTERED`.
-- Reste bloquant : fournir le fichier JSON du compte de service Firebase Admin du projet `zaya-55b84`, puis enregistrer son contenu dans le secret Edge Supabase `FIREBASE_SERVICE_ACCOUNT_JSON`. Ne pas partager la clé privée dans le chat ni dans Git.
+- ~~Reste bloquant : fournir le fichier JSON du compte de service Firebase Admin…~~ **Résolu le 02/12/2026** : le secret Edge `FIREBASE_SERVICE_ACCOUNT_JSON` contient la bonne clé du projet `zaya-55b84`. Vérifié le 08/12/2026 (FCM accepte les envois). Voir `ERREURS_CONNUES.md` §1. Ne jamais mettre la clé privée dans le chat ni dans Git.
 - Vérifié : fonction Supabase `push-dispatch` version 12 active ; APK `0.1.36+40` compilée, installée et ouverte sur le téléphone ; permission Android autorisée ; quatre jetons Android inscrits dans la base, dont un actualisé dans les dix minutes après le lancement.
 - Non vérifié / bloqué : réception réelle, bannière sur écran verrouillé et son, car le secret de compte de service est encore invalide. Aucun test automatisé n'a été lancé.
 
@@ -410,12 +410,12 @@ Décisions du propriétaire (02/12/2026) : packs 1 crédit = 5 000 GNF ; 5 créd
 
 | Bloc | Changement | Vérification / reste |
 |---|---|---|
-| Cause « ni fenêtre ni son » | Le serveur n'envoie aucune alerte : le secret Supabase `FIREBASE_SERVICE_ACCOUNT_JSON` contient le `google-services.json` Android et non la clé du compte de service Firebase (journal `net._http_response` : réponses 503 « La valeur Supabase est un google-services.json Android »). | Vérifié en ligne. **Bloquant propriétaire** : générer la clé (Firebase > Paramètres du projet `zaya-55b84` > Comptes de service > Générer une nouvelle clé privée) et la coller dans Supabase > Edge Functions > Secrets. |
+| Cause « ni fenêtre ni son » (diagnostic d'avant le 02/12) | À l'origine, le secret contenait le `google-services.json` au lieu de la clé du compte de service (503). | **Résolu** : la bonne clé a été posée le 02/12/2026. Vérifié le 08/12/2026 : FCM accepte les envois (`{"sent":N}`). Si rien n'apparaît sur le téléphone, la cause est côté appareil (autorisation, son du canal, jeton à réenregistrer), pas la clé — voir `ERREURS_CONNUES.md` §1. |
 | Centre de notifications | Rond à gauche de chaque ligne : photo principale de la personne avec un petit badge du type (match, message, compliment, appel ; visite pour un membre Premium), sinon pictogramme du type sur un rond coloré. Les likes restent anonymes. | Vérifié : tests SQL (0118) et widget, capture d'aperçu. |
 | Annonces ZAYA | `my_notifications` renvoie de nouveau les annonces de l'équipe (retirées par erreur par 0105 : le fil officiel ZAYA était vide). | Vérifié en ligne (3 annonces revenues pour le compte d'essai). |
-| Alerte Android | Photo ronde de la personne (lien signé 10 min joint par `push-dispatch`) ou pictogramme du type sur rond rose ; titres pour visite et Premium ; `android.app.Person` protégé pour Android 7-8. | Compilation à confirmer avec l'APK ; affichage réel **non vérifié** (aucune alerte ne part tant que le secret Firebase est invalide). |
+| Alerte Android | Photo ronde de la personne (lien signé 10 min joint par `push-dispatch`) ou pictogramme du type sur rond rose ; titres pour visite et Premium ; `android.app.Person` protégé pour Android 7-8. | Compilation à confirmer avec l'APK ; affichage réel sur le téléphone **non vérifié** (la clé Firebase, elle, fonctionne depuis le 02/12 — voir `ERREURS_CONNUES.md` §1). |
 | Appels entrants | Table `call_invites` et fonctions `start_call`, `call_details`, `answer_call`, `end_call` (match actif, deux profils vérifiés, blocage, `calls_enabled`, fréquence `calls_per_10_minutes`, sonnerie `call_ring_seconds`). Push « call » : alerte plein écran, sonnerie du téléphone en boucle, boutons Répondre / Refuser ; « call_update » arrête la sonnerie. Écran d'appel entrant dans l'application ; l'appelant voit « Ça sonne… », « Appel refusé », « Pas de réponse ». Appel manqué ou reçu inscrit dans le centre de notifications. | Vérifié : 12 tests SQL, tests widget, migration appliquée en ligne, `push-dispatch` v13 déployée. |
-| Activation des appels (02/12/2026) | Projet LiveKit Cloud créé par le propriétaire ; `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` posés dans les secrets Supabase (clé validée auprès de LiveKit par un appel `ListRooms`), `calls_enabled = true` (0113 appliquée), `livekit-token` déployée et lisant les clés (répond « non autorisé » à un visiteur anonyme au lieu de « non configuré »). Refus depuis l'alerte quand l'application est fermée : transmis au serveur à la prochaine ouverture. | Vérifié côté serveur. Appel réel entre deux téléphones **non vérifié** ; la sonnerie application fermée attend toujours le secret Firebase valide. |
+| Activation des appels (02/12/2026) | Projet LiveKit Cloud créé par le propriétaire ; `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` posés dans les secrets Supabase (clé validée auprès de LiveKit par un appel `ListRooms`), `calls_enabled = true` (0113 appliquée), `livekit-token` déployée et lisant les clés (répond « non autorisé » à un visiteur anonyme au lieu de « non configuré »). Refus depuis l'alerte quand l'application est fermée : transmis au serveur à la prochaine ouverture. | Vérifié côté serveur. Appel réel entre deux téléphones **non vérifié** ; la sonnerie application fermée reste à essayer sur appareil (le secret Firebase est valide — voir `ERREURS_CONNUES.md` §1). |
 
 ### Continuité et déblocage des appels (0125) — préparation locale
 
@@ -434,7 +434,7 @@ Décisions du propriétaire (02/12/2026) : packs 1 crédit = 5 000 GNF ; 5 créd
 | Bloc | Changement | Vérification / reste |
 |---|---|---|
 | Médias de conversation | Photos/vidéos visibles immédiatement après contrôles serveur ; le badge de vérification du profil ne bloque pas l'envoi dans un match actif. Signalement et blocage restent disponibles. | Tests PGlite dédiés réussis ; essai réel de stockage et de livraison sur deux téléphones non fait. |
-| Anniversaires | Partage désactivé par défaut, visible seulement par les matchs actifs ; notification quotidienne générique et vœu prérempli ouvrant la conversation. | Tests PGlite dédiés réussis ; notifications push distantes toujours bloquées par la configuration Firebase incorrecte. |
+| Anniversaires | Partage désactivé par défaut, visible seulement par les matchs actifs ; notification quotidienne générique et vœu prérempli ouvrant la conversation. | Tests PGlite dédiés réussis ; notification push à essayer sur appareil (clé Firebase valide — voir `ERREURS_CONNUES.md` §1). |
 
 ### Stabilisation mobile et APK connectée — 03/12/2026
 
@@ -471,7 +471,7 @@ Décisions du propriétaire (02/12/2026) : packs 1 crédit = 5 000 GNF ; 5 créd
 - Foyer : le composeur reprend une présentation blanche et épurée avec avatar rond, nom, grande zone de saisie et barre d’actions média par icônes. Les choix de communauté, tags et types de publication restent absents ; le flux et ses contrôles serveur existants sont conservés.
 - Notifications : les réglages incluent maintenant Compliments et Appels en français et en anglais. La migration 0141 accepte les préférences de ces deux types, ajoute leur activation par défaut et garde les anciennes versions clientes compatibles.
 - Vérifié : lecture statique des changements et `git diff --check` sans erreur de contenu.
-- Non vérifié : les tests Flutter/analyse sont restés bloqués pendant leur démarrage dans cet environnement ; la migration 0141 n’a pas été appliquée car `npx` ne répondait pas. L’envoi FCM réel reste à tester sur appareil avec des identifiants Firebase Admin valides ; l’historique du lot signale que la configuration Firebase actuelle empêche cette vérification.
+- Non vérifié : les tests Flutter/analyse sont restés bloqués pendant leur démarrage dans cet environnement ; la migration 0141 n’a pas été appliquée car `npx` ne répondait pas. L’envoi FCM réel reste à tester sur appareil ; **la clé Firebase est valide** (vérifié le 08/12/2026, FCM accepte les envois — voir `ERREURS_CONNUES.md` §1), donc cette vérification n’est plus bloquée par la configuration.
 
 ### Visibilité des membres du Foyer et comparatif Premium — 07/12/2026
 
@@ -511,3 +511,20 @@ Décisions du propriétaire (02/12/2026) : packs 1 crédit = 5 000 GNF ; 5 créd
 - Commit `a2c7689` et numéro de version `0cfa2a1` poussés sur `origin/lot/verification-preview`.
 - Le paquet SQL 0143–0146 n’a pas été appliqué à `wocgmmwwopzrgleeevof` : la revue automatique a bloqué l’écriture, car le projet cible s’appelle `zaya-production` et l’autorisation de cette cible exacte n’était pas établie.
 - Les migrations 0143–0146 sont vérifiées dans PGlite; suite complète : 209 réussis, 12 échecs sur des scénarios existants sans rapport avec cette fonctionnalité.
+
+### Swipes Premium, historique Explorer et animations — 08/12/2026
+
+- Swipes : migration 0147 rend les swipes Premium illimités côté serveur, tout en conservant leur journal pour l'historique. L'écran de profil affiche « ∞ »; les comptes gratuits gardent leur quota.
+- Explorer : l'historique assemble maintenant les swipes et les profils consultés, même quand la première source répond avec une liste vide.
+- Compliment et emojis : l'action utilise une icône étoile scintillante; les stickers déjà acceptés par le serveur ont de nouveaux mouvements.
+- Notifications : les catégories existantes couvrent messages, matchs, likes, visites, Premium, vérification, anniversaires, compliments et appels. Les notifications engageantes restent sous les préférences actuelles des membres.
+- À faire : anniversaire sur le profil actuellement affiché dans Mariage. Le serveur actuel ne signale les dates qu'entre matchs opt-in; il faut une fonction de vœu distincte et un chemin de notification contrôlé.
+- Vérifié : `git diff --check`. `flutter analyze` et `dart format` n'ont pas rendu de résultat et ont été interrompus après attente; migrations non appliquées au serveur distant, APK non reconstruite.
+
+### Accesso account e limite dei swipes — 08/12/2026
+
+- Mariage: bouton de retour replace entre Passer (X) et Aimer.
+- Quota Gratuit: fenêtre modale fermable avec Premium, publicité récompensée si disponible, ou attente du renouvellement après huit heures. La fermeture ne débloque pas les swipes; chaque tentative refusée rouvre la fenêtre. Le passage attend désormais l'acceptation du serveur avant de retirer la carte.
+- Comptes: la session est fermée pour les statuts suspendu, banni ou supprimé; contrôle à la reprise et toutes les minutes. La migration 0148 refuse aussi la connexion PIN pour ces statuts.
+- Suppression des comptes hors admin: non effectuée; absence d'accès Auth Admin/service_role pour lister les comptes et identifier l'admin à préserver. L'écriture sur `zaya-production` avait été bloquée par la revue automatique.
+- Vérifié: génération du paquet SQL 0147-0148 et `git diff --check`. Analyse Flutter, tests, migration distante, compilation et installation APK non vérifiés.

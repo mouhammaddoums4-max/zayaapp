@@ -11,7 +11,12 @@ import 'rewarded_ads.dart';
 /// chaque publicité ; le crédit n'arrive qu'après la vérification de Google côté serveur.
 class RewardedAdButton extends StatefulWidget {
   const RewardedAdButton(
-      {super.key, required this.reward, required this.onCredited, this.service, this.padding = EdgeInsets.zero});
+      {super.key,
+      required this.reward,
+      required this.onCredited,
+      this.service,
+      this.padding = EdgeInsets.zero,
+      this.showUnavailable = false});
 
   /// Code de reward_configurations : extra_swipes | boost_credit.
   final String reward;
@@ -22,6 +27,7 @@ class RewardedAdButton extends StatefulWidget {
 
   /// Marge autour du bouton, seulement quand il est affiché.
   final EdgeInsetsGeometry padding;
+  final bool showUnavailable;
 
   @override
   State<RewardedAdButton> createState() => _RewardedAdButtonState();
@@ -92,8 +98,18 @@ class _RewardedAdButtonState extends State<RewardedAdButton> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_offer.available) return const SizedBox.shrink();
+    if (!_offer.available && !widget.showUnavailable) return const SizedBox.shrink();
     final s = context.s;
+    if (!_offer.available) {
+      return Padding(
+        padding: widget.padding,
+        child: OutlinedButton.icon(
+          onPressed: null,
+          icon: const Icon(Icons.ondemand_video, size: 20),
+          label: Text(s.rewardedUnavailable),
+        ),
+      );
+    }
     final lang = LanguageScope.maybeOf(context)?.language.code ?? 'fr';
     return Padding(
       padding: widget.padding,

@@ -38,6 +38,7 @@ Future<void> applyLikeResult(BuildContext context, DiscoveryProfile profile, Lik
     case LikeStatus.blocked:
       return;
     case LikeStatus.quotaReached:
+      session.feed.setRemaining(0);
       await showQuotaSheet(context, result.resetsAt);
     case LikeStatus.alreadyLiked:
       session.feed.remove(profile.id);
@@ -237,5 +238,13 @@ Future<String?> composeFlowerCompliment(BuildContext context) async {
 /// Quota de swipes atteint : écran plein avec le compte à rebours jusqu'à la reprise et l'accès à Premium.
 Future<void> showQuotaSheet(BuildContext context, DateTime? resetsAt) {
   final reprise = resetsAt ?? DateTime.now().add(const Duration(hours: 8));
-  return Navigator.of(context).push<void>(zRoute<void>(SwipeLimitScreen(resetsAt: reprise)));
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    backgroundColor: ZColors.bg,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+    builder: (_) => FractionallySizedBox(heightFactor: 0.9, child: SwipeLimitScreen(resetsAt: reprise, modal: true)),
+  );
 }

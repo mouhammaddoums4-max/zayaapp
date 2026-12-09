@@ -209,15 +209,15 @@ class _LikesLeftCardState extends State<LikesLeftCard> {
     if (quota == null) return const SizedBox.shrink();
     final reset = quota.resetsAt.toLocal();
     final time = '${reset.hour.toString().padLeft(2, '0')}:${reset.minute.toString().padLeft(2, '0')}';
-    final exhausted = quota.remaining <= 0;
-    final ratio = quota.limit <= 0 ? 0.0 : (quota.remaining / quota.limit).clamp(0.0, 1.0);
+    final exhausted = !quota.unlimited && quota.remaining <= 0;
+    final ratio = quota.unlimited ? 1.0 : (quota.limit <= 0 ? 0.0 : (quota.remaining / quota.limit).clamp(0.0, 1.0));
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
       decoration: BoxDecoration(color: ZColors.surface, borderRadius: BorderRadius.circular(22)),
       child: Row(
         children: [
           Semantics(
-            label: '${quota.remaining} / ${quota.limit}',
+            label: quota.unlimited ? 'Swipes illimités' : '${quota.remaining} / ${quota.limit}',
             excludeSemantics: true,
             child: SizedBox(
               width: 64,
@@ -242,7 +242,7 @@ class _LikesLeftCardState extends State<LikesLeftCard> {
                     ),
                   ),
                   Text(
-                    '${quota.remaining}',
+                    quota.unlimited ? '∞' : '${quota.remaining}',
                     style: GoogleFonts.sora(
                       fontSize: 20,
                       fontWeight: FontWeight.w700,
@@ -265,7 +265,9 @@ class _LikesLeftCardState extends State<LikesLeftCard> {
                 const SizedBox(height: 2),
                 // La fin de période n'a de sens qu'une fois la période commencée (premier swipe).
                 Text(
-                  quota.remaining < quota.limit
+                  quota.unlimited
+                      ? 'Illimités'
+                      : quota.remaining < quota.limit
                       ? '${quota.remaining} / ${quota.limit} · ${s.likesRenewAt(time)}'
                       : '${quota.remaining} / ${quota.limit}',
                   style: GoogleFonts.inter(fontSize: 12.8, color: ZColors.muted, height: 1.35),

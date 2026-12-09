@@ -13,8 +13,9 @@ import '../premium/premium_screens.dart';
 /// Écran affiché quand le membre a utilisé ses swipes de la période (migration 0016 : 50 toutes les 8 h pour un
 /// compte Gratuit). Compte à rebours réel jusqu'à la reprise (pas une offre limitée dans le temps) et accès à Premium.
 class SwipeLimitScreen extends StatefulWidget {
-  const SwipeLimitScreen({super.key, required this.resetsAt});
+  const SwipeLimitScreen({super.key, required this.resetsAt, this.modal = false});
   final DateTime resetsAt;
+  final bool modal;
 
   @override
   State<SwipeLimitScreen> createState() => _SwipeLimitScreenState();
@@ -42,19 +43,30 @@ class _SwipeLimitScreenState extends State<SwipeLimitScreen> {
     final h = secondes ~/ 3600, m = (secondes % 3600) ~/ 60, s = secondes % 60;
     final local = widget.resetsAt.toLocal();
 
-    return Scaffold(
-      backgroundColor: ZColors.bg,
-      appBar: AppBar(
-        backgroundColor: ZColors.bg,
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          tooltip: 'Fermer',
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-      ),
-      body: SafeArea(
-        top: false,
-        child: ListView(padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), children: [
+    final content = Column(
+      children: [
+        if (widget.modal)
+          Align(
+            alignment: Alignment.centerRight,
+            child: IconButton(
+              icon: const Icon(Icons.close),
+              tooltip: 'Fermer',
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+          )
+        else
+          AppBar(
+            backgroundColor: ZColors.bg,
+            leading: IconButton(
+              icon: const Icon(Icons.close),
+              tooltip: 'Fermer',
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+          ),
+        Expanded(
+          child: SafeArea(
+            top: false,
+            child: ListView(padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), children: [
           const Center(
             child: CircleAvatar(
               radius: 40,
@@ -98,6 +110,7 @@ class _SwipeLimitScreenState extends State<SwipeLimitScreen> {
             // le serveur la propose ; crédit après vérification de Google, puis retour immédiat à la découverte.
             RewardedAdButton(
               reward: 'extra_swipes',
+              showUnavailable: true,
               padding: const EdgeInsets.only(bottom: 14),
               onCredited: (_) {
                 Session.read(context).feed.load();
@@ -119,7 +132,7 @@ class _SwipeLimitScreenState extends State<SwipeLimitScreen> {
                 ]),
                 const SizedBox(height: 6),
                 Text(
-                  'Avec ZAYA Premium, vous disposez de beaucoup plus de swipes par période, '
+                  'Avec ZAYA Premium, vous disposez de swipes illimités, '
                   'vous voyez qui vous a aimé et vous pouvez faire revenir plusieurs profils passés.',
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
@@ -134,8 +147,13 @@ class _SwipeLimitScreenState extends State<SwipeLimitScreen> {
             const SizedBox(height: 10),
             TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Revenir plus tard')),
           ],
-        ]),
-      ),
+            ]),
+          ),
+        ),
+      ],
     );
+    return widget.modal
+        ? Material(color: ZColors.bg, child: ClipRRect(borderRadius: BorderRadius.circular(28), child: content))
+        : Scaffold(backgroundColor: ZColors.bg, body: content);
   }
 }

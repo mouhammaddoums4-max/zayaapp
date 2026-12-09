@@ -8,7 +8,7 @@ import '../../core/theme.dart';
 
 /// Mouvement d'un sticker : joué UNE fois à l'arrivée du message (ou à l'appui), puis le sticker reste immobile.
 /// Les anciennes animations tournaient en boucle et faisaient « trembler » la conversation.
-enum StickerMotion { pulse, wiggle, squeeze, spin, hop, sway, flicker, wave }
+enum StickerMotion { pulse, wiggle, squeeze, spin, hop, sway, flicker, wave, sparkle, bounce }
 
 /// Sticker ZAYA : dessin original (emoji en grand, légende éventuelle), aucune image tierce.
 class ZSticker {
@@ -40,11 +40,11 @@ const zayaStickers = <ZSticker>[
   ZSticker('z_bonne_nuit', '🌙', caption: 'Bonne nuit', motion: StickerMotion.sway),
   ZSticker('z_merci', '🙏', caption: 'Merci !', motion: StickerMotion.hop),
   ZSticker('z_inchallah', '🤲', caption: 'Inch’Allah', motion: StickerMotion.hop),
-  ZSticker('z_machallah', '✨', caption: 'Machallah', motion: StickerMotion.flicker),
+  ZSticker('z_machallah', '✨', caption: 'Machallah', motion: StickerMotion.sparkle),
   ZSticker('z_pense_a_toi', '💭', caption: 'Je pense à toi'),
   ZSticker('z_avec_plaisir', '😊', caption: 'Avec plaisir'),
   ZSticker('z_daccord', '👌', caption: 'D’accord', motion: StickerMotion.hop),
-  ZSticker('z_bravo', '👏', caption: 'Bravo !', motion: StickerMotion.squeeze),
+  ZSticker('z_bravo', '👏', caption: 'Bravo !', motion: StickerMotion.bounce),
   ZSticker('z_trop_drole', '🤣', caption: 'Trop drôle', motion: StickerMotion.wiggle),
   ZSticker('z_timide', '🙈', caption: 'Je suis timide', motion: StickerMotion.wiggle),
   ZSticker('z_cafe', '☕', caption: 'Un café ?', motion: StickerMotion.hop),
@@ -223,6 +223,12 @@ class _StickerViewState extends State<StickerView> with SingleTickerProviderStat
         m = Matrix4.rotationZ(Curves.easeOutCubic.transform(t) * 2 * math.pi);
       case StickerMotion.hop:
         m = Matrix4.translationValues(0, -(math.sin(wave * 2).abs()) * 0.14 * s * damp, 0);
+      case StickerMotion.sparkle:
+        final k = 1 + 0.17 * math.sin(wave * 3) * damp;
+        m = Matrix4.rotationZ(0.12 * math.sin(wave * 2) * damp)..scale(k, 2 - k, 1);
+      case StickerMotion.bounce:
+        final k = 1 + 0.13 * math.sin(wave * 2) * damp;
+        m = Matrix4.translationValues(0, -0.08 * s * math.sin(wave * 2).abs() * damp, 0)..scale(k, k, 1);
     }
     return Transform.scale(
       scale: entry,
