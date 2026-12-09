@@ -513,6 +513,10 @@ abstract class ZStrings {
   String notifBirthday(int count);
   String get notifBirthdayWish;
   String notifBirthdayFrom(String name);
+  String get birthdayWishAction;
+  String get birthdayWishedShort;
+  String get birthdayAlreadyWished;
+  String birthdayWishSent(String name);
   String get matchSlotsFullTitle;
   String matchSlotsFullBody(int active, int max);
   String get matchSlotsFullBodyPlain;

@@ -1158,6 +1158,14 @@ class ZStringsFr extends ZStrings {
   @override
   String notifBirthdayFrom(String name) => '🎂 $name vous souhaite un joyeux anniversaire.';
   @override
+  String get birthdayWishAction => 'Souhaiter';
+  @override
+  String get birthdayWishedShort => 'Souhaité';
+  @override
+  String get birthdayAlreadyWished => 'Vous avez déjà souhaité son anniversaire cette année.';
+  @override
+  String birthdayWishSent(String name) => 'Joyeux anniversaire envoyé à $name 🎂';
+  @override
   String get matchSlotsFullTitle => 'Emplacements occupés';
   @override
   String matchSlotsFullBody(int active, int max) =>

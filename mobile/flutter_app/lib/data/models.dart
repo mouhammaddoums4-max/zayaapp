@@ -765,6 +765,8 @@ class ProfileDetail {
     this.marriageIntentionNote,
     this.isPhoneVerified = false,
     this.matched = false,
+    this.isBirthday = false,
+    this.birthdayWished = false,
     this.photos = const <ProfilePhoto>[],
   });
 
@@ -781,6 +783,12 @@ class ProfileDetail {
   final String? marriageIntentionNote;
   final bool isPhoneVerified;
   final bool matched;
+
+  /// C'est l'anniversaire de cette personne aujourd'hui (et elle partage sa date) : on peut lui souhaiter (0154).
+  final bool isBirthday;
+
+  /// Le membre courant lui a déjà souhaité son anniversaire cette année (un souhait par an, 0152).
+  final bool birthdayWished;
   final List<ProfilePhoto> photos;
 
   /// Photos privées, ni nettes ni floutées pour ce visiteur.
@@ -833,6 +841,8 @@ class ProfileDetail {
       marriageIntentionNote: j['marriage_intention_note'] as String?,
       isPhoneVerified: j['is_phone_verified'] == true,
       matched: j['matched'] == true,
+      isBirthday: j['is_birthday'] == true,
+      birthdayWished: j['birthday_wished'] == true,
       photos: photos,
     );
   }

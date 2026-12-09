@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app.dart';
+import '../../core/l10n/l10n.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -47,6 +48,8 @@ class _ProfileDetailScreenState extends State<ProfileDetailScreen> {
   ProfileDetail? _detail;
   String? _error;
   int _photoIndex = 0;
+  bool _birthdayWishedLocally = false;
+  bool _birthdayWishing = false;
 
   @override
   void initState() {
@@ -72,6 +75,27 @@ class _ProfileDetailScreenState extends State<ProfileDetailScreen> {
       }
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
+    }
+  }
+
+  /// Souhaite un joyeux anniversaire à cette personne (sans match requis, une fois par an, 0152/0154).
+  Future<void> _wishBirthday(String name) async {
+    if (_birthdayWishing || _detail!.birthdayWished || _birthdayWishedLocally) return;
+    setState(() => _birthdayWishing = true);
+    final repo = Session.read(context).repo;
+    final s = context.s;
+    try {
+      final sent = await repo.sendBirthdayWish(_detail!.base.id);
+      if (!mounted) return;
+      setState(() {
+        _birthdayWishedLocally = true;
+        _birthdayWishing = false;
+      });
+      showZayaSnack(context, sent ? s.birthdayWishSent(name) : s.birthdayAlreadyWished);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _birthdayWishing = false);
+      showZayaSnack(context, friendlyError(e), error: true);
     }
   }
 
@@ -181,6 +205,13 @@ class _ProfileDetailScreenState extends State<ProfileDetailScreen> {
                       child: ProfileNameAge(name: name, age: base?.age, size: 30),
                     ),
                     if (base?.isVerified ?? false) ...[const SizedBox(width: 8), const VerifiedBadge(size: 24)],
+                    if (_detail?.isBirthday ?? false) ...[
+                      const SizedBox(width: 8),
+                      _BirthdayWishChip(
+                        wished: _detail!.birthdayWished || _birthdayWishedLocally,
+                        onWish: () => _wishBirthday(name),
+                      ),
+                    ],
                   ],
                 ),
                 if (base != null) ProfileCoverLines(profile: base),
@@ -339,6 +370,44 @@ class _RoundIconButton extends StatelessWidget {
       onPressed: onTap,
     ),
   );
+}
+
+/// Pastille d'anniversaire sur la fiche (menu Mariage) : un gâteau sur la photo de couverture, tappable pour
+/// souhaiter un joyeux anniversaire. Grisée et marquée d'un ✓ quand le souhait a déjà été envoyé cette année.
+class _BirthdayWishChip extends StatelessWidget {
+  const _BirthdayWishChip({required this.wished, required this.onWish});
+  final bool wished;
+  final VoidCallback onWish;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.s;
+    return Tooltip(
+      message: wished ? s.birthdayAlreadyWished : s.birthdayWishAction,
+      child: Material(
+        color: wished ? Colors.white.withValues(alpha: 0.22) : ZColors.brand,
+        shape: const StadiumBorder(),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: wished ? null : onWish,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(wished ? Icons.check_rounded : Icons.cake_rounded, color: Colors.white, size: 18),
+                const SizedBox(width: 6),
+                Text(
+                  wished ? s.birthdayWishedShort : s.birthdayWishAction,
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Barre d'actions en bas de la fiche : passer ou aimer, avec les mêmes boutons animés que la carte.
