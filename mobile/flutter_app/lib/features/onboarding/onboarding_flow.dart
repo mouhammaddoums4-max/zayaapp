@@ -258,6 +258,32 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     return empty ? 'Passer cette étape' : 'Continuer';
   }
 
+  /// Étapes facultatives situées avant la vérification du téléphone : on peut toutes les passer d'un coup pour
+  /// une inscription rapide, et compléter son profil plus tard.
+  static const _skippableOptional = {
+    _Step.marital,
+    _Step.nationality,
+    _Step.profession,
+    _Step.education,
+    _Step.children,
+    _Step.confession,
+    _Step.discovery,
+    _Step.bio,
+  };
+
+  bool get _canSkipOptional => _skippableOptional.contains(_step);
+
+  /// Raccourci « Compléter plus tard » : saute directement à l'étape téléphone (obligatoire), sans effacer ce
+  /// qui a déjà été renseigné. Le reste du profil se complète après l'inscription.
+  void _skipOptional() {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _forward = true;
+      _d.step = _Step.phone.index;
+    });
+    _persist();
+  }
+
   void _next() {
     FocusScope.of(context).unfocus();
     if (_isLast) {
@@ -390,7 +416,19 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
               if (showButton)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-                  child: GradientButton(label: _buttonLabel, busy: _saving, onPressed: _canContinue ? _next : null),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      GradientButton(label: _buttonLabel, busy: _saving, onPressed: _canContinue ? _next : null),
+                      if (_canSkipOptional && !_saving)
+                        TextButton.icon(
+                          onPressed: _skipOptional,
+                          style: TextButton.styleFrom(foregroundColor: ZColors.muted),
+                          icon: const Icon(Icons.fast_forward_rounded, size: 18),
+                          label: const Text('Compléter plus tard'),
+                        ),
+                    ],
+                  ),
                 ),
             ],
           ),

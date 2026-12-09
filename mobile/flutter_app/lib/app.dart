@@ -98,6 +98,12 @@ class Session extends ChangeNotifier {
 
   MyProfile? me;
   bool loading = true;
+
+  /// Vrai quand le dernier chargement du profil a échoué alors que la session locale est toujours valide
+  /// (réseau coupé). On ne déconnecte PAS : la session reste active, un état « hors ligne » non bloquant est
+  /// affiché, et tout se resynchronise au retour du réseau. Faux dès qu'un chargement réussit.
+  bool offline = false;
+
   int likesBadge = 0;
   int unreadBadge = 0;
   int unreadNotificationsBadge = 0;
@@ -185,6 +191,7 @@ class Session extends ChangeNotifier {
         }
       }
       me = loaded;
+      offline = false;
       if (loaded != null && const {'banned', 'deleted', 'suspended'}.contains(loaded.status)) {
         pausePresence();
         _stopSignals();
@@ -195,7 +202,16 @@ class Session extends ChangeNotifier {
         }
       }
     } catch (_) {
-      me = null;
+      // Échec du chargement : si la session locale est toujours présente, c'est presque toujours le réseau.
+      // On NE déconnecte PAS l'utilisateur (demande du propriétaire) : on garde le profil déjà connu s'il y en
+      // a un, et on bascule en état « hors ligne », résorbé au prochain chargement réussi.
+      if (repo.isSignedIn) {
+        offline = true;
+        debugPrint('[réseau] profil indisponible, maintien de la session hors ligne (me=${me != null ? 'connu' : 'inconnu'})');
+      } else {
+        me = null;
+        offline = false;
+      }
     }
     notifyListeners();
   }
@@ -638,7 +654,8 @@ class _RootGateState extends State<_RootGate> with WidgetsBindingObserver {
     });
   }
 
-  static bool _fullScreen(Widget? page) => page is WelcomeScreen || page is _ReturningMemberLoading;
+  static bool _fullScreen(Widget? page) =>
+      page is WelcomeScreen || page is _ReturningMemberLoading || page is _OfflineReconnectScreen;
 
   @override
   Widget build(BuildContext context) {
@@ -653,7 +670,11 @@ class _RootGateState extends State<_RootGate> with WidgetsBindingObserver {
     } else {
       final me = session.me;
       if (me == null) {
-        page = const WelcomeScreen();
+        // Session locale valide mais profil injoignable (réseau) : on ne renvoie PAS vers l'accueil/connexion ;
+        // un écran de reconnexion garde la session et réessaie dès que le réseau revient.
+        page = (session.offline && session.repo.isSignedIn)
+            ? const _OfflineReconnectScreen()
+            : const WelcomeScreen();
       } else if (me.status == 'draft' && me.verificationStatus != 'not_requested') {
         page = const VerificationScreen(requiredAtSignup: true);
       } else if (me.status == 'draft') {
@@ -684,7 +705,7 @@ class _RootGateState extends State<_RootGate> with WidgetsBindingObserver {
     }
     // Fondu enchaîné : l'ancien écran s'efface d'abord, le nouveau n'apparaît qu'ensuite, une fois les marges du
     // téléphone stabilisées. Plus de décalage visible à l'ouverture.
-    return AnimatedSwitcher(
+    final switcher = AnimatedSwitcher(
       duration: ZMotion.of(context, const Duration(milliseconds: 360)),
       transitionBuilder: (child, animation) => FadeTransition(
         opacity: CurvedAnimation(
@@ -694,6 +715,15 @@ class _RootGateState extends State<_RootGate> with WidgetsBindingObserver {
         child: child,
       ),
       child: KeyedSubtree(key: ValueKey<Type>(visible.runtimeType), child: visible),
+    );
+    // Profil déjà connu mais réseau coupé : un bandeau « hors ligne » flotte au-dessus, sans rien bloquer ni
+    // décaler. Il disparaît dès que la connexion revient (voir Session.offline).
+    if (!session.offline || session.me == null || _fullScreen(page)) return switcher;
+    return Stack(
+      children: [
+        Positioned.fill(child: switcher),
+        const Positioned(top: 0, left: 0, right: 0, child: _OfflineBanner()),
+      ],
     );
   }
 }
@@ -809,6 +839,132 @@ class _ZayaSplashState extends State<ZayaSplash> with SingleTickerProviderStateM
     );
   }
 }
+/// Session locale valide mais profil injoignable (réseau coupé au lancement). On garde la session : cet écran
+/// réessaie seul à intervalles réguliers et dès que l'application revient au premier plan. Dès qu'un chargement
+/// réussit, Session.me se remplit et l'écran racine bascule vers l'accueil, sans jamais repasser par la connexion.
+class _OfflineReconnectScreen extends StatefulWidget {
+  const _OfflineReconnectScreen();
+
+  @override
+  State<_OfflineReconnectScreen> createState() => _OfflineReconnectScreenState();
+}
+
+class _OfflineReconnectScreenState extends State<_OfflineReconnectScreen> with WidgetsBindingObserver {
+  Timer? _retry;
+  bool _trying = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _retry = Timer.periodic(const Duration(seconds: 6), (_) => _attempt());
+  }
+
+  @override
+  void dispose() {
+    _retry?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _attempt();
+  }
+
+  Future<void> _attempt() async {
+    if (_trying || !mounted) return;
+    _trying = true;
+    try {
+      await Session.read(context).refresh();
+    } catch (_) {
+      // Toujours hors ligne : l'écran reste, le prochain essai suit.
+    } finally {
+      _trying = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: ZColors.bg,
+    body: SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Spacer(),
+            const ZayaLogo(size: 72, variant: ZayaLogoVariant.pinkHeart),
+            const SizedBox(height: 24),
+            const Icon(Icons.wifi_off_rounded, size: 30, color: ZColors.muted),
+            const SizedBox(height: 14),
+            Text(
+              'Vous êtes hors ligne',
+              style: GoogleFonts.sora(fontSize: 20, fontWeight: FontWeight.w700, color: ZColors.ink),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Votre session reste active. Dès que la connexion revient, tout se recharge automatiquement — '
+              'inutile de vous reconnecter.',
+              style: GoogleFonts.inter(fontSize: 14, height: 1.45, color: ZColors.muted),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 26),
+            SizedBox(
+              width: 200,
+              child: FilledButton.icon(
+                onPressed: _attempt,
+                style: FilledButton.styleFrom(backgroundColor: ZColors.brand, foregroundColor: Colors.white),
+                icon: const Icon(Icons.refresh_rounded, size: 20),
+                label: const Text('Réessayer'),
+              ),
+            ),
+            const Spacer(),
+            TextButton(
+              onPressed: () => Session.read(context).signOut(),
+              child: Text('Se déconnecter', style: GoogleFonts.inter(color: ZColors.muted)),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Bandeau « hors ligne » non bloquant, posé en haut de l'écran sans décaler le contenu : informe sans gêner.
+class _OfflineBanner extends StatelessWidget {
+  const _OfflineBanner();
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    bottom: false,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      child: Material(
+        color: ZColors.ink.withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(99),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.wifi_off_rounded, size: 16, color: Colors.white),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  'Hors ligne — reconnexion automatique…',
+                  style: GoogleFonts.inter(fontSize: 12.5, fontWeight: FontWeight.w600, color: Colors.white),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /// Compte suspendu ou banni : explication claire, recours possible, déconnexion.
 class _RestrictedAccount extends StatelessWidget {
   const _RestrictedAccount({required this.status});

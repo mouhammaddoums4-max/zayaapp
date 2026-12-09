@@ -65,6 +65,24 @@ class ZayaLogo extends StatelessWidget {
   }
 }
 
+/// Petite icône représentative d'un centre d'intérêt (`interestOptions`). Style simple et cohérent, pour
+/// rendre la sélection plus visuelle sans alourdir l'écran. Icône générique par défaut si l'intérêt est inconnu.
+IconData interestIcon(String interest) => switch (interest) {
+  'Famille' => Icons.family_restroom_rounded,
+  'Lecture' => Icons.menu_book_rounded,
+  'Cuisine' => Icons.restaurant_rounded,
+  'Sport' => Icons.fitness_center_rounded,
+  'Voyages' => Icons.flight_takeoff_rounded,
+  'Entrepreneuriat' => Icons.lightbulb_rounded,
+  'Éducation' => Icons.school_rounded,
+  'Bénévolat' => Icons.volunteer_activism_rounded,
+  'Musique' => Icons.music_note_rounded,
+  'Traditions' => Icons.diversity_3_rounded,
+  'Technologie' => Icons.memory_rounded,
+  'Nature' => Icons.park_rounded,
+  _ => Icons.interests_rounded,
+};
+
 /// Point vert « en ligne » (0070) : affiché seulement si la personne l'autorise, et moi aussi.
 class OnlineDot extends StatelessWidget {
   const OnlineDot({super.key, this.size = 14});

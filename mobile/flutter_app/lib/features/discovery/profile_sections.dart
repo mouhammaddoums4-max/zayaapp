@@ -474,7 +474,7 @@ class ProfileInfoSections extends StatelessWidget {
         _InfoBox(
           icon: Icons.interests_outlined,
           title: 'Centres d’intérêt',
-          child: Wrap(spacing: 8, runSpacing: 8, children: [for (final i in base.interests) ZTag(i)]),
+          child: Wrap(spacing: 8, runSpacing: 8, children: [for (final i in base.interests) ZTag(i, icon: interestIcon(i))]),
         ),
       );
     }

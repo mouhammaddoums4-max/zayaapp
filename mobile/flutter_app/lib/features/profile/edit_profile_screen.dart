@@ -153,10 +153,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               Wrap(spacing: 8, runSpacing: 4, children: [
                 for (final interest in interestOptions)
                   FilterChip(
+                    avatar: Icon(
+                      interestIcon(interest),
+                      size: 18,
+                      color: _interests.contains(interest) ? ZColors.primaryDark : ZColors.muted,
+                    ),
                     label: Text(interest),
                     selected: _interests.contains(interest),
+                    showCheckmark: false,
                     selectedColor: ZColors.primarySoft,
-                    checkmarkColor: ZColors.primaryDark,
                     onSelected: (on) {
                       if (on && _interests.length >= _maxInterests) {
                         showZayaSnack(context, 'Vous pouvez choisir jusqu’à $_maxInterests centres d’intérêt.');
