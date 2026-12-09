@@ -661,6 +661,9 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
         return LikeResult(LikeStatus.matched, matchId: r['match_id'] as String);
       case 'quota_reached':
         return LikeResult(LikeStatus.quotaReached, resetsAt: DateTime.parse(r['resets_at'] as String));
+      case 'match_quota_reached':
+        return LikeResult(LikeStatus.matchQuotaReached,
+            activeMatches: (r['active'] as num?)?.toInt(), maxMatches: (r['max'] as num?)?.toInt());
       case 'already_liked':
         return const LikeResult(LikeStatus.alreadyLiked);
       default:

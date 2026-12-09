@@ -227,6 +227,9 @@ class _ForYouTabState extends State<ForYouTab> with AutomaticKeepAliveClientMixi
       case LikeStatus.quotaReached:
         await showQuotaSheet(context, result.resetsAt);
         return;
+      case LikeStatus.matchQuotaReached:
+        await showMatchSlotsFullSheet(context, result.activeMatches, result.maxMatches);
+        return;
       case LikeStatus.alreadyLiked:
         showZayaSnack(context, context.s.exploreComplimentAlreadySent(profile.displayName));
         await _reload();

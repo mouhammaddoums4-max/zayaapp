@@ -1141,6 +1141,18 @@ class ZStringsEn extends ZStrings {
   @override
   String get notifBirthdayWish => '🎂 Happy birthday! The whole ZAYA team wishes you a wonderful day.';
   @override
+  String get matchSlotsFullTitle => 'Your matches are full';
+  @override
+  String matchSlotsFullBody(int active, int max) =>
+      'You already have $active active matches out of $max. To meet more people, free up a spot by ending a match from Messages.';
+  @override
+  String get matchSlotsFullBodyPlain =>
+      'All your match spots are taken. Free up a spot from Messages to meet more people.';
+  @override
+  String get matchSlotsFullPremium => 'More matches with Premium';
+  @override
+  String get matchSlotsManage => 'Manage my matches';
+  @override
   String get callVideoUnavailable => 'Could not enable video. Check camera permission and try again.';
   @override
   String get callMicrophoneUnavailable => 'Could not change the microphone. Check its permission and try again.';
