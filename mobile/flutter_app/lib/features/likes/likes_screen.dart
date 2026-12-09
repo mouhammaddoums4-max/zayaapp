@@ -40,6 +40,9 @@ class LikesScreen extends StatefulWidget {
 
 class _LikesScreenState extends State<LikesScreen> {
   late Future<_LikesData> _future = _load();
+  // Dernières données chargées : gardées affichées pendant un rechargement (retour d'un profil) pour ne pas
+  // refaire clignoter la liste vers le squelette.
+  _LikesData? _last;
 
   Future<_LikesData> _load() async {
     final session = Session.read(context);
@@ -55,7 +58,9 @@ class _LikesScreenState extends State<LikesScreen> {
     if (premium && count > 0) profiles = await session.repo.receivedInterests();
     final flowerIds = flowers.map((profile) => profile.id).toSet();
     profiles = profiles.where((profile) => !flowerIds.contains(profile.id)).toList();
-    return _LikesData(count: count, premium: premium, profiles: profiles, flowers: flowers);
+    final data = _LikesData(count: count, premium: premium, profiles: profiles, flowers: flowers);
+    _last = data;
+    return data;
   }
 
   void _reload() => setState(() {
@@ -81,22 +86,24 @@ class _LikesScreenState extends State<LikesScreen> {
     return FutureBuilder<_LikesData>(
       future: _future,
       builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
+        // On garde la dernière liste affichée pendant un rechargement : le squelette n'apparaît qu'au tout premier
+        // chargement, et l'erreur seulement s'il n'y a rien à montrer.
+        final data = snapshot.data ?? _last;
+        if (data == null) {
+          if (snapshot.hasError) {
+            return EmptyState(
+              icon: Icons.wifi_off,
+              title: 'Connexion interrompue',
+              message: 'Impossible de charger vos likes.',
+              action: FilledButton(onPressed: _reload, child: const Text('Réessayer')),
+            );
+          }
           return GridView.builder(
             padding: const EdgeInsets.all(16),
             physics: const NeverScrollableScrollPhysics(),
             gridDelegate: _gridDelegate,
             itemCount: 4,
             itemBuilder: (_, __) => const Skeleton(radius: 20),
-          );
-        }
-        final data = snapshot.data;
-        if (snapshot.hasError || data == null) {
-          return EmptyState(
-            icon: Icons.wifi_off,
-            title: 'Connexion interrompue',
-            message: 'Impossible de charger vos likes.',
-            action: FilledButton(onPressed: _reload, child: const Text('Réessayer')),
           );
         }
         if (data.count == 0 && data.flowers.isEmpty) {
@@ -269,10 +276,18 @@ class SentLikesTab extends StatefulWidget {
 }
 
 class _SentLikesState extends State<SentLikesTab> {
-  late Future<List<DiscoveryProfile>> _future = Session.read(context).repo.sentInterests();
+  late Future<List<DiscoveryProfile>> _future = _load();
+  // Dernière liste chargée, gardée affichée pendant un rechargement (retour d'un profil) : pas de clignotement.
+  List<DiscoveryProfile>? _last;
+
+  Future<List<DiscoveryProfile>> _load() async {
+    final profiles = await Session.read(context).repo.sentInterests();
+    _last = profiles;
+    return profiles;
+  }
 
   void _reload() => setState(() {
-        _future = Session.read(context).repo.sentInterests();
+        _future = _load();
       });
 
   @override
@@ -280,22 +295,22 @@ class _SentLikesState extends State<SentLikesTab> {
     return FutureBuilder<List<DiscoveryProfile>>(
       future: _future,
       builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
+        final profiles = snapshot.data ?? _last;
+        if (profiles == null) {
+          if (snapshot.hasError) {
+            return EmptyState(
+              icon: Icons.wifi_off,
+              title: 'Connexion interrompue',
+              message: 'Impossible de charger vos likes envoyés.',
+              action: FilledButton(onPressed: _reload, child: const Text('Réessayer')),
+            );
+          }
           return GridView.builder(
             padding: const EdgeInsets.all(16),
             physics: const NeverScrollableScrollPhysics(),
             gridDelegate: _gridDelegate,
             itemCount: 4,
             itemBuilder: (_, __) => const Skeleton(radius: 20),
-          );
-        }
-        final profiles = snapshot.data;
-        if (snapshot.hasError || profiles == null) {
-          return EmptyState(
-            icon: Icons.wifi_off,
-            title: 'Connexion interrompue',
-            message: 'Impossible de charger vos likes envoyés.',
-            action: FilledButton(onPressed: _reload, child: const Text('Réessayer')),
           );
         }
         if (profiles.isEmpty) {

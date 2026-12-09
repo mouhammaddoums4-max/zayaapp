@@ -68,6 +68,9 @@ class _Donnees {
 
 class _ConversationsScreenState extends State<ConversationsScreen> {
   late Future<_Donnees> _future = _charger();
+  // Dernières données chargées : gardées affichées pendant un rechargement (retour d'une conversation, signal
+  // temps réel) pour que la liste ne retombe pas sur le squelette — plus de clignotement.
+  _Donnees? _last;
   final TextEditingController _search = TextEditingController();
   StreamSubscription<String>? _signals;
   String _query = '';
@@ -120,7 +123,9 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     final likesCount = await likesCountFuture;
     final receivedLikes = await receivedLikesFuture;
     final receivedFlowers = await receivedFlowersFuture;
-    return _Donnees(matches, places, demandes, online, likesCount, receivedLikes, receivedFlowers);
+    final donnees = _Donnees(matches, places, demandes, online, likesCount, receivedLikes, receivedFlowers);
+    _last = donnees;
+    return donnees;
   }
 
   Future<int> _loadLikesCount(ZayaRepository repo, int fallback) async {
@@ -296,8 +301,11 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         child: FutureBuilder<_Donnees>(
           future: _future,
           builder: (context, snapshot) {
+            // On garde les dernières données affichées pendant un rechargement : la liste ne retombe pas sur le
+            // squelette (plus de clignotement au retour d'une conversation ou à l'arrivée d'un signal temps réel).
+            final donnees = snapshot.data ?? _last;
             final talkIds = [
-              for (final m in snapshot.data?.matches ?? const <MatchSummary>[])
+              for (final m in donnees?.matches ?? const <MatchSummary>[])
                 if (m.lastAt != null) m.matchId,
             ];
             final header = AnimatedSwitcher(
@@ -322,7 +330,22 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                       },
                     ),
             );
-            if (snapshot.connectionState != ConnectionState.done) {
+            if (donnees == null) {
+              if (snapshot.hasError) {
+                return Column(
+                  children: [
+                    header,
+                    Expanded(
+                      child: EmptyState(
+                        icon: Icons.wifi_off,
+                        title: 'Connexion interrompue',
+                        message: 'Impossible de charger vos conversations.',
+                        action: FilledButton(onPressed: _reload, child: const Text('Réessayer')),
+                      ),
+                    ),
+                  ],
+                );
+              }
               return Column(
                 children: [
                   header,
@@ -330,23 +353,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 ],
               );
             }
-            final donnees = snapshot.data;
-            final items = donnees?.matches;
-            if (snapshot.hasError || donnees == null || items == null) {
-              return Column(
-                children: [
-                  header,
-                  Expanded(
-                    child: EmptyState(
-                      icon: Icons.wifi_off,
-                      title: 'Connexion interrompue',
-                      message: 'Impossible de charger vos conversations.',
-                      action: FilledButton(onPressed: _reload, child: const Text('Réessayer')),
-                    ),
-                  ),
-                ],
-              );
-            }
+            final items = donnees.matches;
             final matchCards = [for (final m in items) if (_matchesQuery(m.displayName)) m];
             final talks = [
               for (final m in items)
