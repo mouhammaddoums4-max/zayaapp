@@ -199,6 +199,8 @@ class Session extends ChangeNotifier {
     }
     final tasks = <Future<void>>[refreshBadges()];
     if (locationEnabled) tasks.add(feed.load());
+    // Livre sans attendre le souhait d'anniversaire ZAYA le jour J (le cron ne couvre pas les inscrits du jour).
+    tasks.add(repo.ensureMyBirthdayWish().catchError((_) {}));
     await Future.wait(tasks);
     unawaited(_warmPhotos(_photoWarmGeneration));
   }

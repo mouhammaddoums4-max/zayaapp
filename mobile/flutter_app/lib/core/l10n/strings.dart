@@ -512,6 +512,7 @@ abstract class ZStrings {
   String get notifCategoryCalls;
   String notifBirthday(int count);
   String get notifBirthdayWish;
+  String notifBirthdayFrom(String name);
   String get matchSlotsFullTitle;
   String matchSlotsFullBody(int active, int max);
   String get matchSlotsFullBodyPlain;
