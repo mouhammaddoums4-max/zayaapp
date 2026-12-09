@@ -1,0 +1,95 @@
+# Rapport d'assainissement du code — préparation bêta
+
+Session **zaya-app-e7**. Domaine : sections 7 et 10 A, B, D, E, F, G. Fichiers propres : `pubspec.yaml`,
+`assets/`, `android/`. Toute suppression dans `lib/` est annoncée d'abord au propriétaire du domaine.
+
+Point de restauration : étiquette Git `avant-nettoyage-2026-12-09` (sur `e00ff9b`). Étiquette de départ de la
+mission : `avant-audit-beta-2026-12-09`.
+
+Dernière mise à jour : **2026-12-09**.
+
+---
+
+## 1. Corrections effectuées (mes fichiers, vérifiées)
+
+### 1.1 Paquets Flutter inutilisés retirés de `pubspec.yaml`
+
+| Paquet retiré | Preuve d'inutilité |
+|---|---|
+| `file_picker: ^13.4.1` | `git grep` sur tous les `.dart` suivis : **0 référence**. L'envoi de médias en messagerie utilise `image_picker` (`features/chat/chat_screen.dart`). (Une branche expérimentale non fusionnée `.claude/worktrees/appels-ui` l'utilise encore, mais avec son propre `pubspec`.) |
+| `flutter_local_notifications: ^23.0.3` | `git grep` sur tous les `.dart` suivis : **0 référence**. L'affichage des notifications est assuré par le service Android natif (`ZayaFirebaseMessagingService` + `ZayaNotificationChannels` + `ZayaNotificationImages`, via `NotificationCompat`). Seule référence native : `GeneratedPluginRegistrant.java`, auto-généré et régénéré au `pub get`. |
+
+**Effet** : `flutter pub get` a retiré **13 dépendances** au total (les 2 directes + transitives :
+`file_picker_darwin/linux/web/platform_interface`, `windows_file_picker`,
+`flutter_local_notifications_linux/web/windows/platform_interface`, `timezone`). Le rapport « packages obsolètes »
+passe de **45 à 37**. `pubspec.lock` : **-104 lignes**.
+
+**Vérifié** : `flutter analyze lib/` → **121 problèmes, tous de niveau `info`** (aucune erreur, aucun avertissement).
+Le retrait n'a introduit **aucune** erreur de compilation.
+
+### 1.2 Manifeste Android — `<queries>` mortes retirées
+
+`android/app/src/main/AndroidManifest.xml` : suppression des requêtes d'intention `android.intent.action.TTS_SERVICE`
+et `android.speech.RecognitionService`. Ce sont des restes de l'écran **Destiny** vocal, retiré le 08/12/2026
+(décision **C33** : aucune synthèse ni reconnaissance vocale ; dépendances `flutter_tts`, `speech_to_text`,
+`model_viewer_plus` déjà supprimées). La requête `PROCESS_TEXT` (utilisée par le moteur Flutter) est conservée.
+
+---
+
+## 2. Anomalies trouvées hors de mon domaine (signalées, non corrigées par moi)
+
+Ces fichiers ne sont pas dans mon périmètre (`lib/`, `test/`). Signalés aux sessions concernées.
+
+| Fichier | Problème | Statut | À traiter par |
+|---|---|---|---|
+| `test/notifications_test.dart:122` | Assertion périmée : cherche le bouton « Tout marquer comme lu » **retiré volontairement** au commit `b4f381a`. Fait échouer le test (sinon 51/1). Régression de test, pas de l'appli. | ÉCHEC (préexistant) | interface / notifications (zaya-app-90) |
+| `test/app_flow_test.dart:153` | Référence `startSignUp` qui n'existe plus → erreur de compilation du test. | ÉCHEC (préexistant) | inscription (zaya-app-90) |
+| `test/_apercu/boutique_apercu_test.dart` | Non suivi par git ; référence la Boutique supprimée (décision C21 : `shop_screen.dart`, `ShopItem`, `ShopCatalog` n'existent plus). ~27 erreurs d'analyse. Artefact d'aperçu local. | À supprimer (fichier local) | propriétaire de l'aperçu |
+
+Lints `info` récurrents dans `lib/` (non bloquants, candidats à un passage groupé par la session interface) :
+`use_build_context_synchronously`, `prefer_const_constructors`, `unnecessary_underscores`.
+
+---
+
+## 3. Pistes identifiées, NON encore traitées (à vérifier avant action)
+
+- **`camera_android: 0.10.13`** épinglé en `direct main` : implémentation Android de `camera` (selfie de
+  vérification + ML Kit). Aucun import direct, mais retrait **risqué** (pourrait changer la version résolue de
+  l'implémentation de caméra). **Ne pas retirer sans test caméra dédié sur le téléphone.**
+- **Taille de l'APK (~96 Mo)** : dominée par les bibliothèques natives, pas par le code Dart. Répartition dans le
+  dernier APK :
+  - `libjingle_peerconnection_so.so` (WebRTC/LiveKit) : ~12 Mo arm64 + 16 Mo x86_64 + 7 Mo armeabi-v7a.
+  - `libface_detector_v2_jni.so` (ML Kit visage) : ~8,5 Mo arm64 + autres ABI.
+  - `libapp.so` (code Dart) : ~12,7 Mo. `libflutter.so` : ~11,3 Mo.
+  - `assets/models_bundled/` (modèles ML Kit visage, ~4 Mo).
+  - **Piste la plus efficace** : l'APK embarque **3 ABI** (arm64-v8a, armeabi-v7a, x86_64). Un `flutter build appbundle`
+    (AAB) pour le Play Store, ou des APK scindés par ABI (`--split-per-abi`), réduirait fortement la taille livrée à
+    chaque appareil. Le build de test actuel vise déjà `--target-platform android-arm64` (session APK). **Décision
+    de packaging à confirmer avec le propriétaire / la session de build (zaya-app-95).**
+  - Assets `.png` lourds dans `for_you/` et `illustrations/` (couple_roses 841 Ko, couple_romantique 763 Ko,
+    likes 657 Ko…) : conversion en WebP possible (gain estimé 50-70 % par image). À évaluer avec la session interface
+    (qualité visuelle, identité de marque à préserver).
+
+---
+
+## 4. Erreurs silencieuses (section 10 F) — audit en cours
+
+Première passe sur mes fichiers : `AndroidManifest.xml` utilise l'ID AdMob **de test** de Google par défaut (le vrai
+ID se passe au build via `-PadmobAppId`), publicités désactivées tant que `ads_admob_enabled = false` — **conforme**,
+aucun secret exposé. `allowBackup=false`, `networkSecurityConfig` et `dataExtractionRules` présents — bon pour la
+sécurité des sessions. Pas de clé ni de secret trouvé dans `android/` ni `pubspec.yaml`.
+
+Audit des try/catch muets et valeurs codées en dur dans `lib/` : à mener en coordination avec les sessions
+propriétaires (annonce préalable des fichiers).
+
+---
+
+## 5. Vérifications lancées
+
+- `flutter analyze` (arbre complet, baseline) : 148 problèmes, dont erreurs uniquement dans les 2 fichiers de test
+  cités en §2.
+- `flutter analyze lib/` après nettoyage : **121 problèmes, tous `info`**. Aucune régression.
+- `flutter pub get` après nettoyage : OK, 13 dépendances retirées.
+- `flutter test` (notifications, models, demo_repository, conversations) : 51 passés, 1 échec = l'assertion périmée
+  §2 (sans rapport avec mon changement).
+- `flutter build apk` : **non lancé** (réservé à zaya-app-95 ; un « partie terminée » lui est envoyé).
