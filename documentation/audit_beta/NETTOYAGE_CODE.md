@@ -56,19 +56,42 @@ Lints `info` récurrents dans `lib/` (non bloquants, candidats à un passage gro
 - **`camera_android: 0.10.13`** épinglé en `direct main` : implémentation Android de `camera` (selfie de
   vérification + ML Kit). Aucun import direct, mais retrait **risqué** (pourrait changer la version résolue de
   l'implémentation de caméra). **Ne pas retirer sans test caméra dédié sur le téléphone.**
-- **Taille de l'APK (~96 Mo)** : dominée par les bibliothèques natives, pas par le code Dart. Répartition dans le
-  dernier APK :
-  - `libjingle_peerconnection_so.so` (WebRTC/LiveKit) : ~12 Mo arm64 + 16 Mo x86_64 + 7 Mo armeabi-v7a.
-  - `libface_detector_v2_jni.so` (ML Kit visage) : ~8,5 Mo arm64 + autres ABI.
-  - `libapp.so` (code Dart) : ~12,7 Mo. `libflutter.so` : ~11,3 Mo.
-  - `assets/models_bundled/` (modèles ML Kit visage, ~4 Mo).
-  - **Piste la plus efficace** : l'APK embarque **3 ABI** (arm64-v8a, armeabi-v7a, x86_64). Un `flutter build appbundle`
-    (AAB) pour le Play Store, ou des APK scindés par ABI (`--split-per-abi`), réduirait fortement la taille livrée à
-    chaque appareil. Le build de test actuel vise déjà `--target-platform android-arm64` (session APK). **Décision
-    de packaging à confirmer avec le propriétaire / la session de build (zaya-app-95).**
-  - Assets `.png` lourds dans `for_you/` et `illustrations/` (couple_roses 841 Ko, couple_romantique 763 Ko,
-    likes 657 Ko…) : conversion en WebP possible (gain estimé 50-70 % par image). À évaluer avec la session interface
-    (qualité visuelle, identité de marque à préserver).
+- **Taille de l'APK (95 Mo) — constat majeur, chiffré.** L'APK embarque **3 ABI** malgré
+  `flutter build apk --target-platform android-arm64`. Vérifié en décompressant
+  `ZAYA_20261209_1832_e00ff9b_plus1.apk` (tailles **compressées** dans l'APK) :
+
+  | ABI | Taille compressée | Appareils |
+  |---|---|---|
+  | `arm64-v8a` | 45,3 Mo | téléphones 64 bits (cible) |
+  | `x86_64` | **24,8 Mo** | émulateurs uniquement — **poids mort** |
+  | `armeabi-v7a` | 11,7 Mo | téléphones 32 bits anciens |
+
+  **Cause** : `--target-platform android-arm64` ne restreint que les libs **Flutter** (`libapp.so`, `libflutter.so`,
+  présentes en arm64-v8a seulement, vérifié). Les libs natives des **plugins** (LiveKit/WebRTC
+  `libjingle_peerconnection_so.so` ~12/16/7 Mo, ML Kit `libface_detector_v2_jni.so` ~8,5 Mo) sont livrées pour
+  **toutes** les ABI, car le drapeau ne les touche pas.
+
+  **Sous-constat critique (moteur Flutter manquant pour 32 bits).** Vérifié : seule `arm64-v8a` contient le moteur
+  Flutter (`libflutter.so` + `libapp.so`). `armeabi-v7a` et `x86_64` ne contiennent que des libs de plugins (WebRTC,
+  ML Kit) **sans moteur** → elles **ne peuvent pas exécuter l'application** (plantage au lancement). Les deux sont donc
+  aujourd'hui du poids mort. `liblivekit_ffi.so` n'existe d'ailleurs qu'en arm64.
+
+  **Correctif appliqué** (commit ci-dessous, `android/app/build.gradle.kts`, mon fichier) :
+  `defaultConfig { ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") } }` → retire `x86_64` (**−24,8 Mo**,
+  APK ~70 Mo). Décision de garder `armeabi-v7a` prise par zaya-app-95 (bêta Guinée, téléphones Android Go 32 bits) ;
+  l'exclusion des téléphones 32 bits est une décision du **propriétaire**, qu'il lui signale.
+
+  **Reste à faire pour que le support 32 bits soit RÉEL** (côté outil de build, zaya-app-95) : construire avec
+  `--target-platform android-arm,android-arm64` (au lieu de `android-arm64` seul) pour que le moteur Flutter v7a soit
+  produit. Sans ce changement, l'APK embarque 11,7 Mo de libs v7a non exécutables. Alternative plus légère si le
+  propriétaire accepte le 64 bits seul : `abiFilters = ["arm64-v8a"]` → APK ~59 Mo.
+
+  **Attention AAB Play Store** : retirer ce filtre `abiFilters` au moment de produire un App Bundle — le Play Store
+  livre déjà la bonne ABI par appareil, et un filtre en dur exclurait des appareils.
+
+- **Assets `.png` lourds** dans `for_you/` et `illustrations/` (couple_roses 841 Ko, couple_romantique 763 Ko,
+  likes 657 Ko…) : conversion en WebP possible (gain estimé 50-70 % par image). À évaluer avec la session interface
+  (qualité visuelle, identité de marque à préserver).
 
 ---
 
