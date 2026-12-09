@@ -78,8 +78,9 @@ export async function anniversairesMediaTests({ db, test, assert, as, rpc, fails
     await fails(rpc(A, 'send_chat_location', [matchId, 9.5, -13.7]), /permission denied/i);
   });
 
-  await test('les anniversaires sont privés par défaut, réservés aux matchs actifs et sans année exposée', async () => {
-    assert((await rpc(A, 'my_birthday_sharing', []) ) === false, 'le partage doit être désactivé par défaut');
+  await test('les anniversaires sont partagés par défaut (opt-out), réservés aux matchs actifs et sans année exposée', async () => {
+    // Décision du propriétaire (0150, point 1) : le partage de la date d'anniversaire est activé par défaut.
+    assert((await rpc(A, 'my_birthday_sharing', []) ) === true, 'le partage doit être activé par défaut');
     await db.query(`update profiles set birth_date = current_date - interval '30 years',
       birthday_sharing_enabled = true where id = $1`, [A]);
     const birthdays = (await as(B, 'select * from my_birthday_matches()')).rows;
