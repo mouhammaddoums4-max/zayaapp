@@ -19,10 +19,19 @@ class ProfileVisitorsScreen extends StatefulWidget {
 }
 
 class _ProfileVisitorsScreenState extends State<ProfileVisitorsScreen> {
-  late Future<List<ProfileVisitor>> _visitors = Session.read(context).repo.profileVisitors();
+  late Future<List<ProfileVisitor>> _visitors = _load();
+  // Dernière liste chargée, gardée affichée pendant un rechargement (retour d'un profil) : pas de spinner plein
+  // écran ni de clignotement.
+  List<ProfileVisitor>? _last;
+
+  Future<List<ProfileVisitor>> _load() async {
+    final visitors = await Session.read(context).repo.profileVisitors();
+    _last = visitors;
+    return visitors;
+  }
 
   Future<void> _reload() async {
-    final next = Session.read(context).repo.profileVisitors();
+    final next = _load();
     setState(() => _visitors = next);
     try {
       await next;
@@ -49,18 +58,20 @@ class _ProfileVisitorsScreenState extends State<ProfileVisitorsScreen> {
           ? FutureBuilder<List<ProfileVisitor>>(
               future: _visitors,
               builder: (context, snap) {
-                if (snap.connectionState != ConnectionState.done) {
+                // On garde la liste déjà chargée pendant un rechargement : le spinner n'apparaît qu'au premier
+                // chargement, l'erreur seulement s'il n'y a rien à montrer.
+                final visitors = snap.data ?? _last;
+                if (visitors == null) {
+                  if (snap.hasError) {
+                    return EmptyState(
+                      icon: Icons.wifi_off,
+                      title: context.s.loadError,
+                      message: _loadError(snap.error!),
+                      action: OutlinedButton(onPressed: _reload, child: Text(context.s.retry)),
+                    );
+                  }
                   return const Center(child: CircularProgressIndicator());
                 }
-                if (snap.hasError) {
-                  return EmptyState(
-                    icon: Icons.wifi_off,
-                    title: context.s.loadError,
-                    message: _loadError(snap.error!),
-                    action: OutlinedButton(onPressed: _reload, child: Text(context.s.retry)),
-                  );
-                }
-                final visitors = snap.data ?? const <ProfileVisitor>[];
                 if (visitors.isEmpty) {
                   return EmptyState(
                     icon: Icons.visibility_outlined,

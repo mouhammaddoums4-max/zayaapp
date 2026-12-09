@@ -18,12 +18,20 @@ class EndedMatchesScreen extends StatefulWidget {
 }
 
 class _EndedMatchesScreenState extends State<EndedMatchesScreen> {
-  late Future<List<EndedMatch>> _ended = Session.read(context).repo.endedMatches();
+  late Future<List<EndedMatch>> _ended = _load();
+  // Dernière liste chargée, gardée affichée pendant un rechargement (retour d'une conversation) : pas de spinner
+  // plein écran ni de clignotement.
+  List<EndedMatch>? _last;
+
+  Future<List<EndedMatch>> _load() async {
+    final ended = await Session.read(context).repo.endedMatches();
+    _last = ended;
+    return ended;
+  }
 
   void _reload() {
-    final next = Session.read(context).repo.endedMatches();
     setState(() {
-      _ended = next;
+      _ended = _load();
     });
   }
 
@@ -44,18 +52,20 @@ class _EndedMatchesScreenState extends State<EndedMatchesScreen> {
       body: FutureBuilder<List<EndedMatch>>(
         future: _ended,
         builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
+          // On garde la liste déjà chargée pendant un rechargement : le spinner n'apparaît qu'au premier
+          // chargement, l'erreur seulement s'il n'y a rien à montrer.
+          final ended = snapshot.data ?? _last;
+          if (ended == null) {
+            if (snapshot.hasError) {
+              return EmptyState(
+                icon: Icons.wifi_off,
+                title: s.loadError,
+                message: '',
+                action: OutlinedButton(onPressed: _reload, child: Text(s.retry)),
+              );
+            }
             return const Center(child: CircularProgressIndicator());
           }
-          if (snapshot.hasError) {
-            return EmptyState(
-              icon: Icons.wifi_off,
-              title: s.loadError,
-              message: '',
-              action: OutlinedButton(onPressed: _reload, child: Text(s.retry)),
-            );
-          }
-          final ended = snapshot.data ?? const <EndedMatch>[];
           return ListView(
               padding: EdgeInsets.fromLTRB(16, 8, 16, 28 + MediaQuery.paddingOf(context).bottom),
               children: [
