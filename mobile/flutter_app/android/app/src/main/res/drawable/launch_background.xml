@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Splash natif : fond blanc + logo ZAYA centre (continuite avec le splash Flutter). -->
+<!-- Splash natif volontairement blanc et SANS logo : seul l'écran Flutter (petit logo + « by Nexa Group »)
+     montre la marque. Évite que le gros logo apparaisse au démarrage (demande du propriétaire). -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@android:color/white" />
-    <item android:width="150dp" android:height="150dp" android:gravity="center">
-        <bitmap
-            android:gravity="center"
-            android:src="@drawable/zaya_splash" />
-    </item>
 </layer-list>

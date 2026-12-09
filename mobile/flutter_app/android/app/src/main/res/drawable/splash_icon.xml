@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Icone du splash Android 12+ : logo ZAYA avec marge pour tenir dans le masque circulaire du systeme. -->
-<inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/zaya_splash"
-    android:insetLeft="22dp"
-    android:insetRight="22dp"
-    android:insetTop="22dp"
-    android:insetBottom="22dp" />
+<!-- Icône du splash Android 12+ volontairement transparente : le système réserve l'emplacement mais n'affiche
+     aucun gros logo. Résultat : un splash natif entièrement blanc, puis l'écran Flutter (petit logo + Nexa Group). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@android:color/transparent" />
+</shape>
