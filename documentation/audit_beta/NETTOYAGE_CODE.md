@@ -103,15 +103,39 @@ Lints `info` récurrents dans `lib/` (non bloquants, candidats à un passage gro
 
 ---
 
-## 4. Erreurs silencieuses (section 10 F) — audit en cours
+## 4. Erreurs silencieuses et secrets (section 10 F) — résultats
 
-Première passe sur mes fichiers : `AndroidManifest.xml` utilise l'ID AdMob **de test** de Google par défaut (le vrai
-ID se passe au build via `-PadmobAppId`), publicités désactivées tant que `ads_admob_enabled = false` — **conforme**,
-aucun secret exposé. `allowBackup=false`, `networkSecurityConfig` et `dataExtractionRules` présents — bon pour la
-sécurité des sessions. Pas de clé ni de secret trouvé dans `android/` ni `pubspec.yaml`.
+### 4.1 Secrets et clés — RAS (positif)
 
-Audit des try/catch muets et valeurs codées en dur dans `lib/` : à mener en coordination avec les sessions
-propriétaires (annonce préalable des fichiers).
+- `android/` et `pubspec.yaml` : aucun secret, aucune clé. `AndroidManifest.xml` utilise l'ID AdMob **de test** de
+  Google (le vrai passe au build via `-PadmobAppId`), publicités désactivées tant que `ads_admob_enabled = false`.
+  `allowBackup=false`, `networkSecurityConfig`, `dataExtractionRules` présents — bon pour la sécurité des sessions.
+- `lib/` : l'URL et la clé Supabase viennent de `String.fromEnvironment` (`main.dart:22-23`, via
+  `--dart-define-from-file=env.staging.json`), avec la clé **publishable** (anon, sûre côté client). **Aucune clé en
+  dur.** Les correspondances « secret/key » trouvées sont des regex de filtrage de messages (`models.dart`), pas des
+  secrets.
+
+### 4.2 Valeurs codées en dur (AGENTS.md : prix/WhatsApp/quota interdits en dur) — conforme
+
+- **Prix** : aucun prix en dur. Les champs `*Gnf` (`subtotalGnf`, `totalGnf`, `compareAtGnf`…) sont des données
+  serveur ; `formatGnf` n'est qu'un formateur. Conforme à C7.
+- **WhatsApp** : non codé en dur. `help_screen.dart` lit le numéro depuis `app_config` (`support_whatsapp`, vide par
+  défaut → bouton masqué, C9) et ouvre `https://wa.me/$number`.
+- **Quotas** : non trouvés en dur côté mobile (viennent du serveur).
+- Mineurs (non bloquants) : préfixe `+224` codé en dur dans la saisie/format du téléphone (cohérent avec C10 :
+  Guinée uniquement) ; `playStoreUrl` codé en dur (`profile_menu_widgets.dart:13`, lien propre du magasin). Les deux
+  deviendront configurables si l'app s'ouvre à d'autres pays.
+
+### 4.3 Try/catch muets — majoritairement intentionnels
+
+13 blocs `catch (_) {}` dans 7 fichiers `lib/`. Échantillon examiné (`supabase_repository.dart`, `app.dart`) :
+tous **commentés et délibérés** — lectures d'enrichissement du profil qui ne doivent pas bloquer l'accès au compte,
+nettoyage de cache (`_clearCachedProfile`), repli hors-ligne au démarrage à froid. Pattern best-effort légitime, pas
+du masquage d'erreur. **Aucun `print()` de débogage oublié** (seul `debugPrint`, retiré en release).
+
+**Recommandation** (pour zaya-app-d5 / zaya-app-90, propriétaires de `lib/`) : revoir spécifiquement les 5 catch
+vides de `supabase_repository.dart` (lignes 189, 193, 202, 206, 280) pour confirmer qu'aucun n'avale un échec
+d'**écriture** (un échec de lecture best-effort est acceptable, un échec d'écriture silencieux ne l'est pas).
 
 ---
 
