@@ -503,14 +503,6 @@ class _CommunityPollCardState extends State<_CommunityPollCard> {
     final results = voted || poll.closed;
     final total = poll.options.fold<int>(0, (sum, option) => sum + option.votes);
     final leading = poll.options.fold<int>(0, (m, o) => math.max(m, o.votes));
-    final String hint;
-    if (poll.closed) {
-      hint = 'Sondage terminé';
-    } else if (!voted) {
-      hint = 'Touchez pour voter';
-    } else {
-      hint = 'Touchez une autre option pour changer';
-    }
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
@@ -555,21 +547,15 @@ class _CommunityPollCardState extends State<_CommunityPollCard> {
                 '$total vote${total == 1 ? '' : 's'}',
                 style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700, color: ZColors.muted),
               ),
-              const SizedBox(width: 6),
-              Text('·', style: GoogleFonts.inter(fontSize: 12, color: ZColors.muted)),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  hint,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.inter(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: poll.closed ? ZColors.muted : ZColors.brand,
-                  ),
+              if (poll.closed) ...[
+                const SizedBox(width: 6),
+                Text('·', style: GoogleFonts.inter(fontSize: 12, color: ZColors.muted)),
+                const SizedBox(width: 6),
+                Text(
+                  'Sondage terminé',
+                  style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: ZColors.muted),
                 ),
-              ),
+              ],
             ],
           ),
         ],
