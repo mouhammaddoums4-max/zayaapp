@@ -29,17 +29,22 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        // Audit bêta : on exclut l'ABI x86_64 (émulateurs seulement, ~25 Mo de poids mort sur tout téléphone réel).
-        // On conserve armeabi-v7a pour les téléphones 32 bits (Android Go, fréquents en Guinée) ; ce support n'est
-        // effectif que si le build produit aussi le moteur Flutter v7a (construire avec
-        // `--target-platform android-arm,android-arm64`). Sans cela, seule arm64-v8a est réellement exécutable.
-        // Pour un App Bundle (AAB) Play Store, retirer ce filtre : le Play Store livre déjà la bonne ABI par appareil.
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
-        }
         // AdMob : identifiant de test de Google tant que le compte éditeur n'est pas validé (régie v1 §13).
         manifestPlaceholders["admobAppId"] =
             (project.findProperty("admobAppId") as String?) ?: "ca-app-pub-3940256099942544~3347511713"
+    }
+
+    // Audit bêta : on exclut les libs natives x86/x86_64 (émulateurs seulement, ~25 Mo de poids mort sur tout
+    // téléphone réel). `ndk.abiFilters` ne suffit pas ici : avec `flutter build apk --target-platform android-arm64`,
+    // le greffon Flutter ignore ce filtre pour les .so des plugins (WebRTC/LiveKit, ML Kit), qui restaient embarqués
+    // pour toutes les ABI. L'exclusion à l'empaquetage (jniLibs) agit en fin de chaîne et n'est pas contournée.
+    // armeabi-v7a est conservé (décision zaya-app-95, téléphones 32 bits), mais n'est RÉELLEMENT exécutable que si le
+    // build produit aussi le moteur Flutter v7a (`--target-platform android-arm,android-arm64`). Pour un App Bundle
+    // Play Store, retirer ces exclusions : le Play Store livre déjà la bonne ABI par appareil.
+    packaging {
+        jniLibs {
+            excludes += listOf("**/x86/**", "**/x86_64/**")
+        }
     }
 
     buildTypes {

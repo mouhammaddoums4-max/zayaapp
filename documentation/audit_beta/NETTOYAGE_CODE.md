@@ -84,10 +84,18 @@ Lints `info` récurrents dans `lib/` (non bloquants, candidats à un passage gro
   ML Kit) **sans moteur** → elles **ne peuvent pas exécuter l'application** (plantage au lancement). Les deux sont donc
   aujourd'hui du poids mort. `liblivekit_ffi.so` n'existe d'ailleurs qu'en arm64.
 
-  **Correctif appliqué** (commit ci-dessous, `android/app/build.gradle.kts`, mon fichier) :
-  `defaultConfig { ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") } }` → retire `x86_64` (**−24,8 Mo**,
-  APK ~70 Mo). Décision de garder `armeabi-v7a` prise par zaya-app-95 (bêta Guinée, téléphones Android Go 32 bits) ;
-  l'exclusion des téléphones 32 bits est une décision du **propriétaire**, qu'il lui signale.
+  **Correctif — `ndk.abiFilters` NE MARCHE PAS ici (vérifié).** Première tentative avec
+  `defaultConfig { ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") } }` : build réussi, mais l'APK
+  (`ZAYA_20261210_0656_d3eaf0a.apk`, 95 Mo) contenait **toujours les 3 ABI** (x86_64 24,8 Mo intact). Avec
+  `flutter build apk --target-platform android-arm64`, le greffon Flutter ignore ce filtre pour les `.so` des plugins.
+
+  **Correctif réel appliqué** : exclusion à l'empaquetage, qui agit en fin de chaîne et n'est pas contournée :
+  ```
+  android { packaging { jniLibs { excludes += listOf("**/x86/**", "**/x86_64/**") } } }
+  ```
+  Retire x86/x86_64 (**−24,8 Mo** attendus, APK ~70 Mo). `armeabi-v7a` conservé (décision zaya-app-95, bêta Guinée) ;
+  l'exclusion des téléphones 32 bits est une décision du **propriétaire**, qu'il lui signale. À revérifier par
+  décompression du prochain APK.
 
   **Reste à faire pour que le support 32 bits soit RÉEL** (côté outil de build, zaya-app-95) : construire avec
   `--target-platform android-arm,android-arm64` (au lieu de `android-arm64` seul) pour que le moteur Flutter v7a soit
