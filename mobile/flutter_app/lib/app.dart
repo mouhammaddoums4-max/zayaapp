@@ -148,8 +148,9 @@ class Session extends ChangeNotifier {
   Future<void> start() async {
     // L'écran d'accueil ne doit pas rester bloqué derrière le fil ou les compteurs réseau.
     // Une requête lente au démarrage est limitée ; le profil sera retenté à la reprise.
+    final profileLoad = _loadMe();
     await Future.wait([
-      _loadMe().timeout(const Duration(seconds: 8), onTimeout: () {}),
+      profileLoad.timeout(const Duration(seconds: 8), onTimeout: _keepSessionWhileProfileIsSlow),
       loadAppConfig().timeout(const Duration(seconds: 8), onTimeout: () {}),
     ]);
     final m = me;
@@ -163,6 +164,28 @@ class Session extends ChangeNotifier {
     }
     _listenSignals();
     _startPresence();
+    // Profil arrivé après le délai : compteurs, fil et signaux sont relancés avec le profil frais.
+    if (offline) {
+      unawaited(profileLoad.then((_) async {
+        if (!offline && me != null) await refresh();
+      }));
+    }
+  }
+
+  /// Réseau coupé ou très lent au démarrage (09/12/2026, « l'application se déconnecte quand la connexion se
+  /// coupe ») : la requête du profil ne répond pas, elle n'échoue pas. Sans ce repli, le délai de 8 s expirait avec
+  /// `me == null` et `offline == false`, et l'accueil affichait l'écran de connexion alors que la session était
+  /// toujours valide. On passe en « hors ligne » avec le dernier profil connu ; le chargement continue en fond et
+  /// remplace ce profil dès qu'il aboutit.
+  Future<void> _keepSessionWhileProfileIsSlow() async {
+    if (!repo.isSignedIn || me != null) return;
+    offline = true;
+    try {
+      me = await repo.cachedMyProfile();
+    } catch (_) {
+      // Sans profil en cache, l'écran de reconnexion garde la session et réessaie seul.
+    }
+    debugPrint('[réseau] profil trop lent au démarrage, session maintenue hors ligne (me=${me != null ? 'connu' : 'inconnu'})');
   }
 
   Future<void> refresh() async {
@@ -361,7 +384,15 @@ class Session extends ChangeNotifier {
     try {
       final profile = await repo.loadMyProfile();
       if (profile != null && !const {'banned', 'deleted', 'suspended'}.contains(profile.status)) {
-        if (me?.status != profile.status) me = profile;
+        if (offline) {
+          // Le réseau est revenu : le bandeau « hors ligne » disparaît sans attendre une sortie de l'application.
+          offline = false;
+          me = profile;
+          notifyListeners();
+          unawaited(refreshBadges());
+        } else if (me?.status != profile.status) {
+          me = profile;
+        }
         return;
       }
       if (profile != null) {
