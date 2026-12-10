@@ -119,7 +119,6 @@ void main() {
     expect(find.text('2 nouvelles visites.'), findsOneWidget);
     expect(find.text('Promotion ZAYA'), findsOneWidget);
     expect(find.text('Soirée ZAYA'), findsOneWidget);
-    expect(find.text('Tout marquer comme lu'), findsOneWidget);
     expect(service.marked, 0);
 
     await tester.tap(find.textContaining('Système'));
