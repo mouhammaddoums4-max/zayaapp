@@ -43,6 +43,13 @@ Future<void> tapText(WidgetTester tester, String text) async {
   await settle(tester);
 }
 
+/// Ouvre le parcours d'inscription depuis l'accueil : bouton « Se connecter ou s'inscrire »
+/// puis « S'inscrire » dans la feuille de choix (compte ou connexion).
+Future<void> startSignUp(WidgetTester tester) async {
+  await tapText(tester, 'Se connecter ou s’inscrire');
+  await tapText(tester, 'S’inscrire');
+}
+
 /// Fait défiler la liste principale jusqu'à un texte qui n'est pas encore construit (listes paresseuses).
 Future<void> scrollToText(WidgetTester tester, String text) async {
   await tester.scrollUntilVisible(find.text(text), 200, scrollable: find.byType(Scrollable).first);

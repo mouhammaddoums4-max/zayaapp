@@ -36,7 +36,7 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
   bool _isPoll = false;
   bool _anonymous = false;
   late String? _communityId = widget.editing?.communityId ?? widget.initialCommunityId;
-  late String _kind = widget.editing?.kind ?? 'question';
+  late final String _kind = widget.editing?.kind ?? 'question';
   final List<PickedMedia> _media = <PickedMedia>[];
   bool _busy = false;
   String? _blockedCategory;
@@ -301,12 +301,18 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
           ),
         ],
       ),
+      // resizeToAvoidBottomInset (défaut) réduit le corps quand le clavier s'ouvre ; la barre d'outils, placée en
+      // dernier enfant de la colonne du corps (et non en bottomNavigationBar, que le clavier recouvrait), reste
+      // ainsi toujours visible juste au-dessus du clavier.
       body: SafeArea(
         top: false,
-        child: ListView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+        child: Column(
           children: [
+            Expanded(
+              child: ListView(
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+                children: [
             Row(
               children: [
                 RemoteAvatar(name: me?.displayName ?? '', photoPath: me?.mainPhotoPath, size: 58),
@@ -366,14 +372,6 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
               alignment: Alignment.centerRight,
               child: Text('$length / $_maxLength', style: GoogleFonts.inter(fontSize: 12, color: ZColors.muted)),
             ),
-            if (!_isEditing)
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                value: _anonymous,
-                onChanged: _busy ? null : (value) => setState(() => _anonymous = value),
-                title: Text(context.s.communityPostAnonymous),
-                subtitle: Text(context.s.communityPostAnonymousHint),
-              ),
             if (_isPoll) ...[
               const SizedBox(height: 16),
               Container(
@@ -496,49 +494,76 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
                     '${blockedCategoryLabels[blocked] ?? 'ce type de contenu'}. Modifiez-la avant de la publier.',
               ),
             ],
-          ],
-        ),
-      ),
-      bottomNavigationBar: !_isEditing
-          ? SafeArea(
-              top: false,
-              child: Container(
+                ],
+              ),
+            ),
+            if (!_isEditing)
+              Container(
                 decoration: const BoxDecoration(border: Border(top: BorderSide(color: ZColors.line))),
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                child: Row(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Ajouter',
-                      style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: ZColors.muted),
+                    Row(
+                      children: [
+                        Text(
+                          'Ajouter',
+                          style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: ZColors.muted),
+                        ),
+                        const SizedBox(width: 12),
+                        _ComposeTool(
+                          icon: Icons.bar_chart_rounded,
+                          tooltip: 'Créer un sondage',
+                          active: _isPoll,
+                          onTap: _busy || _media.isNotEmpty ? null : () => setState(() => _isPoll = !_isPoll),
+                        ),
+                        if (!_isPoll && _mediaEnabled) ...[
+                          const SizedBox(width: 10),
+                          _ComposeTool(
+                            icon: Icons.photo_outlined,
+                            tooltip: context.s.communityComposerAddPhotos,
+                            onTap: _busy || _media.length >= _mediaMax || _media.any((m) => m.isVideo)
+                                ? null
+                                : _pickPhotos,
+                          ),
+                          const SizedBox(width: 10),
+                          _ComposeTool(
+                            icon: Icons.videocam_outlined,
+                            tooltip: context.s.communityComposerAddVideo,
+                            onTap: _busy || _media.isNotEmpty ? null : _pickVideo,
+                          ),
+                        ],
+                        const Spacer(),
+                        _ComposeTool(
+                          icon: _anonymous ? Icons.visibility_off_rounded : Icons.visibility_off_outlined,
+                          tooltip: context.s.communityPostAnonymous,
+                          active: _anonymous,
+                          onTap: _busy ? null : () => setState(() => _anonymous = !_anonymous),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 12),
-                    _ComposeTool(
-                      icon: Icons.bar_chart_rounded,
-                      tooltip: 'Créer un sondage',
-                      active: _isPoll,
-                      onTap: _busy || _media.isNotEmpty ? null : () => setState(() => _isPoll = !_isPoll),
-                    ),
-                    if (!_isPoll && _mediaEnabled) ...[
-                      const SizedBox(width: 10),
-                      _ComposeTool(
-                        icon: Icons.photo_outlined,
-                        tooltip: context.s.communityComposerAddPhotos,
-                        onTap: _busy || _media.length >= _mediaMax || _media.any((m) => m.isVideo)
-                            ? null
-                            : _pickPhotos,
-                      ),
-                      const SizedBox(width: 10),
-                      _ComposeTool(
-                        icon: Icons.videocam_outlined,
-                        tooltip: context.s.communityComposerAddVideo,
-                        onTap: _busy || _media.isNotEmpty ? null : _pickVideo,
+                    if (_anonymous) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          const Icon(Icons.visibility_off_rounded, size: 14, color: ZColors.muted),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              context.s.communityPostAnonymousHint,
+                              style: GoogleFonts.inter(fontSize: 12, color: ZColors.muted),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ],
                 ),
               ),
-            )
-          : null,
+          ],
+        ),
+      ),
     );
   }
 }
