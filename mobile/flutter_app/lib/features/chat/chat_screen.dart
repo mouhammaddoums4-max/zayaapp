@@ -26,7 +26,6 @@ import 'emoji_rain.dart';
 import 'chat_voice.dart' show VoiceNotePlayer, formatVoiceDuration;
 import '../discovery/profile_detail_screen.dart';
 import '../discovery/profile_widgets.dart';
-import 'livekit_call_screen.dart';
 import '../premium/premium_screens.dart';
 import '../safety/safety_sheets.dart';
 
@@ -144,8 +143,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   String? _blockedCategory;
   ChatMessage? _editing;
   bool _sending = false;
-  bool _callsUnlocked = false;
-  bool _showCallsUnlockedBanner = false;
   bool _showInfo = false;
   String? _draftKey;
   String? _draftBeforeEdit;
@@ -153,7 +150,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Timer? _typingHeartbeat;
   Timer? _typingStopTimer;
   Timer? _otherTypingTimeout;
-  Timer? _callsUnlockedBannerTimer;
   StreamSubscription<bool>? _typingSubscription;
   bool _draftRestoreStarted = false;
   bool _typingSubscriptionStarted = false;
@@ -796,63 +792,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     unawaited(Future<void>.delayed(const Duration(milliseconds: 280), scroll));
   }
 
-  Future<void> _showCallsInactive() => showDialog<void>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      icon: const Icon(Icons.call_end_rounded, color: ZColors.muted, size: 34),
-      title: Text(dialogContext.s.chatCallsInactiveTitle),
-      content: Text(dialogContext.s.chatCallsInactiveBody),
-      actions: [TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(dialogContext.s.close))],
-    ),
-  );
-
-  Future<void> _startCall({required bool video}) async {
-    if (Session.read(context).publicConfigCache['calls_enabled'] != true) {
-      await _showCallsInactive();
-      return;
-    }
-    if (!_callsUnlocked) {
-      showZayaSnack(context, context.s.callUnlockRequired);
-      return;
-    }
-    await Navigator.of(context).push(liveCallRoute(LiveKitCallScreen(match: widget.match, video: video)));
-  }
-
-  bool _canCallWithMessages(List<ChatMessage> messages) {
-    final me = Session.read(context).repo.userId;
-    if (me == null || widget.match.userId.isEmpty) return false;
-    final configured = Session.read(context).publicConfigCache['calls_unlock_messages_per_member'];
-    final threshold = configured is num ? configured.toInt().clamp(1, 20) : 2;
-    var mine = 0;
-    var theirs = 0;
-    for (final message in messages) {
-      if (message.kind == 'call' || message.unsent) continue;
-      if (message.senderId == me) {
-        mine++;
-      } else if (message.senderId == widget.match.userId) {
-        theirs++;
-      }
-    }
-    return mine >= threshold && theirs >= threshold;
-  }
-
-  void _syncCallsUnlocked(bool unlocked) {
-    if (_callsUnlocked == unlocked) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _callsUnlocked == unlocked) return;
-      _callsUnlockedBannerTimer?.cancel();
-      setState(() {
-        _callsUnlocked = unlocked;
-        _showCallsUnlockedBanner = unlocked;
-      });
-      if (unlocked) {
-        _callsUnlockedBannerTimer = Timer(const Duration(seconds: 8), () {
-          if (mounted) setState(() => _showCallsUnlockedBanner = false);
-        });
-      }
-    });
-  }
-
   Widget _composerAction({
     required IconData icon,
     required String tooltip,
@@ -883,7 +822,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _stopTyping();
     _typingSubscription?.cancel();
     _otherTypingTimeout?.cancel();
-    _callsUnlockedBannerTimer?.cancel();
     _draftSaveTimer?.cancel();
     _recordTimer?.cancel();
     if (_recording) unawaited(_recorder.cancel());
@@ -1348,18 +1286,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ),
         actions: [
           IconButton(
-            visualDensity: VisualDensity.compact,
-            tooltip: context.s.chatAudioCallAction,
-            icon: const Icon(Icons.call_outlined, color: ZColors.primary),
-            onPressed: () => _startCall(video: false),
-          ),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            tooltip: context.s.chatVideoCallAction,
-            icon: const Icon(Icons.videocam_outlined, color: ZColors.primary),
-            onPressed: () => _startCall(video: true),
-          ),
-          IconButton(
             tooltip: _searchOpen ? 'Fermer la recherche' : 'Rechercher dans la conversation',
             icon: Icon(_searchOpen ? Icons.close : Icons.search_rounded),
             onPressed: () {
@@ -1394,20 +1320,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ),
                 ),
               ),
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 250),
-              child:
-                  _showCallsUnlockedBanner &&
-                      _callsUnlocked &&
-                      !widget.ended &&
-                      Session.read(context).publicConfigCache['calls_enabled'] == true
-                  ? Padding(
-                      key: const ValueKey<String>('calls-unlocked'),
-                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-                      child: InfoBanner(icon: Icons.call_rounded, text: context.s.chatCallsUnlocked),
-                    )
-                  : const SizedBox.shrink(key: ValueKey<String>('calls-unlocked-hidden')),
-            ),
             if (_searchOpen)
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
@@ -1441,7 +1353,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   }
                   final recus = snapshot.data;
                   if (recus == null) return const Center(child: CircularProgressIndicator());
-                  _syncCallsUnlocked(_canCallWithMessages(recus));
                   final query = _searchQuery.trim().toLowerCase();
                   final items = chronologique(
                     recus,
@@ -1468,7 +1379,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     _unreadResolved = true;
                     _initialIds.addAll(recus.map((m) => m.id));
                     for (final m in chronologique(recus)) {
-                      if (m.senderId != myId && m.readAt == null && !m.unsent && m.kind != 'call') {
+                      if (m.senderId != myId && m.readAt == null && !m.unsent) {
                         _firstUnreadId = m.id;
                         break;
                       }
@@ -1528,9 +1439,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                 final photoGroup = ligne is _ChatMediaBatch ? ligne.messages : const <ChatMessage>[];
                                 final message = ligne is _ChatMediaBatch ? ligne.messages.last : ligne as ChatMessage;
                                 final mine = message.senderId == myId;
-                                if (message.kind == 'call') {
-                                  return _CallHistoryRow(message: message, mine: mine);
-                                }
                                 final cited = message.replyToId == null ? null : byId[message.replyToId];
                                 final bubble = _Bubble(
                                   message: message,
@@ -2909,46 +2817,3 @@ class _MaskedPhone extends StatelessWidget {
   );
 }
 
-class _CallHistoryRow extends StatelessWidget {
-  const _CallHistoryRow({required this.message, required this.mine});
-  final ChatMessage message;
-  final bool mine;
-
-  @override
-  Widget build(BuildContext context) {
-    final mode = message.callType == 'video' ? context.s.callHistoryVideo : context.s.callHistoryAudio;
-    final status = switch (message.callStatus) {
-      'missed' => context.s.callHistoryMissed,
-      'declined' => context.s.callHistoryDeclined,
-      'cancelled' => context.s.callHistoryCancelled,
-      _ => context.s.callHistoryCompleted,
-    };
-    final seconds = message.callDurationSeconds;
-    final duration = seconds == null || seconds <= 0
-        ? ''
-        : '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
-    return Center(
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 7),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        decoration: BoxDecoration(color: ZColors.fill, borderRadius: BorderRadius.circular(14)),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(mine ? Icons.call_made_rounded : Icons.call_received_rounded, size: 17, color: ZColors.primary),
-            const SizedBox(width: 7),
-            Text(
-              '$mode · $status${duration.isEmpty ? '' : ' · ${context.s.callHistoryDuration(duration)}'}',
-              style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: ZColors.ink2),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              '${message.createdAt.toLocal().hour.toString().padLeft(2, '0')}:${message.createdAt.toLocal().minute.toString().padLeft(2, '0')}',
-              style: GoogleFonts.inter(fontSize: 10, color: ZColors.muted),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}

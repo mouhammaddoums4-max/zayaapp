@@ -14,8 +14,6 @@ class NotificationItem {
     this.read = false,
     this.sourceName,
     this.sourcePhotoPath,
-    this.callType,
-    this.callStatus,
     this.entityId,
     this.system = false,
     this.title,
@@ -32,8 +30,6 @@ class NotificationItem {
         read: j['read'] == true,
         sourceName: j['source_name'] as String?,
         sourcePhotoPath: j['source_photo_path'] as String?,
-        callType: j['call_type'] as String?,
-        callStatus: j['call_status'] as String?,
         entityId: j['entity_id'] as String?,
         system: j['system'] == true,
         title: j['title'] as String?,
@@ -54,8 +50,6 @@ class NotificationItem {
   final bool read;
   final String? sourceName;
   final String? sourcePhotoPath;
-  final String? callType; // audio | video (appels, 0118)
-  final String? callStatus; // ringing | accepted | declined | cancelled | missed | ended
   final String? entityId;
   final bool system;
   final String? title;
@@ -79,7 +73,6 @@ class NotificationPreferences {
           'verification': true,
           'birthday': true,
           'flower': true,
-          'call': true,
         },
       );
 

@@ -15,7 +15,6 @@ import 'data/models.dart';
 import 'data/repository.dart';
 import 'features/app/app_update.dart';
 import 'features/app/rating_prompt.dart';
-import 'features/chat/incoming_calls.dart';
 import 'features/home/home_shell.dart';
 import 'features/onboarding/onboarding_flow.dart';
 import 'features/onboarding/welcome_screen.dart';
@@ -508,7 +507,7 @@ class _ZayaAppState extends State<ZayaApp> with WidgetsBindingObserver {
   bool _dark = WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark;
   int _themeEpoch = 0;
   final LanguageController _language = LanguageController();
-  // Permet d'ouvrir l'écran d'appel entrant par-dessus n'importe quel écran (0118).
+  // Clé du navigateur racine (navigation par-dessus n'importe quel écran).
   // Recréée quand le thème du téléphone change (voir didChangePlatformBrightness).
   GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
@@ -516,7 +515,6 @@ class _ZayaAppState extends State<ZayaApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    IncomingCalls.instance.attach(_session, _navigatorKey);
     _language.restore();
     // Profil, réglages publics, fil, pastilles et premières photos, pendant l'écran de démarrage.
     _session.start();
@@ -533,9 +531,6 @@ class _ZayaAppState extends State<ZayaApp> with WidgetsBindingObserver {
       _themeEpoch++;
       _navigatorKey = GlobalKey<NavigatorState>();
     });
-    // Les appels entrants s'ouvrent par-dessus le nouveau navigateur.
-    IncomingCalls.instance.detach();
-    IncomingCalls.instance.attach(_session, _navigatorKey);
   }
 
   @override
@@ -547,7 +542,6 @@ class _ZayaAppState extends State<ZayaApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    IncomingCalls.instance.detach();
     _session.feed.dispose();
     _session.dispose();
     _language.dispose();

@@ -988,15 +988,6 @@ class LikeQuota {
   final bool unlimited;
 }
 
-class LiveKitCallCredentials {
-  const LiveKitCallCredentials({required this.serverUrl, required this.token});
-  final String serverUrl;
-  final String token;
-
-  factory LiveKitCallCredentials.fromJson(Map<String, dynamic> json) =>
-      LiveKitCallCredentials(serverUrl: json['server_url'] as String, token: json['token'] as String);
-}
-
 class MatchSummary {
   const MatchSummary({
     required this.matchId,
@@ -1188,9 +1179,6 @@ class ChatMessage {
     this.deliveredAt,
     this.replyToId,
     this.scamCategory,
-    this.callType,
-    this.callStatus,
-    this.callDurationSeconds,
   });
 
   /// Détection anti-arnaque faite par le serveur (demande d'argent, Mobile Money…) : avertit les deux personnes.
@@ -1202,9 +1190,6 @@ class ChatMessage {
   /// Message cité (réponse) ; la citation est relue dans la même conversation.
   final String? replyToId;
   final DateTime createdAt;
-  final String? callType;
-  final String? callStatus;
-  final int? callDurationSeconds;
   final bool edited;
   final bool unsent;
   final String kind;

@@ -237,9 +237,6 @@ abstract class ZayaRepository {
   Future<void> unsendMessage(String messageId);
   Future<void> hideMessage(String messageId);
 
-  /// Jeton LiveKit court, émis côté serveur seulement pour les deux membres d'un match actif et vérifié.
-  Future<LiveKitCallCredentials> liveKitCallToken(String matchId, {required String callId, required bool video});
-
   // ── Sécurité
   Future<void> block(String userId);
   Future<void> unblock(String userId);

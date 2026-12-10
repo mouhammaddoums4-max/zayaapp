@@ -1462,13 +1462,6 @@ class DemoRepository implements ZayaRepository, QuickDiscoveryRepository {
   }
 
   @override
-  Future<LiveKitCallCredentials> liveKitCallToken(
-    String matchId, {
-    required String callId,
-    required bool video,
-  }) async => throw Exception('CALLS_DISABLED');
-
-  @override
   Future<void> block(String userId) async {
     _blocked[userId] = _person(userId)?.profile.displayName ?? _community.authorName(userId) ?? 'Membre';
     _matches.removeWhere((m) => m.userId == userId);

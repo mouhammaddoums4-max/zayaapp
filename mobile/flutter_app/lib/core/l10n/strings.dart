@@ -280,7 +280,6 @@ abstract class ZStrings {
   String get notifCategoryVisits;
   String get notifCategoryPremium;
   String get notifCategoryVerification;
-  String get notifCallTitle;
   String get notifPreferencesSaved;
   String get notifPreferencesFailed;
   String inviteMessage(String url);
@@ -488,15 +487,6 @@ abstract class ZStrings {
   String get chatReplySuggestionsTitle;
   List<String> chatReplySuggestions(String incomingMessage);
   String get chatVoiceAction;
-  String get chatAudioCallAction;
-  String get chatVideoCallAction;
-  String get callConnecting;
-  String get callSetupError;
-  String get callMicrophone;
-  String get callCamera;
-  String get callMinimize;
-  String get callReconnecting;
-  String get callPhoneInterruption;
   String get birthdaysTitle;
   String get birthdaysEmptyTitle;
   String get birthdaysEmptyBody;
@@ -509,7 +499,6 @@ abstract class ZStrings {
   String get birthdayGreetingSent;
   String get notifCategoryBirthdays;
   String get notifCategoryFlowers;
-  String get notifCategoryCalls;
   String notifBirthday(int count);
   String get notifBirthdayWish;
   String notifBirthdayFrom(String name);
@@ -522,33 +511,6 @@ abstract class ZStrings {
   String get matchSlotsFullBodyPlain;
   String get matchSlotsFullPremium;
   String get matchSlotsManage;
-  String get callVideoUnavailable;
-  String get callMicrophoneUnavailable;
-  String get callUnlockRequired;
-  String get callEndNetworkError;
-  String get callEndRetry;
-  String get callEnd;
-  String get callWaiting;
-  // ── Appels entrants et centre de notifications avec photo (0118)
-  String get callIncomingAudio;
-  String get callIncomingVideo;
-  String get callAccept;
-  String get callDecline;
-  String get callRinging;
-  String get callDeclined;
-  String get callNoAnswer;
-  String get callEndedByOther;
-  String get callUnavailable;
-  String get callRateLimited;
-  String get callHistoryAudio;
-  String get callHistoryVideo;
-  String get callHistoryCompleted;
-  String get callHistoryMissed;
-  String get callHistoryDeclined;
-  String get callHistoryCancelled;
-  String callHistoryDuration(String duration);
-  String get chatCallsUnlocked;
-  String notifCall(String? name, {required bool video, required bool missed});
   String notifVisitFrom(String name);
   String get magicIdleTitle;
   String get magicPromptTitle;
@@ -565,8 +527,6 @@ abstract class ZStrings {
   String get chatTyping;
   String get chatMediaUnavailableTitle;
   String get chatMediaUnavailableBody;
-  String get chatCallsInactiveTitle;
-  String get chatCallsInactiveBody;
 
   // ── Documents légaux
   String get legalTitle;

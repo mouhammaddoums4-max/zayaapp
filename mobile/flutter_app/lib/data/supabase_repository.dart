@@ -923,36 +923,6 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   Stream<List<ChatMessage>> watchMessages(String matchId) {
     _fireAndForget('mark_conversation_read', {'p_match': matchId});
     return Stream<List<ChatMessage>>.multi((controller) {
-      var messages = <ChatMessage>[];
-      var calls = <ChatMessage>[];
-
-      ChatMessage callMessage(Map<String, dynamic> row) {
-        final answeredAt = row['answered_at'] as String?;
-        final endedAt = row['ended_at'] as String?;
-        final duration = answeredAt == null || endedAt == null
-            ? null
-            : DateTime.parse(endedAt).difference(DateTime.parse(answeredAt)).inSeconds.clamp(0, 86400);
-        return ChatMessage(
-          id: 'call:${row['id']}',
-          senderId: row['caller_id'] as String,
-          body: '',
-          createdAt: DateTime.parse((endedAt ?? row['created_at']) as String),
-          kind: 'call',
-          callType: row['call_type'] as String?,
-          callStatus: row['status'] as String?,
-          callDurationSeconds: duration,
-        );
-      }
-
-      void emit() {
-        final combined = [...messages, ...calls]
-          ..sort((a, b) {
-            final time = a.createdAt.compareTo(b.createdAt);
-            return time != 0 ? time : a.id.compareTo(b.id);
-          });
-        controller.add(combined);
-      }
-
       final messageSubscription = _db
           .from('messages')
           .stream(primaryKey: ['id'])
@@ -984,24 +954,9 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
                 ),
             ],
           )
-          .listen((rows) {
-            messages = rows;
-            emit();
-          }, onError: controller.addError);
-      final callSubscription = _db
-          .from('call_invites')
-          .stream(primaryKey: ['id'])
-          .eq('match_id', matchId)
-          .order('created_at')
-          .listen((rows) {
-            calls = [
-              for (final r in rows)
-                if (const {'ended', 'declined', 'cancelled', 'missed'}.contains(r['status'])) callMessage(r),
-            ];
-            emit();
-          }, onError: controller.addError);
+          .listen(controller.add, onError: controller.addError);
       controller.onCancel = () async {
-        await Future.wait([messageSubscription.cancel(), callSubscription.cancel()]);
+        await messageSubscription.cancel();
       };
     });
   }
@@ -1318,18 +1273,6 @@ class SupabaseRepository implements ZayaRepository, QuickDiscoveryRepository {
   @override
   Future<void> hideMessage(String messageId) async {
     await _db.rpc('hide_message', params: {'p_message': messageId});
-  }
-
-  @override
-  Future<LiveKitCallCredentials> liveKitCallToken(String matchId, {required String callId, required bool video}) async {
-    final response = await _db.functions.invoke(
-      'livekit-token',
-      body: {'match_id': matchId, 'call_id': callId, 'call_type': video ? 'video' : 'audio'},
-    );
-    if (response.status < 200 || response.status >= 300 || response.data is! Map) {
-      throw Exception('CALL_SETUP_FAILED');
-    }
-    return LiveKitCallCredentials.fromJson(Map<String, dynamic>.from(response.data as Map));
   }
 
   // ── Sécurité

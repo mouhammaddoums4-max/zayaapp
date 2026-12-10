@@ -36,16 +36,14 @@ class _FakeNotifications implements NotificationsService {
 }
 
 void main() {
-  test('préférences push couvrent les notifications de compliments et d’appels', () {
+  test('préférences push couvrent les notifications de compliments', () {
     final defaults = NotificationPreferences.defaults();
     expect(defaults.categories['flower'], isTrue);
-    expect(defaults.categories['call'], isTrue);
     final restored = NotificationPreferences.fromJson({
       'push_enabled': true,
-      'categories': {'flower': false, 'call': false},
+      'categories': {'flower': false},
     });
     expect(restored.categories['flower'], isFalse);
-    expect(restored.categories['call'], isFalse);
   });
 
   setUpAll(() async {
@@ -138,23 +136,6 @@ void main() {
     expect(find.text('Promotion ZAYA'), findsNothing);
   });
 
-  test('lecture de la photo et de l’état d’appel (0118)', () {
-    final call = NotificationItem.fromJson({
-      'id': 12,
-      'kind': 'call',
-      'count': 1,
-      'at': '2026-12-01T08:00:00Z',
-      'read': false,
-      'source_name': 'Awa',
-      'source_photo_path': 'u1/p0.jpg',
-      'call_type': 'video',
-      'call_status': 'missed',
-    });
-    expect(call.sourcePhotoPath, 'u1/p0.jpg');
-    expect(call.callType, 'video');
-    expect(call.callStatus, 'missed');
-  });
-
   testWidgets('photo ronde de la personne avec badge du type ; pictogramme seul quand la personne est anonyme', (
     tester,
   ) async {
@@ -167,16 +148,6 @@ void main() {
         at: now.subtract(const Duration(minutes: 1)),
         sourceName: 'Awa',
         sourcePhotoPath: 'awa/p0.jpg',
-      ),
-      NotificationItem(
-        id: '4',
-        kind: 'call',
-        count: 1,
-        at: now.subtract(const Duration(minutes: 3)),
-        sourceName: 'Bakary',
-        sourcePhotoPath: 'bakary/p0.jpg',
-        callType: 'video',
-        callStatus: 'missed',
       ),
       NotificationItem(id: '3', kind: 'like', count: 1, at: now.subtract(const Duration(hours: 1))),
     ]);
@@ -194,14 +165,12 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Nouveau match avec Awa.'), findsOneWidget);
-    expect(find.text('Appel manqué de Bakary'), findsOneWidget);
-    expect(photos, containsAll(<String>['awa/p0.jpg', 'bakary/p0.jpg']));
+    expect(photos, containsAll(<String>['awa/p0.jpg']));
     expect(find.byKey(const ValueKey('photo-5')), findsOneWidget);
     // Badge du type posé sur la photo, et pictogramme seul pour le like anonyme.
     final avatars = find.byType(NotificationAvatar);
     expect(find.descendant(of: avatars.at(0), matching: find.byIcon(Icons.diversity_1_rounded)), findsOneWidget);
-    expect(find.descendant(of: avatars.at(1), matching: find.byIcon(Icons.videocam_rounded)), findsOneWidget);
-    expect(find.descendant(of: avatars.at(2), matching: find.byIcon(Icons.favorite_rounded)), findsOneWidget);
+    expect(find.descendant(of: avatars.at(1), matching: find.byIcon(Icons.favorite_rounded)), findsOneWidget);
     expect(find.byKey(const ValueKey('photo-3')), findsNothing);
   });
 

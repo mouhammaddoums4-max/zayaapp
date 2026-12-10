@@ -604,8 +604,6 @@ class ZStringsFr extends ZStrings {
   @override
   String get notifCategoryVerification => 'Vérification du profil';
   @override
-  String get notifCallTitle => 'Appel';
-  @override
   String get notifPreferencesSaved => 'Préférences enregistrées.';
   @override
   String get notifPreferencesFailed => 'Impossible d’enregistrer les préférences. Réessayez.';
@@ -1106,25 +1104,6 @@ class ZStringsFr extends ZStrings {
   @override
   String get chatVoiceAction => 'Enregistrer une note vocale';
   @override
-  String get chatAudioCallAction => 'Appel audio';
-  @override
-  String get chatVideoCallAction => 'Appel vidéo';
-  @override
-  String get callConnecting => 'Connexion à l’appel…';
-  @override
-  String get callSetupError => 'Impossible de démarrer l’appel. Vérifie la connexion et réessaie.';
-  @override
-  String get callMicrophone => 'Activer ou couper le micro';
-  @override
-  String get callCamera => 'Activer ou couper la caméra';
-  @override
-  String get callMinimize => 'Réduire l’écran d’appel';
-  @override
-  String get callReconnecting => 'Réseau instable : reconnexion automatique…';
-  @override
-  String get callPhoneInterruption =>
-      'Appel ZAYA suspendu pendant l’interruption. Reprise automatique à la fin de l’autre appel.';
-  @override
   String get birthdaysTitle => 'Anniversaires';
   @override
   String get birthdaysEmptyTitle => 'Aucun anniversaire aujourd’hui';
@@ -1149,7 +1128,6 @@ class ZStringsFr extends ZStrings {
   @override
   String get notifCategoryBirthdays => 'Anniversaires';
   String get notifCategoryFlowers => 'Compliments reçus';
-  String get notifCategoryCalls => 'Appels entrants';
   @override
   String notifBirthday(int count) =>
       count == 1 ? 'Un match fête son anniversaire aujourd’hui' : '$count matchs fêtent leur anniversaire aujourd’hui';
@@ -1177,63 +1155,6 @@ class ZStringsFr extends ZStrings {
   String get matchSlotsFullPremium => 'Plus de matchs avec Premium';
   @override
   String get matchSlotsManage => 'Gérer mes matchs';
-  @override
-  String get callVideoUnavailable => 'La vidéo n’a pas pu être activée. Vérifie l’autorisation caméra et réessaie.';
-  @override
-  String get callMicrophoneUnavailable => 'Le micro n’a pas pu être modifié. Vérifie son autorisation et réessaie.';
-  @override
-  String get callUnlockRequired => 'Les appels seront disponibles après quelques échanges dans cette conversation.';
-  @override
-  String get callEndNetworkError => 'La fin de l’appel n’a pas pu être confirmée. Reste connecté et réessaie.';
-  @override
-  String get callEndRetry => 'Réessayer';
-  @override
-  String get callEnd => 'Terminer l’appel';
-  @override
-  String get callWaiting => 'En attente de l’autre personne';
-  @override
-  String get callIncomingAudio => 'Appel audio entrant';
-  @override
-  String get callIncomingVideo => 'Appel vidéo entrant';
-  @override
-  String get callAccept => 'Répondre';
-  @override
-  String get callDecline => 'Refuser';
-  @override
-  String get callRinging => 'Ça sonne…';
-  @override
-  String get callDeclined => 'Appel refusé';
-  @override
-  String get callNoAnswer => 'Pas de réponse';
-  @override
-  String get callEndedByOther => 'Appel terminé';
-  @override
-  String get callUnavailable => 'Cet appel n’est plus disponible.';
-  @override
-  String get callRateLimited => 'Trop d’appels en peu de temps. Réessayez dans quelques minutes.';
-  @override
-  String get callHistoryAudio => 'Appel audio';
-  @override
-  String get callHistoryVideo => 'Appel vidéo';
-  @override
-  String get callHistoryCompleted => 'terminé';
-  @override
-  String get callHistoryMissed => 'manqué';
-  @override
-  String get callHistoryDeclined => 'refusé';
-  @override
-  String get callHistoryCancelled => 'annulé';
-  @override
-  String callHistoryDuration(String duration) => duration;
-  @override
-  String get chatCallsUnlocked => 'Les appels audio et vidéo sont maintenant disponibles.';
-  @override
-  String notifCall(String? name, {required bool video, required bool missed}) {
-    if (missed) return name == null ? 'Appel manqué' : 'Appel manqué de $name';
-    final type = video ? 'Appel vidéo' : 'Appel audio';
-    return name == null ? type : '$type de $name';
-  }
-
   @override
   String notifVisitFrom(String name) => '$name a visité votre profil.';
   @override
@@ -1277,10 +1198,6 @@ class ZStringsFr extends ZStrings {
   String get chatMediaUnavailableBody =>
       'L’envoi de photos et de fichiers sera activé après la configuration de leur contrôle de sécurité et de leur '
       'modération. Vous pouvez déjà envoyer des messages, des emojis et des notes vocales.';
-  @override
-  String get chatCallsInactiveTitle => 'Appels désactivés';
-  @override
-  String get chatCallsInactiveBody => 'Les appels audio et vidéo sont désactivés pour le moment.';
 
   // ── Documents légaux
   @override
